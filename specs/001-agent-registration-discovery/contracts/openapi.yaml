@@ -1,0 +1,518 @@
+openapi: 3.1.0
+info:
+  title: AEN Agent Registry API
+  version: 0.1.0
+  description: |
+    Draft contract for Feature 001. This API is proposed and remains subject to
+    approval of clarifications.md and plan.md. Authentication provider selection
+    is outside this contract; owner routes require a validated bearer token.
+servers:
+  - url: https://registry.example.invalid
+    description: Placeholder; replace per environment.
+tags:
+  - name: Discovery
+  - name: Owner
+paths:
+  /v1/agents:
+    post:
+      tags: [Owner]
+      summary: Register an agent
+      description: |
+        Creates an agent in PENDING_VERIFICATION, issues a DNS TXT hostname-ownership challenge,
+        and queues verification. Ownership is derived from the authenticated principal,
+        never from the request body.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterAgentRequest'
+      responses:
+        '202':
+          description: Registration accepted; asynchronous verification queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRegistrationAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    get:
+      tags: [Discovery]
+      summary: Discover active agents
+      description: Public discovery returns only ACTIVE agents and a sanitized profile.
+      security: []
+      parameters:
+        - name: skillId
+          in: query
+          description: Exact match against an A2A AgentSkill.id.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: tag
+          in: query
+          description: Exact match against a normalized lowercase A2A AgentSkill tag.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: pageToken
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Agent search results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /v1/agents/{agentId}:
+    parameters:
+      - $ref: '#/components/parameters/AgentId'
+    get:
+      tags: [Discovery]
+      summary: Read an active agent profile
+      security: []
+      responses:
+        '200':
+          description: Public agent profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPublicProfile'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    patch:
+      tags: [Owner]
+      summary: Change an agent origin
+      description: |
+        Owner-only. An origin change issues a fresh DNS TXT challenge and moves the agent
+        to PENDING_VERIFICATION. The agent remains out of public discovery until
+        domain ownership and Agent Card verification succeed. The canonical agentId remains unchanged.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentRequest'
+      responses:
+        '202':
+          description: Update accepted; verification queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRegistrationAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+    delete:
+      tags: [Owner]
+      summary: Deactivate an agent
+      description: |
+        Owner-only terminal soft deactivation. The Agent ID remains reserved
+        and the agent is excluded from public discovery.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Agent deactivated.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/agents/{agentId}/verification:
+    parameters:
+      - $ref: '#/components/parameters/AgentId'
+    post:
+      tags: [Owner]
+      summary: Request agent re-verification
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Verification request accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /v1/owners/me/agents:
+    get:
+      tags: [Owner]
+      summary: List agents owned by the authenticated principal
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: pageToken
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Agents owned by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerAgentListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Token must be validated by the configured authentication middleware.
+        Registry ownership is derived from trusted iss + sub claims.
+
+  parameters:
+    AgentId:
+      name: agentId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Stable client-generated key for retry-safe state-changing requests.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+
+  schemas:
+    RegisterAgentRequest:
+      type: object
+      additionalProperties: false
+      required: [agentOrigin]
+      properties:
+        agentOrigin:
+          type: string
+          format: uri
+          description: |
+            HTTPS origin of the A2A server (scheme + host + optional port;
+            no path, query, or fragment). The Registry constructs
+            /.well-known/agent-card.json. HTTP and loopback origins are
+            permitted only in an explicit local-development profile.
+
+    UpdateAgentRequest:
+      type: object
+      additionalProperties: false
+      required: [agentOrigin]
+      properties:
+        agentOrigin:
+          type: string
+          format: uri
+
+    AgentStatus:
+      type: string
+      enum: [PENDING_VERIFICATION, ACTIVE, DEACTIVATED]
+
+    AgentRegistrationAccepted:
+      type: object
+      additionalProperties: false
+      required: [agentId, status, verificationId, dnsChallenge]
+      properties:
+        agentId:
+          type: string
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+        verificationId:
+          type: string
+        dnsChallenge:
+          $ref: '#/components/schemas/DnsChallenge'
+
+    DnsChallenge:
+      type: object
+      additionalProperties: false
+      required: [recordName, recordType, recordValue, expiresAt]
+      properties:
+        recordName:
+          type: string
+          example: _aen-verification.agents.example.com
+        recordType:
+          type: string
+          const: TXT
+        recordValue:
+          type: string
+          description: One-time value shown only to the authenticated owner; never log or persist in plaintext.
+        expiresAt:
+          type: string
+          format: date-time
+
+    VerificationAccepted:
+      type: object
+      additionalProperties: false
+      required: [agentId, verificationId, status]
+      properties:
+        agentId:
+          type: string
+        verificationId:
+          type: string
+        status:
+          type: string
+          enum: [QUEUED]
+        dnsChallenge:
+          description: Present only when a fresh domain ownership proof is required.
+          $ref: '#/components/schemas/DnsChallenge'
+
+    AgentPublicProfile:
+      type: object
+      additionalProperties: false
+      required:
+        - agentId
+        - name
+        - description
+        - agentCardUrl
+        - version
+        - supportedInterfaces
+        - capabilities
+        - defaultInputModes
+        - defaultOutputModes
+        - skills
+        - status
+      properties:
+        agentId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        agentCardUrl:
+          type: string
+          format: uri
+        version:
+          type: string
+        supportedInterfaces:
+          type: array
+          items:
+            type: object
+            required: [url, protocolBinding, protocolVersion]
+            properties:
+              url:
+                type: string
+                format: uri
+              protocolBinding:
+                type: string
+              protocolVersion:
+                type: string
+            additionalProperties: true
+        capabilities:
+          type: object
+          additionalProperties: true
+        defaultInputModes:
+          type: array
+          items:
+            type: string
+        defaultOutputModes:
+          type: array
+          items:
+            type: string
+        securitySchemes:
+          type: object
+          additionalProperties: true
+        securityRequirements:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        skills:
+          type: array
+          items:
+            type: object
+            required: [id, name, description, tags]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              description:
+                type: string
+              tags:
+                type: array
+                items:
+                  type: string
+            additionalProperties: true
+        status:
+          type: string
+          const: ACTIVE
+        lastVerifiedAt:
+          type: string
+          format: date-time
+
+    AgentSearchResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentPublicProfile'
+        nextPageToken:
+          type: string
+
+    AgentOwnerProfile:
+      type: object
+      additionalProperties: false
+      required: [agentId, agentOrigin, agentCardUrl, status, createdAt, updatedAt]
+      properties:
+        agentId:
+          type: string
+        agentOrigin:
+          type: string
+          format: uri
+        agentCardUrl:
+          type: string
+          format: uri
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        lastVerifiedAt:
+          type: string
+          format: date-time
+        lastVerificationErrorCode:
+          type: string
+          description: Safe, bounded machine-readable error code; never raw remote response content.
+
+    OwnerAgentListResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentOwnerProfile'
+        nextPageToken:
+          type: string
+
+    Problem:
+      type: object
+      description: RFC 9457-style problem response.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              reason:
+                type: string
+            required: [field, reason]
+      required: [title, status]
+
+  responses:
+    BadRequest:
+      description: Invalid request syntax or query parameters.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Missing or invalid authentication.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Resource does not exist or is not visible to this caller.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: State conflict or idempotency key reused with a different request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: Request is syntactically valid but violates a domain constraint.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Request rate limit exceeded.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
