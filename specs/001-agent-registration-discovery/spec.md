@@ -135,7 +135,10 @@ As an Agent Owner, I want to list, update the origin of, re-verify, and deactiva
 - **FR-011:** Deactivation MUST preserve the canonical identity and prevent the agent from appearing in discovery.
 - **FR-012:** Important lifecycle transitions MUST produce traceable events without exposing secrets.
 - **FR-013:** Validation and authorization failures MUST have deterministic, documented response behavior.
-- **FR-014:** State-changing requests MUST define retry/idempotency behavior before implementation.\n- **FR-015:** Deactivation MUST be terminal in the MVP. Re-onboarding creates a new agent identity; SUSPENDED and reactivation workflows are out of scope.\n- **FR-016:** Before an agent becomes ACTIVE, AEN MUST verify control of the registered hostname using a single-use DNS TXT challenge bound to the authenticated owner registration.\n- **FR-017:** A changed agent origin MUST require a new domain ownership challenge and a fresh Agent Card verification.
+- **FR-014:** State-changing requests MUST define retry/idempotency behavior before implementation.
+- **FR-015:** Deactivation MUST be terminal in the MVP. Re-onboarding creates a new agent identity; SUSPENDED and reactivation workflows are out of scope.
+- **FR-016:** Before an agent becomes ACTIVE, AEN MUST verify control of the registered hostname using a single-use DNS TXT challenge bound to the authenticated owner registration.
+- **FR-017:** A changed agent origin MUST require a new domain ownership challenge and a fresh Agent Card verification.
 
 ## 8. Data concepts (logical, not final schema)
 
@@ -143,7 +146,8 @@ As an Agent Owner, I want to list, update the origin of, re-verify, and deactiva
 |---|---|
 | agent_id | Stable canonical AEN identity |
 | owner_issuer, owner_subject | Trusted identity pair from validated principal |
-| agent_origin | Owner-provided HTTPS origin of the A2A server |\n| domain_verification | Single-use DNS TXT challenge proving control of the registered hostname |
+| agent_origin | Owner-provided HTTPS origin of the A2A server |
+| domain_verification | Single-use DNS TXT challenge proving control of the registered hostname |
 | agent_card_url | Derived standard Agent Card URL |
 | card_snapshot | Validated A2A Agent Card snapshot used for public discovery |
 | skills | Indexed A2A skills and normalized tags |
