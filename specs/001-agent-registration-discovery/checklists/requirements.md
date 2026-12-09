@@ -23,7 +23,8 @@
 - [x] Caller-supplied owner identity is not trusted.
 - [x] Owner isolation is a requirement.
 - [x] Non-public records are excluded from public discovery.
-- [x] SSRF is identified as a key risk for endpoint verification.\n- [x] Domain ownership proof is added as a separate verification step.
+- [x] SSRF is identified as a key risk for endpoint verification.
+- [x] Domain ownership proof is added as a separate verification step.
 - [ ] Outbound URL validation and egress control are designed.
 - [ ] Error responses are checked for information leakage.
 - [ ] Abuse/rate-limit expectations are defined for verification and discovery.
@@ -31,7 +32,8 @@
 ## Testability
 - [x] Acceptance scenarios are expressed in observable Given/When/Then form.
 - [x] Invalid input and unauthorized access are covered.
-- [x] Registration and verification idempotency requirements are identified.\n- [ ] Concurrency behavior and exact retry policy are specified.
+- [x] Registration and verification idempotency requirements are identified.
+- [ ] Concurrency behavior and exact retry policy are specified.
 - [ ] Numeric performance targets are agreed.
 - [ ] Test fixtures and A2A compatibility profile are selected.
 
