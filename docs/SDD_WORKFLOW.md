@@ -35,7 +35,9 @@ For Claude Code, the installed skills are invoked as `/speckit-specify`, `/speck
 Official references:
 - https://github.com/github/spec-kit/blob/main/docs/installation.md
 - https://github.github.io/spec-kit/integrations/claude.html
+- https://github.github.io/spec-kit/how-to/existing-projects.html
 - https://github.github.io/spec-kit/quickstart.html
+- https://github.github.io/spec-kit/env-vars.html
 - https://github.github.io/spec-kit/reference/agentic-sdd.html
 
 ## Workflow for each feature
