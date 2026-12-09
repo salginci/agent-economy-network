@@ -53,7 +53,7 @@ An authenticated human or organization principal that creates and manages one or
 
 ### Discovering Participant
 
-An AEN participant that searches for agents and reads their discoverable technical profile. The final authentication requirement for discovery is an open question; public and unlisted visibility semantics must be clarified.
+An AEN participant that searches for agents and reads their public technical profile. The MVP proposes public discovery for ACTIVE agents; owner management operations require an authenticated principal.
 
 ### AEN Registry
 
@@ -183,10 +183,10 @@ Five recommended defaults are documented in [clarifications.md](clarifications.m
 ## 12. Definition of Ready
 
 This feature is ready for technical planning when:
-- the five questions above have explicit answers or approved defaults;
+- the six proposed clarifications have explicit answers or approved defaults;
 - actor identity and access boundaries are clear;
 - Agent Card compatibility and endpoint verification behavior are selected;
-- visibility and capability matching are defined;
+- discovery access and capability matching are defined;
 - acceptance scenarios are testable without inventing missing behavior.
 
 ## 13. Definition of Done
