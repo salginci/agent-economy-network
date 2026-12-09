@@ -42,10 +42,13 @@ Accepts a trusted principal from validated authentication middleware. The princi
 ### 3.3 Agent registration domain
 Creates the canonical AEN `agent_id`, persists the owner association, stores the submitted agent origin, and creates a verification job in the same database transaction.
 
-### 3.4 Verification worker
-Claims pending jobs, constructs the standard Agent Card URL, fetches it through the constrained egress component, validates the A2A v1.0.1 profile, and updates lifecycle state atomically.
+### 3.4 Domain ownership verifier
+Verifies a single-use DNS TXT challenge for the registered hostname before the Registry fetches the Agent Card. Store only the challenge hash, expiry, and verification result. Return the challenge value only to the authenticated owner and never write it to logs.
 
-### 3.5 Safe Agent Card fetcher
+### 3.5 Verification worker
+Claims pending jobs, verifies domain ownership, constructs the standard Agent Card URL, fetches it through the constrained egress component, validates the A2A v1.0.1 profile, and updates lifecycle state atomically.
+
+### 3.6 Safe Agent Card fetcher
 A dedicated outbound HTTP component with:
 - HTTPS-only production policy;
 - public-destination validation for IPv4 and IPv6;
@@ -59,10 +62,10 @@ A dedicated outbound HTTP component with:
 
 The fetcher must fail closed if it cannot establish that the destination is permitted. Application-level DNS checks alone are insufficient if the HTTP client can resolve the hostname again to a different address.
 
-### 3.6 Discovery query
+### 3.7 Discovery query
 Returns only `ACTIVE` public agents. Filters exact skill IDs and normalized tags. Applies bounded cursor pagination and returns a public projection of the stored, validated Agent Card.
 
-### 3.7 Lifecycle event recorder
+### 3.8 Lifecycle event recorder
 Persists important state transitions in the same transaction as the state change where possible. External event publication can be added later using the outbox pattern.
 
 ## 4. API surface proposal
@@ -117,7 +120,7 @@ PostgreSQL is the recommended relational persistence candidate, subject to owner
 
 - Validate JWT signature, issuer, audience, expiry, and relevant claims before deriving the owner principal.
 - Use composite ownership key `(issuer, subject)`.
-- Do not accept `owner_id` in public request bodies.
+- Do not accept `owner_id` in public request bodies.\n- Require DNS TXT proof for the registered hostname before activating an agent; use cryptographically random, single-use, expiring challenges and store only challenge hashes.
 - Enforce owner-scoped read/update/deactivate queries in the service layer and database query predicates.
 - Apply SSRF protection in the outbound fetch path; test IPv4, IPv6, DNS rebinding, redirects, and metadata endpoints.
 - Do not follow Agent Card supplied links during registration. Fetch only the constructed Agent Card URL.
