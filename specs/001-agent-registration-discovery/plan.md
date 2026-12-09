@@ -40,7 +40,7 @@ Validates input, authenticates owner operations, applies ownership checks, expos
 Accepts a trusted principal from validated authentication middleware. The principal key is `iss + sub`. A local mock implementation is available only in development/test profiles.
 
 ### 3.3 Agent registration domain
-Creates the canonical AEN `agent_id`, persists the owner association, stores the submitted agent origin, and creates a verification job in the same database transaction.
+Creates the canonical AEN `agent_id`, persists the owner association, stores the submitted agent origin, issues a single-use DNS TXT ownership challenge, and creates a verification job in the same database transaction.
 
 ### 3.4 Domain ownership verifier
 Verifies a single-use DNS TXT challenge for the registered hostname before the Registry fetches the Agent Card. Store only the challenge hash, expiry, and verification result. Return the challenge value only to the authenticated owner and never write it to logs.
@@ -174,7 +174,7 @@ PostgreSQL is the recommended relational persistence candidate, subject to owner
 
 ## 10. Implementation sequence
 
-1. Confirm the five proposed clarifications and approve the candidate technology choices.
+1. Confirm the six proposed clarifications and approve the candidate technology choices.
 2. Pin A2A v1.0.1 schema and create the public Agent Card validation fixtures.
 3. Select the application framework and database migration tooling.
 4. Implement principal adapter and owner authorization boundaries.
