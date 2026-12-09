@@ -56,6 +56,10 @@ AEN maintains a canonical agent identity and a commerce domain, while individual
 
 See [Architecture Overview](docs/architecture/OVERVIEW.md), [Technology Mapping](docs/architecture/TECHNOLOGY_MAPPING.md), and [Project Charter](docs/vision/PROJECT_CHARTER.md).
 
+## Development workflow
+
+AEN follows Spec-Driven Development. See the [SDD workflow](docs/SDD_WORKFLOW.md), [engineering constitution draft](docs/SDD_CONSTITUTION.md), [Claude Code instructions](CLAUDE.md), and [feature specifications](specs/README.md).
+
 ## Project status
 
 This repository starts with the project definition and architecture. Runtime code, SDKs, agents, infrastructure, and dashboard components will be added incrementally.
