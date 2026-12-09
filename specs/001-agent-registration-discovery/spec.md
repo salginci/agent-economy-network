@@ -63,89 +63,92 @@ The service that owns canonical AEN Agent IDs, stores technical registration met
 
 ### US-001 — Register an agent (P0)
 
-As an Agent Owner, I want to register an agent using its HTTPS origin so AEN can retrieve and validate its standard A2A Agent Card so that the agent has a persistent AEN identity.
+As an Agent Owner, I want to register an agent using its HTTPS origin so AEN can retrieve and validate its standard A2A Agent Card and assign it a persistent AEN identity.
 
 **Acceptance scenarios**
 
-1. Given an authenticated owner and a valid registration request, when the owner creates an agent, then AEN returns a new stable agent_id and records the agent as awaiting verification.
-2. Given a request with missing or invalid required fields, when registration is attempted, then AEN returns a deterministic validation error and creates no active discoverable agent.
+1. Given an authenticated owner and a valid registration request, when the owner creates an agent, then AEN returns a new stable agent_id and records the agent as PENDING_VERIFICATION.
+2. Given a request with a missing or invalid origin, when registration is attempted, then AEN returns a deterministic validation error and creates no agent.
 3. Given a request containing a caller-supplied owner_id, when registration is attempted, then AEN ignores or rejects that field and associates the record only with the authenticated principal.
 4. Given an unauthenticated request, when registration is attempted, then AEN rejects it without creating a record.
 
 ### US-002 — Verify and activate an agent (P0)
 
-As an Agent Owner, I want AEN to verify the registered agent endpoint before it becomes discoverable so that consumers receive a usable agent destination.
+As an Agent Owner, I want AEN to verify the registered agent endpoint before it becomes discoverable so consumers receive a usable A2A destination.
 
 **Acceptance scenarios**
 
-1. Given an agent awaiting verification, when its Agent Card is successfully validated against the supported A2A profile, then its status can become active.
-2. Given an unreachable, malformed, or incompatible Agent Card endpoint, when verification runs, then the agent remains non-discoverable and the failure reason is recorded in a safe, bounded form.
+1. Given an agent awaiting verification, when its Agent Card is successfully validated against the pinned A2A v1.0.1 profile, then its status becomes ACTIVE.
+2. Given an unreachable, malformed, or incompatible Agent Card endpoint, when verification runs, then the agent remains PENDING_VERIFICATION and a safe, bounded failure code is recorded.
 3. Given an agent that has not passed verification, when a consumer searches the registry, then the agent is not returned.
-4. Given an agent's endpoint or advertised capabilities change, when the owner requests an update, then the change triggers the verification behavior defined by the approved design before the updated profile is discoverable.
+4. Given an active agent's origin changes, when the owner submits the update, then the agent returns to PENDING_VERIFICATION and is excluded from discovery until the new endpoint passes verification.
 
-**Important security constraint:** fetching owner-supplied URLs creates an SSRF risk. Verification must not be implemented as an unrestricted server-side HTTP request. The technical plan must define safe outbound-fetch controls, including private/reserved address blocking, redirect handling, DNS resolution/rebinding considerations, timeouts, and response-size limits.
+**Important security constraint:** fetching owner-supplied endpoints creates an SSRF risk. Verification must not be implemented as an unrestricted server-side HTTP request. The technical plan defines safe outbound-fetch controls, including private/reserved address blocking, redirect policy, DNS rebinding protection, timeouts, and response-size limits.
 
-### US-003 — Discover agents by capability (P0)
+### US-003 — Discover agents by skill or tag (P0)
 
-As a Discovering Participant, I want to search active discoverable agents by declared capability so that I can identify agents able to participate in a scenario.
-
-**Acceptance scenarios**
-
-1. Given active agents with different advertised capabilities, when a consumer searches for a capability, then only matching discoverable agents are returned.
-2. Given pending, suspended, or deactivated agents, when a consumer searches, then those agents are excluded.
-3. Given no matching agent, when a consumer searches, then AEN returns an empty result with a valid response shape.
-4. Given a result set larger than the page limit, when a consumer requests subsequent pages, then results are paginated without duplicate or skipped records under the documented consistency model.
-
-### US-004 — Read an agent's discoverable profile (P0)
-
-As a Discovering Participant, I want to retrieve an agent's public technical profile so that I can decide whether and how to initiate an A2A interaction.
+As a Discovering Participant, I want to search active agents by declared A2A skill ID or tag so I can identify agents able to participate in a scenario.
 
 **Acceptance scenarios**
 
-1. Given an active discoverable agent, when its profile is requested, then AEN returns its canonical ID, display metadata, Agent Card reference, advertised capabilities, and lifecycle-safe public fields.
-2. Given a non-discoverable or unknown agent ID, when a public profile is requested, then AEN does not disclose private owner or internal registry information.
-3. Given a profile response, then it does not include secrets, private keys, internal verification details, or other owner-only fields.
+1. Given active agents with different A2A skill IDs, when a consumer searches for an exact skillId, then only matching agents are returned.
+2. Given active agents with different skill tags, when a consumer searches for an exact normalized tag, then only matching agents are returned.
+3. Given PENDING_VERIFICATION or DEACTIVATED agents, when a consumer searches, then those agents are excluded.
+4. Given no matching agent, when a consumer searches, then AEN returns an empty result with a valid response shape.
+5. Given a result set larger than the page limit, when a consumer requests subsequent pages, then results are paginated without duplicates under the documented cursor consistency model.
+
+### US-004 — Read an agent's public profile (P0)
+
+As a Discovering Participant, I want to retrieve an active agent's public technical profile so I can decide whether and how to initiate an A2A interaction.
+
+**Acceptance scenarios**
+
+1. Given an ACTIVE agent, when its public profile is requested, then AEN returns its canonical ID, public A2A Agent Card fields, Agent Card URL, and verification timestamp.
+2. Given a non-active or unknown agent ID, when a public profile is requested, then AEN returns the same not-found response without disclosing private owner or internal registry information.
+3. Given a public profile response, then it does not include owner identifiers, tokens, private keys, internal verification details, or other owner-only fields.
 
 ### US-005 — Manage an owned agent (P0)
 
-As an Agent Owner, I want to update or deactivate agents I own so that the registry reflects their current endpoint and lifecycle.
+As an Agent Owner, I want to list, update the origin of, re-verify, and deactivate agents I own so the Registry reflects their current endpoint and lifecycle.
 
 **Acceptance scenarios**
 
-1. Given an authenticated owner and an agent they own, when they update editable profile fields, then AEN records the change and updates the modification timestamp.
-2. Given an authenticated owner and an agent they own, when they deactivate it, then the agent is excluded from discovery.
-3. Given an authenticated owner attempting to modify another owner's agent, then AEN rejects the operation without changing the record.
-4. Given an owner deactivates an agent, then the canonical agent_id is not reassigned to another agent.
+1. Given an authenticated owner, when they list their agents, then AEN returns only records associated with the trusted issuer + subject principal.
+2. Given an authenticated owner and an agent they own, when they change its origin, then AEN records the new origin and queues verification.
+3. Given an authenticated owner and an agent they own, when they request re-verification, then AEN queues a new verification attempt without creating another agent identity.
+4. Given an authenticated owner and an agent they own, when they deactivate it, then AEN excludes it from public discovery.
+5. Given an authenticated owner attempting to modify another owner's agent, then AEN rejects the operation without changing the record.
+6. Given an owner deactivates an agent, then the canonical agent_id is not reassigned to another agent.
 
 ## 7. Functional requirements
 
 - **FR-001:** AEN MUST generate a unique, stable, opaque canonical agent_id for each successfully created agent record.
 - **FR-002:** AEN MUST associate each record with the authenticated owner principal. A caller-supplied owner identifier MUST NOT grant ownership.
-- **FR-003:** Registration MUST accept an HTTPS agent origin and derive the Agent Card URL using the A2A v1.0.1 well-known path. The validated Agent Card is the authoritative source for name, description, interfaces, protocol capabilities, and skills.
-- **FR-004:** Newly registered agents MUST be non-discoverable until the approved verification process succeeds.
-- **FR-005:** AEN MUST validate Agent Card content against a documented, pinned A2A compatibility profile before activation.
-- **FR-006:** Registry verification MUST apply SSRF-safe outbound request controls. Untrusted endpoints MUST NOT gain access to loopback, private, link-local, reserved, or cloud metadata addresses.
-- **FR-007:** Discovery MUST return only ACTIVE agents; the MVP uses public discovery and does not implement private/unlisted visibility modes.
-- **FR-008:** Discovery MUST support capability-based filtering and bounded pagination.
+- **FR-003:** Registration MUST accept an HTTPS agent origin and derive the Agent Card URL using the A2A v1.0.1 well-known path. The validated Agent Card is authoritative for name, description, supported interfaces, protocol capabilities, modes, and skills.
+- **FR-004:** Newly registered agents MUST be non-discoverable until verification succeeds.
+- **FR-005:** AEN MUST validate Agent Card content against the pinned A2A v1.0.1 schema/profile before activation.
+- **FR-006:** Registry verification MUST apply SSRF-safe outbound request controls. Untrusted endpoints MUST NOT access loopback, private, link-local, multicast, reserved, or cloud metadata addresses.
+- **FR-007:** Public discovery MUST return only ACTIVE agents. Public read endpoints expose a sanitized profile; private/unlisted visibility modes are out of the MVP.
+- **FR-008:** Discovery MUST support exact skill ID and normalized tag filtering with bounded cursor pagination.
 - **FR-009:** Public profile reads MUST exclude owner-only data, secrets, and internal verification details.
-- **FR-010:** Only the associated owner or an explicitly authorized delegate may update or deactivate an agent.
+- **FR-010:** Only the associated owner principal may update the agent origin, request verification, or deactivate an agent in the MVP.
 - **FR-011:** Deactivation MUST preserve the canonical identity and prevent the agent from appearing in discovery.
 - **FR-012:** Important lifecycle transitions MUST produce traceable events without exposing secrets.
 - **FR-013:** Validation and authorization failures MUST have deterministic, documented response behavior.
 - **FR-014:** State-changing requests MUST define retry/idempotency behavior before implementation.
+- **FR-015:** Deactivation MUST be terminal in the MVP. Re-onboarding creates a new agent identity; SUSPENDED and reactivation workflows are out of scope.
 
 ## 8. Data concepts (logical, not final schema)
 
 | Concept | Description |
 |---|---|
 | agent_id | Stable canonical AEN identity |
-| owner_id | Authenticated owner principal reference |
-| display_name | Human-readable agent name |
-| description | Human-readable purpose |
-| agent_card_url | Location of the agent's A2A Agent Card |
-| capabilities | Normalized, searchable capability/skill metadata |
-| status | Pending verification, active, suspended, or deactivated |
-| visibility | Public or unlisted discovery behavior; semantics to clarify |
+| owner_issuer, owner_subject | Trusted identity pair from validated principal |
+| agent_origin | Owner-provided HTTPS origin of the A2A server |
+| agent_card_url | Derived standard Agent Card URL |
+| card_snapshot | Validated A2A Agent Card snapshot used for public discovery |
+| skills | Indexed A2A skills and normalized tags |
+| status | PENDING_VERIFICATION, ACTIVE, or DEACTIVATED |
 | created_at, updated_at | Lifecycle timestamps |
 | last_verified_at | Timestamp of successful endpoint/profile verification |
 
