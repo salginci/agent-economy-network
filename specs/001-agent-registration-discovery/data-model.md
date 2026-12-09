@@ -17,7 +17,7 @@
 | created_at | timestamp | Creation time |
 | updated_at | timestamp | Last successful owner-visible change |
 | last_verified_at | timestamp nullable | Last successful verification |
-| deactivated_at | timestamp nullable | Terminal deactivation timestamp |
+| deactivated_at | timestamp nullable | Terminal deactivation timestamp |\n| last_verification_error_code | string nullable | Safe, bounded machine-readable status for the owner view |
 
 Unique constraint: `agent_id`. Owner lookup index: `(owner_issuer, owner_subject, created_at)`. Discovery index: active status plus indexed skill IDs/tags.
 
@@ -32,6 +32,20 @@ Unique constraint: `agent_id`. Owner lookup index: `(owner_issuer, owner_subject
 | tags | string array | Normalized lowercase values for exact tag filtering |
 
 Use a uniqueness constraint on `(agent_id, skill_id)`.
+
+## Entity: DomainVerificationChallenge
+
+| Field | Type | Notes |
+|---|---|---|
+| challenge_id | opaque unique string | Challenge identity |
+| agent_id | string | Parent agent |
+| hostname | string | Hostname being proven |
+| challenge_hash | string | Hash of the one-time DNS TXT value; raw challenge is never persisted |
+| expires_at | timestamp | Short challenge expiry |
+| verified_at | timestamp nullable | Proof completion time |
+| created_at | timestamp | Challenge creation |
+
+The suggested DNS record name is `_aen-verification.<hostname>`. A challenge is single-use and invalid after expiry.
 
 ## Entity: VerificationJob
 
@@ -71,7 +85,7 @@ Use a uniqueness constraint on `(agent_id, skill_id)`.
 ## Data handling rules
 
 - Do not persist authentication tokens, private keys, seed phrases, or wallet signing material.
-- Do not persist raw Agent Card fetch error bodies.
+- Do not persist raw Agent Card fetch error bodies.\n- Do not persist the raw DNS challenge token or log it.
 - Retain only the validated Agent Card projection required for public discovery and A2A connection setup.
 - Treat agent-provided descriptions, tags, and metadata as untrusted display data; never execute or interpret them as instructions.
 - Apply bounded sizes and lengths to all external fields.
