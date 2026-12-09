@@ -1,3 +1,5 @@
+> Superseded draft. The ratified project constitution is maintained at `.specify/memory/constitution.md`. This file is retained as the historical source of the original 13 engineering principles.
+
 # AEN Engineering Constitution — Draft for Spec Kit
 
 **Status:** Project-level engineering principles proposed for adoption.

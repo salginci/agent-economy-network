@@ -8,7 +8,7 @@ Read these first:
 1. README.md
 2. docs/vision/PROJECT_CHARTER.md
 3. docs/vision/DESIGN_PRINCIPLES.md
-4. docs/SDD_CONSTITUTION.md
+4. .specify/memory/constitution.md (the ratified engineering constitution; authoritative. docs/SDD_CONSTITUTION.md is retained only as historical source material.)
 5. The active feature specification under specs/
 
 ## Required development method
@@ -41,7 +41,7 @@ AEN uses Spec-Driven Development.
 - Enforce spending limits and action permissions in deterministic code outside the LLM decision loop.
 - Never store seed phrases, private keys, or signing secrets in source control, prompts, logs, or ordinary application records.
 - Never create, fund, or operate a real wallet; provision paid cloud resources; access production systems; or execute a Base mainnet transaction without explicit human authorization for that exact action.
-- Tests must use mocks or testnet infrastructure. Mainnet activity is opt-in and must be small-value, observable, and separately approved.
+- All automated tests must use mocks, isolated local test environments, or testnet infrastructure. Automated tests must not use mainnet infrastructure or spend real funds. Mainnet activity is opt-in and must be small-value, observable, and separately approved.
 - Validate untrusted URLs and external network calls. Do not introduce SSRF paths through arbitrary Agent Card URLs, webhooks, or tool endpoints.
 - Use authentication context for ownership. Never trust a caller-supplied owner_id as proof of ownership.
 - Do not claim a protocol/provider integration is live until it has been connected and verified.
