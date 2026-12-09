@@ -117,7 +117,8 @@ DNS proof demonstrates control of the DNS zone at verification time. It does not
 | Verification | Asynchronous on registration; manual retry |
 | Discovery | Public, active agents only |
 | Search | Exact skill ID and exact normalized tag |
-| Agent Card fields | Card is authoritative; store validated snapshot |\n| Domain ownership | Single-use DNS TXT challenge before card verification |
+| Agent Card fields | Card is authoritative; store validated snapshot |
+| Domain ownership | Single-use DNS TXT challenge before card verification |
 | Deactivation | Terminal; new registration creates a new ID |
 | External identity provider | Not selected in this feature |
 | Database/framework | To be proposed in plan; not locked by clarifications |
@@ -128,7 +129,8 @@ DNS proof demonstrates control of the DNS zone at verification time. It does not
 - [ ] Approve C-002 A2A 1.0.1 and verification behavior.
 - [ ] Approve C-003 public discovery for active agents.
 - [ ] Approve C-004 exact skill ID/tag matching.
-- [ ] Approve C-005 terminal deactivation and re-onboarding behavior.\n- [ ] Approve C-006 DNS TXT domain ownership proof.
+- [ ] Approve C-005 terminal deactivation and re-onboarding behavior.
+- [ ] Approve C-006 DNS TXT domain ownership proof.
 
 Until approval, plan.md and tasks.md remain proposals and implementation must not start.
 
