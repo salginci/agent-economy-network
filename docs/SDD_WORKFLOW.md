@@ -22,9 +22,12 @@ Install the Specify CLI (requires uv):
 Initialize Spec Kit for this existing repository with Claude Code:
 
     specify init --here --force --integration claude
-    specify check
+    specify version
+    specify self check
 
 The initialization command adds Spec Kit's .specify/ project scaffolding and Claude Code skills under .claude/skills/. Review the generated diff before committing it. The --force flag permits initialization in a non-empty repository and may replace conflicting Spec Kit-managed files; review the diff carefully.
+
+For Claude Code, the installed skills are invoked as `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`, `/speckit-analyze`, `/speckit-checklist`, `/speckit-constitution`, and `/speckit-converge`. Invoke them in Claude's chat, not in the terminal.
 
 Official references:
 - https://github.github.io/spec-kit/how-to/existing-projects.html
