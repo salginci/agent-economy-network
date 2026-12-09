@@ -1,9 +1,12 @@
 # Feature Specification: Agent Registration & Discovery
 
 **Feature ID:** 001  
-**Status:** Draft — clarification required  
+**Status:** Proposed baseline — owner approval required  
 **Priority:** P0 foundation capability  
-**Target:** Initial AEN live demonstration
+**Target:** Initial AEN live demonstration  
+**Clarification record:** [clarifications.md](clarifications.md)  
+**Technical proposal:** [plan.md](plan.md)  
+**Draft API contract:** [contracts/openapi.yaml](contracts/openapi.yaml)
 
 ## 1. Problem statement
 
@@ -60,7 +63,7 @@ The service that owns canonical AEN Agent IDs, stores technical registration met
 
 ### US-001 — Register an agent (P0)
 
-As an Agent Owner, I want to register an agent with its name, description, A2A Agent Card location, and advertised capabilities so that the agent has a persistent AEN identity.
+As an Agent Owner, I want to register an agent using its HTTPS origin so AEN can retrieve and validate its standard A2A Agent Card so that the agent has a persistent AEN identity.
 
 **Acceptance scenarios**
 
@@ -118,7 +121,7 @@ As an Agent Owner, I want to update or deactivate agents I own so that the regis
 
 - **FR-001:** AEN MUST generate a unique, stable, opaque canonical agent_id for each successfully created agent record.
 - **FR-002:** AEN MUST associate each record with the authenticated owner principal. A caller-supplied owner identifier MUST NOT grant ownership.
-- **FR-003:** Registration MUST capture the minimum required technical profile: display name, Agent Card URL, and advertised capability metadata. The exact schema is finalized during clarification and planning.
+- **FR-003:** Registration MUST accept an HTTPS agent origin and derive the Agent Card URL using the A2A v1.0.1 well-known path. The validated Agent Card is the authoritative source for name, description, interfaces, protocol capabilities, and skills.
 - **FR-004:** Newly registered agents MUST be non-discoverable until the approved verification process succeeds.
 - **FR-005:** AEN MUST validate Agent Card content against a documented, pinned A2A compatibility profile before activation.
 - **FR-006:** Registry verification MUST apply SSRF-safe outbound request controls. Untrusted endpoints MUST NOT gain access to loopback, private, link-local, reserved, or cloud metadata addresses.
@@ -146,7 +149,7 @@ As an Agent Owner, I want to update or deactivate agents I own so that the regis
 | created_at, updated_at | Lifecycle timestamps |
 | last_verified_at | Timestamp of successful endpoint/profile verification |
 
-The physical database schema, identifier format, indexes, and exact A2A skill mapping belong in the technical plan.
+The physical database schema, identifier format, and indexes belong in the technical plan. The proposed A2A profile and capability matching rules are recorded in [clarifications.md](clarifications.md).
 
 ## 9. Non-functional requirements
 
@@ -170,13 +173,9 @@ pending_verification → active → suspended/deactivated
 
 This is a proposed model for review, not an accepted implementation contract yet.
 
-## 11. Open questions for clarification
+## 11. Open questions for owner approval
 
-1. **Owner identity:** What authenticated principal contract should the registry consume in the first demo? Is an existing identity service available, or should this feature use a small development-only owner stub behind an interface?
-2. **Agent Card verification:** Which A2A specification/profile and validation level should the first version enforce? Should verification be automatic on registration, owner-triggered, or both?
-3. **Discovery visibility:** Should agents be public by default, explicitly public/unlisted, or visible only to authenticated AEN participants?
-4. **Capability search:** Should MVP discovery use exact A2A skill IDs only, or also support tags/categories and free-text search?
-5. **Update and reactivation:** Which fields can an owner change without re-verification, and what is the expected flow to reactivate a deactivated or suspended agent?
+Five recommended defaults are documented in [clarifications.md](clarifications.md): owner principal, A2A version and verification, public discovery, exact skill/tag matching, and update/deactivation behavior. They remain proposals until the project owner approves or edits them. The technical plan and tasks are conditional on that approval.
 
 ## 12. Definition of Ready
 
