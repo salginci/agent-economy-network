@@ -125,7 +125,7 @@ As an Agent Owner, I want to update or deactivate agents I own so that the regis
 - **FR-004:** Newly registered agents MUST be non-discoverable until the approved verification process succeeds.
 - **FR-005:** AEN MUST validate Agent Card content against a documented, pinned A2A compatibility profile before activation.
 - **FR-006:** Registry verification MUST apply SSRF-safe outbound request controls. Untrusted endpoints MUST NOT gain access to loopback, private, link-local, reserved, or cloud metadata addresses.
-- **FR-007:** Discovery MUST return only agents that satisfy the approved active-state and visibility rules.
+- **FR-007:** Discovery MUST return only ACTIVE agents; the MVP uses public discovery and does not implement private/unlisted visibility modes.
 - **FR-008:** Discovery MUST support capability-based filtering and bounded pagination.
 - **FR-009:** Public profile reads MUST exclude owner-only data, secrets, and internal verification details.
 - **FR-010:** Only the associated owner or an explicitly authorized delegate may update or deactivate an agent.
@@ -163,13 +163,14 @@ The physical database schema, identifier format, and indexes belong in the techn
 
 ## 10. Lifecycle model (proposed)
 
-pending_verification → active → suspended/deactivated
+PENDING_VERIFICATION → ACTIVE → DEACTIVATED
 
-- New registrations start as pending_verification.
-- Only verified records are eligible for discovery.
-- suspended and deactivated records are excluded from discovery.
-- Reactivation and re-verification rules need clarification.
-- Status transition authority and audit requirements must be finalized in the plan.
+- New registrations start as PENDING_VERIFICATION.
+- Only verified ACTIVE records are eligible for public discovery.
+- A change to the registered agent origin returns the record to PENDING_VERIFICATION until re-verification succeeds.
+- DEACTIVATED is terminal in the MVP; the old agent_id remains reserved.
+- SUSPENDED and reactivation workflows are deferred.
+- Status transition authority and audit requirements are detailed in the proposed plan.
 
 This is a proposed model for review, not an accepted implementation contract yet.
 
