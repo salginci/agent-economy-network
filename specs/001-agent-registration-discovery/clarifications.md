@@ -111,3 +111,11 @@ This keeps a single source of truth for protocol metadata and avoids lifecycle c
 - [ ] Approve C-005 terminal deactivation and re-onboarding behavior.
 
 Until approval, plan.md and tasks.md remain proposals and implementation must not start.
+
+## References used for these proposed defaults
+
+- [A2A Protocol v1.0.1 specification](https://a2a-protocol.org/v1.0.1/specification/) — Agent Card structure, discovery, supported interfaces, and protocol versioning.
+- [A2A v1.0.1 Agent Card discovery section](https://a2a-protocol.org/v1.0.1/specification/#8-agent-discovery-the-agent-card) — standard `/.well-known/agent-card.json` location.
+- [A2A Project releases](https://github.com/a2aproject/A2A/releases) — release history; v1.0.1 is the latest release identified when this proposal was prepared.
+
+The implementation must pin the selected schema/SDK revision and re-check the official protocol release before coding the validator.
