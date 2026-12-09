@@ -18,8 +18,9 @@ paths:
       tags: [Owner]
       summary: Register an agent
       description: |
-        Creates an agent in PENDING_VERIFICATION and queues Agent Card validation.
-        Ownership is derived from the authenticated principal, never from the body.
+        Creates an agent in PENDING_VERIFICATION, issues a DNS TXT hostname-ownership challenge,
+        and queues verification. Ownership is derived from the authenticated principal,
+        never from the request body.
       security:
         - bearerAuth: []
       parameters:
@@ -112,9 +113,9 @@ paths:
       tags: [Owner]
       summary: Change an agent origin
       description: |
-        Owner-only. An origin change moves the agent to PENDING_VERIFICATION.
-        The prior endpoint must not be returned as active after the accepted
-        endpoint change. The canonical agentId remains unchanged.
+        Owner-only. An origin change issues a fresh DNS TXT challenge and moves the agent
+        to PENDING_VERIFICATION. The agent remains out of public discovery until
+        domain ownership and Agent Card verification succeed. The canonical agentId remains unchanged.
       security:
         - bearerAuth: []
       requestBody:
