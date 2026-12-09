@@ -9,7 +9,7 @@
 | agent_id | opaque unique string | AEN canonical ID; immutable; never reused |
 | owner_issuer | string | OIDC issuer claim from trusted principal |
 | owner_subject | string | OIDC subject claim from trusted principal |
-| agent_origin | HTTPS URL | Owner-controlled public origin used to construct the well-known card URL |
+| agent_origin | HTTPS URL | Owner-provided public HTTPS origin used to construct the standard well-known card URL |
 | agent_card_url | URL | Derived as origin + /.well-known/agent-card.json |
 | status | enum | PENDING_VERIFICATION, ACTIVE, DEACTIVATED |
 | card_digest | string | Digest of last successfully validated Agent Card snapshot |
