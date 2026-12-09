@@ -15,23 +15,27 @@ Start from a clean checkout of the sdd/bootstrap branch:
     git fetch origin
     git switch sdd/bootstrap
 
-Install the Specify CLI (requires uv):
+Prerequisites: install Claude Code, Python 3.11+, Git, and uv. Then install the Specify CLI:
 
     uv tool install specify-cli
 
 Initialize Spec Kit for this existing repository with Claude Code:
 
     specify init --here --force --integration claude
+
+Verify the CLI installation:
+
     specify version
     specify self check
 
-The initialization command adds Spec Kit's .specify/ project scaffolding and Claude Code skills under .claude/skills/. Review the generated diff before committing it. The --force flag permits initialization in a non-empty repository and may replace conflicting Spec Kit-managed files; review the diff carefully.
+The initialization command adds Spec Kit's .specify/ project scaffolding and Claude Code skills under .claude/skills/. Claude invokes those skills in chat using names such as /speckit-specify and /speckit-clarify; these are not terminal commands. Review the generated diff before committing it. The --force flag permits initialization in a non-empty repository and may replace conflicting Spec Kit-managed files; review the diff carefully.
 
 For Claude Code, the installed skills are invoked as `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`, `/speckit-analyze`, `/speckit-checklist`, `/speckit-constitution`, and `/speckit-converge`. Invoke them in Claude's chat, not in the terminal.
 
 Official references:
-- https://github.github.io/spec-kit/how-to/existing-projects.html
+- https://github.com/github/spec-kit/blob/main/docs/installation.md
 - https://github.github.io/spec-kit/integrations/claude.html
+- https://github.github.io/spec-kit/quickstart.html
 - https://github.github.io/spec-kit/reference/agentic-sdd.html
 
 ## Workflow for each feature
