@@ -22,7 +22,8 @@ These are proposed choices for review, not final decisions. The recommended star
 | Concern | Proposed direction | Reason |
 |---|---|---|
 | API contract | OpenAPI 3.1 | Language- and framework-neutral contract-first API |
-| Persistence | PostgreSQL | Relational constraints and transactionally consistent ownership/lifecycle data |\n| A2A integration | Official `@a2a-js/sdk` where A2A client/server behavior is required; direct Agent Card schema validation for Registry | Avoid reimplementing protocol client behavior; keep the Registry's card validator pinned to A2A v1.0.1 |
+| Persistence | PostgreSQL | Relational constraints and transactionally consistent ownership/lifecycle data |
+| A2A integration | Official `@a2a-js/sdk` where A2A client/server behavior is required; direct Agent Card schema validation for Registry | Avoid reimplementing protocol client behavior; keep the Registry's card validator pinned to A2A v1.0.1 |
 | Application language/framework | **Recommended candidate:** TypeScript on Node.js with Fastify | Good fit for a typed HTTP API and contract-first implementation; still requires owner approval |
 | A2A validation | A2A v1.0.1 schema/profile validation | Pin interoperability contract |
 | Authentication | OIDC/JWT principal adapter | Keep provider independent |
@@ -120,7 +121,8 @@ PostgreSQL is the recommended relational persistence candidate, subject to owner
 
 - Validate JWT signature, issuer, audience, expiry, and relevant claims before deriving the owner principal.
 - Use composite ownership key `(issuer, subject)`.
-- Do not accept `owner_id` in public request bodies.\n- Require DNS TXT proof for the registered hostname before activating an agent; use cryptographically random, single-use, expiring challenges and store only challenge hashes.
+- Do not accept `owner_id` in public request bodies.
+- Require DNS TXT proof for the registered hostname before activating an agent; use cryptographically random, single-use, expiring challenges and store only challenge hashes.
 - Enforce owner-scoped read/update/deactivate queries in the service layer and database query predicates.
 - Apply SSRF protection in the outbound fetch path; test IPv4, IPv6, DNS rebinding, redirects, and metadata endpoints.
 - Do not follow Agent Card supplied links during registration. Fetch only the constructed Agent Card URL.
@@ -175,15 +177,16 @@ PostgreSQL is the recommended relational persistence candidate, subject to owner
 ## 10. Implementation sequence
 
 1. Confirm the six proposed clarifications and approve the candidate technology choices.
-2. Pin A2A v1.0.1 schema and create the public Agent Card validation fixtures.
+2. Pin A2A v1.0.1 schema and create public Agent Card validation fixtures.
 3. Select the application framework and database migration tooling.
-4. Implement principal adapter and owner authorization boundaries.
+4. Implement the principal adapter and owner authorization boundaries.
 5. Implement persistence and registration idempotency.
-6. Implement DNS TXT domain ownership verification.\n7. Implement the safe Agent Card fetcher and verification worker.
-7. Implement the state transition and event recorder.
-8. Implement owner management endpoints.
-9. Implement public profile and capability discovery endpoints.
-10. Run acceptance and security tests; update documentation and convergence evidence.
+6. Implement DNS TXT domain ownership verification.
+7. Implement the SSRF-safe Agent Card fetcher and verification worker.
+8. Implement lifecycle transitions and the event recorder.
+9. Implement owner management endpoints.
+10. Implement public profile and capability discovery endpoints.
+11. Run acceptance and security tests; update documentation and convergence evidence.
 
 ## 11. Decisions intentionally not made
 
@@ -197,7 +200,12 @@ PostgreSQL is the recommended relational persistence candidate, subject to owner
 - Admin moderation and reactivation.
 - Exact numeric rate limits and latency objectives; establish after demo workload assumptions.
 
-## 12. Reference links\n\n- [A2A Protocol v1.0.1 specification](https://a2a-protocol.org/v1.0.1/specification/)\n- [Official A2A JavaScript/TypeScript SDK](https://github.com/a2aproject/a2a-js)\n\n## 13. Go/no-go gate
+## 12. Reference links
+
+- [A2A Protocol v1.0.1 specification](https://a2a-protocol.org/v1.0.1/specification/)
+- [Official A2A JavaScript/TypeScript SDK](https://github.com/a2aproject/a2a-js)
+
+## 13. Go/no-go gate
 
 Do not start implementation until:
 - the clarification defaults are approved or edited;
