@@ -7,6 +7,10 @@ The immediate objective is a coherent, observable live demonstration. Production
 - [x] Create repository and project overview.
 - [ ] Add architecture and sequence diagrams.
 - [ ] Record implementation decisions as they are made.
+- [x] Add SDD workflow guidance and Claude Code project instructions (on sdd/bootstrap).
+- [x] Draft the first feature specification: Agent Registration & Discovery.
+- [ ] Initialize Spec Kit locally and generate Claude Code skills.
+- [ ] Clarify and approve specification 001 before creating the implementation plan.
 
 ## Phase 1 — Minimal agent network
 
