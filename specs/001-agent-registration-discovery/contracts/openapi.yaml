@@ -267,7 +267,7 @@ components:
     AgentRegistrationAccepted:
       type: object
       additionalProperties: false
-      required: [agentId, status, verificationId]
+      required: [agentId, status, verificationId, dnsChallenge]
       properties:
         agentId:
           type: string
@@ -275,6 +275,26 @@ components:
           $ref: '#/components/schemas/AgentStatus'
         verificationId:
           type: string
+        dnsChallenge:
+          $ref: '#/components/schemas/DnsChallenge'
+
+    DnsChallenge:
+      type: object
+      additionalProperties: false
+      required: [recordName, recordType, recordValue, expiresAt]
+      properties:
+        recordName:
+          type: string
+          example: _aen-verification.agents.example.com
+        recordType:
+          type: string
+          const: TXT
+        recordValue:
+          type: string
+          description: One-time value shown only to the authenticated owner; never log or persist in plaintext.
+        expiresAt:
+          type: string
+          format: date-time
 
     VerificationAccepted:
       type: object
@@ -288,6 +308,9 @@ components:
         status:
           type: string
           enum: [QUEUED]
+        dnsChallenge:
+          description: Present only when a fresh domain ownership proof is required.
+          $ref: '#/components/schemas/DnsChallenge'
 
     AgentPublicProfile:
       type: object
