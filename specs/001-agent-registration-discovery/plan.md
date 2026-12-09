@@ -176,7 +176,7 @@ PostgreSQL is the recommended relational persistence candidate, subject to owner
 3. Select the application framework and database migration tooling.
 4. Implement principal adapter and owner authorization boundaries.
 5. Implement persistence and registration idempotency.
-6. Implement the safe Agent Card fetcher and verification worker.
+6. Implement DNS TXT domain ownership verification.\n7. Implement the safe Agent Card fetcher and verification worker.
 7. Implement the state transition and event recorder.
 8. Implement owner management endpoints.
 9. Implement public profile and capability discovery endpoints.
