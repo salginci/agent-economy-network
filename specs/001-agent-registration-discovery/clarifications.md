@@ -28,8 +28,8 @@ The owner key is a composite identity (`issuer`, `subject`), not a bare caller-p
 - Target A2A Protocol **v1.0.1** for the first implementation.
 - Derive the Agent Card URL from the registered HTTPS agent origin using the standard path `/.well-known/agent-card.json`.
 - Require a valid Agent Card with the required v1.0.1 fields, including `name`, `description`, `supportedInterfaces`, `version`, `capabilities`, `defaultInputModes`, `defaultOutputModes`, and `skills`.
-- Registration creates a `PENDING_VERIFICATION` record and queues verification asynchronously.
-- The agent becomes `ACTIVE` only after a successful fetch and schema/profile validation.
+- Registration creates a `PENDING_VERIFICATION` record and returns a DNS TXT ownership challenge.
+- The agent becomes `ACTIVE` only after both origin ownership proof and successful Agent Card fetch/schema validation.
 - An owner can explicitly request re-verification. Changing the registered origin returns the record to `PENDING_VERIFICATION` until the new endpoint passes validation.
 - Do not implement a periodic refresh job in the first slice.
 
@@ -86,6 +86,26 @@ Exact skill IDs provide predictable behavior and a direct mapping to the A2A Age
 **Rationale**
 This keeps a single source of truth for protocol metadata and avoids lifecycle complexity before the first demo.
 
+## C-006 — Prove control of the registered origin
+
+**Question:** How does AEN establish that the authenticated owner controls the domain they are registering?
+
+**Recommended default**
+- Require a DNS TXT challenge before an agent can become ACTIVE.
+- On registration, generate a cryptographically random, single-use challenge with a 60-minute expiry.
+- Return the required DNS record name and value only to the authenticated owner. Proposed record name: `_aen-verification.<registered-hostname>`.
+- Verify that the exact challenge value is published in DNS before fetching the Agent Card.
+- Store only a hash of the challenge value and the challenge expiry; never log the raw value.
+- After domain proof succeeds, fetch and validate the standard A2A Agent Card using the SSRF-safe egress component.
+- A changed agent origin requires a fresh ownership challenge and new Agent Card verification.
+- Local development may use a mock domain-verification adapter only in the local/test profile.
+
+**Rationale**
+A successful Agent Card fetch proves reachability and schema conformance, not that the registering owner controls the domain. DNS TXT proof binds the agent registration to control of the registered hostname.
+
+**Limitations**
+DNS proof demonstrates control of the DNS zone at verification time. It does not certify the legal identity of the owner, the safety of the agent, or the truthfulness of its claims.
+
 ## Summary of proposed MVP defaults
 
 | Area | Proposed default |
@@ -97,7 +117,7 @@ This keeps a single source of truth for protocol metadata and avoids lifecycle c
 | Verification | Asynchronous on registration; manual retry |
 | Discovery | Public, active agents only |
 | Search | Exact skill ID and exact normalized tag |
-| Agent Card fields | Card is authoritative; store validated snapshot |
+| Agent Card fields | Card is authoritative; store validated snapshot |\n| Domain ownership | Single-use DNS TXT challenge before card verification |
 | Deactivation | Terminal; new registration creates a new ID |
 | External identity provider | Not selected in this feature |
 | Database/framework | To be proposed in plan; not locked by clarifications |
@@ -108,7 +128,7 @@ This keeps a single source of truth for protocol metadata and avoids lifecycle c
 - [ ] Approve C-002 A2A 1.0.1 and verification behavior.
 - [ ] Approve C-003 public discovery for active agents.
 - [ ] Approve C-004 exact skill ID/tag matching.
-- [ ] Approve C-005 terminal deactivation and re-onboarding behavior.
+- [ ] Approve C-005 terminal deactivation and re-onboarding behavior.\n- [ ] Approve C-006 DNS TXT domain ownership proof.
 
 Until approval, plan.md and tasks.md remain proposals and implementation must not start.
 
