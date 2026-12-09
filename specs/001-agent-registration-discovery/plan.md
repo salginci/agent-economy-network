@@ -17,13 +17,13 @@ For the first demonstration, prefer a modular application plus a background veri
 
 ## 2. Candidate technology choices
 
-These are proposed choices for review, not final decisions:
+These are proposed choices for review, not final decisions. The recommended starting stack is TypeScript + Node.js + Fastify + PostgreSQL. The A2A project maintains an official JavaScript/TypeScript SDK, while the Registry should still validate Agent Cards against the pinned protocol schema rather than treating SDK types alone as complete validation.
 
 | Concern | Proposed direction | Reason |
 |---|---|---|
 | API contract | OpenAPI 3.1 | Language- and framework-neutral contract-first API |
-| Persistence | PostgreSQL | Relational constraints and transactionally consistent ownership/lifecycle data |
-| Application language/framework | To be selected after repository/tooling review | Avoid choosing a framework before assessing implementation requirements |
+| Persistence | PostgreSQL | Relational constraints and transactionally consistent ownership/lifecycle data |\n| A2A integration | Official `@a2a-js/sdk` where A2A client/server behavior is required; direct Agent Card schema validation for Registry | Avoid reimplementing protocol client behavior; keep the Registry's card validator pinned to A2A v1.0.1 |
+| Application language/framework | **Recommended candidate:** TypeScript on Node.js with Fastify | Good fit for a typed HTTP API and contract-first implementation; still requires owner approval |
 | A2A validation | A2A v1.0.1 schema/profile validation | Pin interoperability contract |
 | Authentication | OIDC/JWT principal adapter | Keep provider independent |
 | Verification work | Database-backed job/outbox initially | Avoid requiring a message broker for the first feature |
@@ -197,7 +197,7 @@ PostgreSQL is the recommended relational persistence candidate, subject to owner
 - Admin moderation and reactivation.
 - Exact numeric rate limits and latency objectives; establish after demo workload assumptions.
 
-## 12. Go/no-go gate
+## 12. Reference links\n\n- [A2A Protocol v1.0.1 specification](https://a2a-protocol.org/v1.0.1/specification/)\n- [Official A2A JavaScript/TypeScript SDK](https://github.com/a2aproject/a2a-js)\n\n## 13. Go/no-go gate
 
 Do not start implementation until:
 - the clarification defaults are approved or edited;
