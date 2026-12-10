@@ -1,11 +1,49 @@
 openapi: 3.1.0
 info:
   title: AEN Agent Registry API
-  version: 0.1.0
+  version: 0.3.6
   description: |
-    Draft contract for Feature 001. This API is proposed and remains subject to
-    approval of clarifications.md and plan.md. Authentication provider selection
-    is outside this contract; owner routes require a validated bearer token.
+    Contract for Feature 001 (Agent Registration & Discovery), reconciled on 2026-12-09 with the
+    clarified spec.md, including owner decisions C-008 to C-015. Not yet implemented.
+
+    Key behaviour (see spec.md):
+    - Registration creates a PENDING_VERIFICATION agent and issues a DNS TXT challenge. It does NOT
+      start verification (FR-018).
+    - Verification starts only when the owner requests it. At most one queued or running attempt
+      per agent; at most 5 started attempts per challenge, where an attempt is counted when the
+      worker claims it (QUEUED -> RUNNING), not when the request is accepted (FR-020, C-009).
+    - A challenge can be renewed only after it expires or reaches 5 started attempts (C-013).
+      An ACTIVE agent is re-verified only by changing its origin.
+    - A challenge is consumed only by a successful activation (FR-016).
+    - At most one ACTIVE agent per canonical origin; conflicts are reported as the attempt result
+      ORIGIN_CONFLICT (FR-019).
+    - Deactivation is permanent; the agent_id is a tombstone and is never reused (FR-015).
+    - Origins are normalized per FR-021. Reserved and non-public hostnames are rejected per FR-023.
+      The local-development localhost exception (FR-022) exists only in explicitly enabled
+      non-production environments.
+    - Agent Card supportedInterfaces URLs must use the verified host and effective port, with the
+      https scheme (or http on localhost in local mode). ws/wss are out of scope; JSON-RPC, gRPC
+      (https URL with protocolBinding GRPC) and HTTP+JSON bindings are accepted (FR-024, C-015;
+      an AEN trust policy).
+    - Verification attempts and lifecycle events are kept as owner-visible audit records after
+      deactivation; they are never exposed through public discovery endpoints (FR-025).
+    - A deactivated agent becomes a tombstone that keeps only agentId, owner principal, last origin,
+      and created/deactivated timestamps (FR-015, C-012).
+
+    Owner routes require a validated bearer token. Ownership is derived from the token's
+    (iss, sub), never from request bodies. Owner operations on agents the caller does not own
+    return 404, the same as for unknown agents.
+
+    Errors use RFC 9457 application/problem+json with a stable `code`.
+    - Unexpected failures return a generic 500 INTERNAL_ERROR with no stack traces, SQL, constraint
+      names, internal messages, or upstream response details. Diagnostics go only to redacted
+      server-side logs.
+    - Every authentication failure returns the same 401 UNAUTHENTICATED body, with no JWT validation
+      detail (issuer, audience, parsing, expected configuration).
+    - Owner-only agent operations authenticate first, then look the agent up scoped to the
+      authenticated owner. Unknown and non-owned IDs get the same 404. Only after ownership is
+      resolved are per-agent rate limits and lifecycle-state checks applied, so no response reveals
+      whether another owner's agent exists.
 servers:
   - url: https://registry.example.invalid
     description: Placeholder; replace per environment.
@@ -16,15 +54,17 @@ paths:
   /v1/agents:
     post:
       tags: [Owner]
+      operationId: registerAgent
       summary: Register an agent
       description: |
-        Creates an agent in PENDING_VERIFICATION, issues a DNS TXT hostname-ownership challenge,
-        and queues verification. Ownership is derived from the authenticated principal,
-        never from the request body.
+        Normalizes the origin, rejects reserved hostnames (FR-023, reason HOSTNAME_RESERVED) before any
+        challenge exists, creates a PENDING_VERIFICATION agent with a new agent_id, and issues a
+        60-minute DNS TXT challenge. The raw challenge value is returned only in this response (and
+        in an exact idempotent replay). No verification attempt is started.
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
       requestBody:
         required: true
         content:
@@ -32,12 +72,14 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterAgentRequest'
       responses:
-        '202':
-          description: Registration accepted; asynchronous verification queued.
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '201':
+          description: Agent created in PENDING_VERIFICATION with an open challenge.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentRegistrationAccepted'
+                $ref: '#/components/schemas/AgentWithChallenge'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -45,13 +87,22 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
-          $ref: '#/components/responses/UnprocessableEntity'
+          $ref: '#/components/responses/OriginInvalid'
         '429':
           $ref: '#/components/responses/TooManyRequests'
     get:
       tags: [Discovery]
+      operationId: discoverAgents
       summary: Discover active agents
-      description: Public discovery returns only ACTIVE agents and a sanitized profile.
+      description: |
+        Public. Returns only ACTIVE agents. Exact skillId and/or exact lowercase tag filters (C-004).
+        Both filters together are an agent-level AND: the agent has the exact skillId and carries the
+        tag on at least one of its skills (C-017). Empty filter values and unknown query parameters
+        return 400. Discovery and public-profile reads share one per-IP rate-limit budget.
+        Keyset pagination ordered by agentId ascending. Consistency model: each page is read
+        independently; within one traversal no agent appears twice and order is stable; agents
+        activated during traversal appear only if their agentId sorts after the cursor; agents that
+        stop being ACTIVE disappear from later pages. No total count.
       security: []
       parameters:
         - name: skillId
@@ -59,29 +110,31 @@ paths:
           description: Exact match against an A2A AgentSkill.id.
           schema:
             type: string
-            minLength: 1
             maxLength: 128
         - name: tag
           in: query
-          description: Exact match against a normalized lowercase A2A AgentSkill tag.
+          description: Exact match against a lowercased A2A skill tag. Input is lowercased before matching.
           schema:
             type: string
-            minLength: 1
             maxLength: 64
-        - name: pageSize
+        - name: limit
           in: query
           schema:
             type: integer
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
-        - name: pageToken
+        - name: cursor
           in: query
+          description: Opaque cursor from a previous response. Bound to the same filters.
           schema:
             type: string
+            maxLength: 512
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
-          description: Agent search results.
+          description: A page of public profiles. Empty `data` when nothing matches.
           content:
             application/json:
               schema:
@@ -96,11 +149,15 @@ paths:
       - $ref: '#/components/parameters/AgentId'
     get:
       tags: [Discovery]
-      summary: Read an active agent profile
+      operationId: getPublicAgentProfile
+      summary: Read an active agent's public profile
+      description: Public. Unknown and non-ACTIVE agents return the same 404.
       security: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
-          description: Public agent profile.
+          description: Public profile.
           content:
             application/json:
               schema:
@@ -111,66 +168,101 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
     patch:
       tags: [Owner]
-      summary: Change an agent origin
+      operationId: changeAgentOrigin
+      summary: Change the agent's origin
       description: |
-        Owner-only. An origin change issues a fresh DNS TXT challenge and moves the agent
-        to PENDING_VERIFICATION. The agent remains out of public discovery until
-        domain ownership and Agent Card verification succeed. The canonical agentId remains unchanged.
+        Owner only. Keeps the same agentId. Returns the agent to PENDING_VERIFICATION (removing it from
+        discovery), invalidates any open challenge, and issues a new challenge. Does not start an
+        attempt. Not allowed for DEACTIVATED agents. This is the only way to re-verify an ACTIVE agent
+        in Feature 001 (C-013). The new origin is subject to FR-021 to FR-023.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UpdateAgentRequest'
+              $ref: '#/components/schemas/ChangeOriginRequest'
       responses:
-        '202':
-          description: Update accepted; verification queued.
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '200':
+          description: Origin changed; new open challenge returned.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentRegistrationAccepted'
+                $ref: '#/components/schemas/AgentWithChallenge'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
-          $ref: '#/components/responses/UnprocessableEntity'
-
+          $ref: '#/components/responses/OriginInvalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     delete:
       tags: [Owner]
-      summary: Deactivate an agent
+      operationId: deactivateAgent
+      summary: Permanently deactivate an agent
       description: |
-        Owner-only terminal soft deactivation. The Agent ID remains reserved
-        and the agent is excluded from public discovery.
+        Owner only. Permanent and terminal. Deletes all challenge material and the Agent Card snapshot.
+        In the same transaction every QUEUED or RUNNING verification attempt ends FAILED with
+        resultCode AGENT_DEACTIVATED; a worker that returns later cannot change it or activate the
+        agent (C-018). There is no dedicated rate limit for this operation (no 429). The agentId is retained as a
+        tombstone (agentId, owner principal, last origin, createdAt, deactivatedAt) and never reused;
+        the origin becomes available to new registrations. Repeating the call on an already
+        DEACTIVATED agent returns 200 with the same state.
       security:
         - bearerAuth: []
       responses:
-        '204':
-          description: Agent deactivated.
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '200':
+          description: Agent is DEACTIVATED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentOwnerView'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /v1/agents/{agentId}/verification:
+  /v1/agents/{agentId}/challenges:
     parameters:
       - $ref: '#/components/parameters/AgentId'
     post:
       tags: [Owner]
-      summary: Request agent re-verification
+      operationId: renewChallenge
+      summary: Request a fresh DNS challenge
+      description: |
+        Owner only. Allowed only for PENDING_VERIFICATION agents whose current challenge has expired or
+        reached 5 started attempts; otherwise 409 CHALLENGE_STILL_VALID (C-013). Issues a new 60-minute
+        challenge with a fresh 5-attempt budget for the same agentId and invalidates the previous
+        challenge. Rate-limited per agent and per owner so renewal cannot bypass the per-challenge cap
+        (FR-020). A running attempt bound to the previous challenge can no longer activate the agent
+        (it ends with CHALLENGE_INVALIDATED).
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
       responses:
-        '202':
-          description: Verification request accepted.
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '201':
+          description: New open challenge.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VerificationAccepted'
+                $ref: '#/components/schemas/AgentWithChallenge'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -180,33 +272,140 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /v1/agents/{agentId}/verification-attempts:
+    parameters:
+      - $ref: '#/components/parameters/AgentId'
+    post:
+      tags: [Owner]
+      operationId: requestVerification
+      summary: Request one verification attempt
+      description: |
+        Owner only (FR-018). If an attempt is already QUEUED or RUNNING, returns it with 200, creating
+        no new job or outbound request, and does not count it toward the 5-attempt limit (FR-020); every
+        request, including such duplicates, counts toward the per-owner limit of 60 verification
+        requests per hour (429 RATE_LIMITED). Otherwise accepts one attempt
+        (202). Acceptance does not count; the attempt counts against the current challenge's 5-attempt
+        budget only when the worker claims it (C-009). An ACTIVE agent cannot request verification
+        (409 AGENT_NOT_PENDING); it is re-verified by changing its origin. The attempt checks the
+        DNS TXT record first and fetches and validates the Agent Card, including the supportedInterfaces
+        authority policy (FR-024), only if DNS proof succeeds. Nothing is retried automatically.
+        An origin conflict is reported as resultCode ORIGIN_CONFLICT (C-008).
+      security:
+        - bearerAuth: []
+      responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '200':
+          description: Existing queued or running attempt returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationAttempt'
+        '202':
+          description: New attempt accepted and queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationAttempt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /v1/agents/{agentId}/verification-attempts/{attemptId}:
+    parameters:
+      - $ref: '#/components/parameters/AgentId'
+      - name: attemptId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Owner]
+      operationId: getVerificationAttempt
+      summary: Read a verification attempt
+      description: |
+        Owner only. Remains readable after the agent is permanently deactivated, as part of the
+        owner's audit trail (FR-025). Audit records are never exposed through public discovery or
+        public profile endpoints.
+      security:
+        - bearerAuth: []
+      responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '200':
+          description: Attempt status and bounded result code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationAttempt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /v1/owners/me/agents:
     get:
       tags: [Owner]
-      summary: List agents owned by the authenticated principal
+      operationId: listOwnedAgents
+      summary: List the caller's agents
+      description: Returns only agents owned by the authenticated (iss, sub), in any status.
       security:
         - bearerAuth: []
       parameters:
-        - name: pageSize
+        - name: limit
           in: query
           schema:
             type: integer
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 20
-        - name: pageToken
+        - name: cursor
           in: query
           schema:
             type: string
+            maxLength: 512
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
-          description: Agents owned by the caller.
+          description: A page of owner views.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OwnerAgentListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /v1/owners/me/agents/{agentId}:
+    parameters:
+      - $ref: '#/components/parameters/AgentId'
+    get:
+      tags: [Owner]
+      operationId: getOwnedAgent
+      summary: Read one of the caller's agents
+      security:
+        - bearerAuth: []
+      responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '200':
+          description: Owner view, including challenge metadata (never the raw value).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentOwnerView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
 components:
   securitySchemes:
@@ -214,259 +413,387 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: |
-        Token must be validated by the configured authentication middleware.
-        Registry ownership is derived from trusted iss + sub claims.
+      description: OIDC/JWT validated for signature, issuer allowlist, audience, and expiry (C-001).
 
   parameters:
     AgentId:
       name: agentId
       in: path
       required: true
+      description: Opaque canonical AEN Agent ID.
       schema:
         type: string
-        minLength: 8
-        maxLength: 128
-    IdempotencyKey:
+        format: uuid
+    IdempotencyKeyRequired:
       name: Idempotency-Key
       in: header
       required: true
-      description: Stable client-generated key for retry-safe state-changing requests.
+      description: |
+        Client-generated key, scoped to the owner and operation, retained for 24 h. Same key and
+        same request replays the original response; same key with a different request returns 409
+        IDEMPOTENCY_KEY_REUSED. If the original challenge material has since been invalidated,
+        consumed or deleted, an exact replay returns 409 IDEMPOTENCY_REPLAY_UNAVAILABLE and creates
+        nothing; use a new key for a new registration (FR-014, C-016).
       schema:
         type: string
-        minLength: 16
+        minLength: 8
         maxLength: 128
 
   schemas:
     RegisterAgentRequest:
       type: object
       additionalProperties: false
-      required: [agentOrigin]
+      required: [origin]
       properties:
-        agentOrigin:
+        origin:
           type: string
-          format: uri
+          maxLength: 2048
           description: |
-            HTTPS origin of the A2A server (scheme + host + optional port;
-            no path, query, or fragment). The Registry constructs
-            /.well-known/agent-card.json. HTTP and loopback origins are
-            permitted only in an explicit local-development profile.
+            HTTPS origin, normalized per FR-021 (for example https://MARKET.shop-demo.net:443/ becomes
+            https://market.shop-demo.net) and subject to FR-023 (reserved names such as example.com,
+            *.local, *.internal are rejected). http://localhost[:port] is accepted only where FR-022 is
+            enabled.
+          examples: ['https://market.shop-demo.net']
 
-    UpdateAgentRequest:
+    ChangeOriginRequest:
       type: object
       additionalProperties: false
-      required: [agentOrigin]
+      required: [origin]
       properties:
-        agentOrigin:
+        origin:
           type: string
-          format: uri
+          maxLength: 2048
 
     AgentStatus:
       type: string
       enum: [PENDING_VERIFICATION, ACTIVE, DEACTIVATED]
 
-    AgentRegistrationAccepted:
-      type: object
-      additionalProperties: false
-      required: [agentId, status, verificationId, dnsChallenge]
-      properties:
-        agentId:
-          type: string
-        status:
-          $ref: '#/components/schemas/AgentStatus'
-        verificationId:
-          type: string
-        dnsChallenge:
-          $ref: '#/components/schemas/DnsChallenge'
+    TruthLabel:
+      type: string
+      enum: [LIVE, SIMULATED]
+      description: Whether ownership proof was real DNS (LIVE) or the local Simulated DNS adapter.
+
+    AuditTruthLabel:
+      type: string
+      enum: [LIVE, SIMULATED, EXPLORATORY, FUTURE]
+      description: |
+        Truth label carried by audit records (verification attempts and lifecycle events), using the
+        constitution's full label set (FR-025, C-014). Feature 001 currently emits only LIVE and
+        SIMULATED; EXPLORATORY and FUTURE are reserved for later features. Clients must accept all four.
 
     DnsChallenge:
       type: object
-      additionalProperties: false
-      required: [recordName, recordType, recordValue, expiresAt]
+      required: [challengeId, recordName, recordType, recordValue, expiresAt, attemptsRemaining, truthLabel]
       properties:
+        challengeId:
+          type: string
+          format: uuid
         recordName:
           type: string
-          example: _aen-verification.agents.example.com
+          examples: ['_aen-verification.market.shop-demo.net']
         recordType:
           type: string
           const: TXT
         recordValue:
           type: string
-          description: One-time value shown only to the authenticated owner; never log or persist in plaintext.
+          description: Returned only at issuance (and on exact idempotent replay). Never retrievable afterwards.
         expiresAt:
           type: string
           format: date-time
+        attemptsRemaining:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: 5 minus attempts claimed by the worker for this challenge (C-009).
+        truthLabel:
+          $ref: '#/components/schemas/TruthLabel'
 
-    VerificationAccepted:
+    ChallengeStatus:
       type: object
-      additionalProperties: false
-      required: [agentId, verificationId, status]
+      description: Owner-visible challenge metadata. Never includes the raw value.
+      required: [challengeId, recordName, state, expiresAt, attemptsRemaining, truthLabel]
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        recordName:
+          type: string
+        state:
+          type: string
+          description: |
+            OPEN, CONSUMED and INVALIDATED are persisted states. EXPIRED is a derived API state: an OPEN
+            challenge whose expiresAt has passed is reported as EXPIRED. It is not stored in the database.
+          enum: [OPEN, CONSUMED, INVALIDATED, EXPIRED]
+        invalidationReason:
+          type: [string, 'null']
+          description: Deactivation deletes challenge rows, so it never appears as a reason (C-012).
+          enum: [SUPERSEDED, ORIGIN_CHANGED, EXPIRED, null]
+        expiresAt:
+          type: string
+          format: date-time
+        attemptsRemaining:
+          type: integer
+          minimum: 0
+          maximum: 5
+        truthLabel:
+          $ref: '#/components/schemas/TruthLabel'
+
+    AgentOwnerView:
+      type: object
+      description: |
+        For a DEACTIVATED agent (tombstone) only agentId, origin (last origin), status, createdAt and
+        deactivatedAt are populated; the other fields are null or omitted (C-012).
+      required: [agentId, origin, status, createdAt]
       properties:
         agentId:
           type: string
-        verificationId:
+          format: uuid
+        origin:
           type: string
+          description: Canonical origin.
+        originKind:
+          type: string
+          enum: [PRODUCTION, LOCAL_DEV]
+        agentCardUrl:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+        currentChallenge:
+          oneOf:
+            - $ref: '#/components/schemas/ChallengeStatus'
+            - type: 'null'
+        lastAttempt:
+          oneOf:
+            - $ref: '#/components/schemas/VerificationAttempt'
+            - type: 'null'
+        ownershipTruthLabel:
+          oneOf:
+            - $ref: '#/components/schemas/TruthLabel'
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: [string, 'null']
+          format: date-time
+        activatedAt:
+          type: [string, 'null']
+          format: date-time
+        lastVerifiedAt:
+          type: [string, 'null']
+          format: date-time
+        deactivatedAt:
+          type: [string, 'null']
+          format: date-time
+
+    AgentWithChallenge:
+      type: object
+      required: [agent, challenge]
+      properties:
+        agent:
+          $ref: '#/components/schemas/AgentOwnerView'
+        challenge:
+          $ref: '#/components/schemas/DnsChallenge'
+
+    VerificationAttempt:
+      type: object
+      required: [attemptId, agentId, status, truthLabel, queuedAt]
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        agentId:
+          type: string
+          format: uuid
+        attemptNumber:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 5
+          description: Ordinal within its challenge, assigned when the worker claims the attempt (C-009); null if never claimed.
+        challengeId:
+          type: [string, 'null']
+          format: uuid
+          description: Null after the agent is deactivated (challenge material deleted, C-012/C-014).
         status:
           type: string
-          enum: [QUEUED]
-        dnsChallenge:
-          description: Present only when a fresh domain ownership proof is required.
-          $ref: '#/components/schemas/DnsChallenge'
+          description: |
+            Attempt status (`attemptStatus` audit field, FR-025). ATTEMPT_ABANDONED means a claimed attempt
+            whose worker lease expired; it counts toward the 5-attempt limit and is never re-run (C-009).
+          enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, ATTEMPT_ABANDONED]
+        resultCode:
+          type: [string, 'null']
+          description: Bounded, safe code. Never raw remote content or resolved private addresses.
+          enum:
+            - SUCCEEDED_ACTIVATED
+            - DNS_RECORD_NOT_FOUND
+            - DNS_VALUE_MISMATCH
+            - DNS_LOOKUP_FAILED
+            - DESTINATION_FORBIDDEN
+            - LOCALHOST_NOT_LOOPBACK
+            - CONNECT_FAILED
+            - TLS_FAILED
+            - TIMEOUT
+            - REDIRECT_NOT_ALLOWED
+            - HTTP_STATUS_NOT_OK
+            - RESPONSE_TOO_LARGE
+            - CONTENT_TYPE_INVALID
+            - CARD_INVALID_JSON
+            - CARD_SCHEMA_INVALID
+            - CARD_LIMITS_EXCEEDED
+            - CARD_INTERFACE_NOT_ALLOWED
+            - ORIGIN_CONFLICT
+            - AGENT_DEACTIVATED
+            - CHALLENGE_INVALIDATED
+            - CHALLENGE_EXPIRED
+            - ATTEMPT_ABANDONED
+            - null
+        truthLabel:
+          $ref: '#/components/schemas/AuditTruthLabel'
+        queuedAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
 
     AgentPublicProfile:
       type: object
-      additionalProperties: false
-      required:
-        - agentId
-        - name
-        - description
-        - agentCardUrl
-        - version
-        - supportedInterfaces
-        - capabilities
-        - defaultInputModes
-        - defaultOutputModes
-        - skills
-        - status
+      description: |
+        Allowlisted projection of the validated A2A v1.0.1 Agent Card (technical metadata only) plus
+        AEN metadata. Never includes owner identifiers, challenge data, internal verification details,
+        or commercial data (the AEN Commerce Profile is a separate registry).
+      required: [agentId, origin, agentCardUrl, lastVerifiedAt, ownershipTruthLabel, card]
       properties:
         agentId:
+          type: string
+          format: uuid
+        origin:
+          type: string
+        agentCardUrl:
+          type: string
+        lastVerifiedAt:
+          type: string
+          format: date-time
+        ownershipTruthLabel:
+          $ref: '#/components/schemas/TruthLabel'
+        a2aProtocolVersion:
+          type: string
+          const: '1.0.1'
+        card:
+          type: object
+          description: Validated public Agent Card fields.
+          required: [name, description, version, supportedInterfaces, capabilities, defaultInputModes, defaultOutputModes, skills]
+          properties:
+            name:
+              type: string
+            description:
+              type: string
+            version:
+              type: string
+            supportedInterfaces:
+              type: array
+              items:
+                type: object
+            capabilities:
+              type: object
+            defaultInputModes:
+              type: array
+              items:
+                type: string
+            defaultOutputModes:
+              type: array
+              items:
+                type: string
+            skills:
+              type: array
+              items:
+                $ref: '#/components/schemas/PublicSkill'
+
+    PublicSkill:
+      type: object
+      required: [id, name]
+      properties:
+        id:
           type: string
         name:
           type: string
         description:
           type: string
-        agentCardUrl:
-          type: string
-          format: uri
-        version:
-          type: string
-        supportedInterfaces:
-          type: array
-          items:
-            type: object
-            required: [url, protocolBinding, protocolVersion]
-            properties:
-              url:
-                type: string
-                format: uri
-              protocolBinding:
-                type: string
-              protocolVersion:
-                type: string
-            additionalProperties: true
-        capabilities:
-          type: object
-          additionalProperties: true
-        defaultInputModes:
+        tags:
           type: array
           items:
             type: string
-        defaultOutputModes:
-          type: array
-          items:
-            type: string
-        securitySchemes:
-          type: object
-          additionalProperties: true
-        securityRequirements:
-          type: array
-          items:
-            type: object
-            additionalProperties: true
-        skills:
-          type: array
-          items:
-            type: object
-            required: [id, name, description, tags]
-            properties:
-              id:
-                type: string
-              name:
-                type: string
-              description:
-                type: string
-              tags:
-                type: array
-                items:
-                  type: string
-            additionalProperties: true
-        status:
-          type: string
-          const: ACTIVE
-        lastVerifiedAt:
-          type: string
-          format: date-time
 
     AgentSearchResponse:
       type: object
-      additionalProperties: false
-      required: [data]
+      required: [data, nextCursor]
       properties:
         data:
           type: array
           items:
             $ref: '#/components/schemas/AgentPublicProfile'
-        nextPageToken:
-          type: string
-
-    AgentOwnerProfile:
-      type: object
-      additionalProperties: false
-      required: [agentId, agentOrigin, agentCardUrl, status, createdAt, updatedAt]
-      properties:
-        agentId:
-          type: string
-        agentOrigin:
-          type: string
-          format: uri
-        agentCardUrl:
-          type: string
-          format: uri
-        status:
-          $ref: '#/components/schemas/AgentStatus'
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-        lastVerifiedAt:
-          type: string
-          format: date-time
-        lastVerificationErrorCode:
-          type: string
-          description: Safe, bounded machine-readable error code; never raw remote response content.
+        nextCursor:
+          type: [string, 'null']
 
     OwnerAgentListResponse:
       type: object
-      additionalProperties: false
-      required: [data]
+      required: [data, nextCursor]
       properties:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/AgentOwnerProfile'
-        nextPageToken:
-          type: string
+            $ref: '#/components/schemas/AgentOwnerView'
+        nextCursor:
+          type: [string, 'null']
 
     Problem:
       type: object
-      description: RFC 9457-style problem response.
+      description: RFC 9457 problem details with a stable machine-readable code.
+      required: [type, title, status, code]
       properties:
         type:
           type: string
-          format: uri-reference
         title:
           type: string
         status:
           type: integer
         detail:
           type: string
-        instance:
-          type: string
-          format: uri-reference
         code:
           type: string
+          enum:
+            - VALIDATION_FAILED
+            - UNKNOWN_FIELD
+            - INVALID_CURSOR
+            - ORIGIN_INVALID
+            - UNAUTHENTICATED
+            - NOT_FOUND
+            - AGENT_DEACTIVATED
+            - AGENT_NOT_PENDING
+            - CHALLENGE_EXPIRED
+            - CHALLENGE_ATTEMPTS_EXHAUSTED
+            - CHALLENGE_STILL_VALID
+            - IDEMPOTENCY_KEY_REUSED
+            - IDEMPOTENCY_REPLAY_UNAVAILABLE
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+        reason:
+          type: string
+          description: For ORIGIN_INVALID, the specific rule that failed.
+          enum:
+            - SCHEME_NOT_ALLOWED
+            - IP_LITERAL
+            - PORT_NOT_ALLOWED
+            - PATH_NOT_ALLOWED
+            - QUERY_OR_FRAGMENT
+            - USERINFO
+            - IDNA_INVALID
+            - HOSTNAME_RESERVED
+            - MALFORMED
+            - LOCALHOST_NOT_ENABLED
         errors:
           type: array
           items:
@@ -474,44 +801,61 @@ components:
             properties:
               field:
                 type: string
-              reason:
+              message:
                 type: string
-            required: [field, reason]
-      required: [title, status]
 
   responses:
     BadRequest:
-      description: Invalid request syntax or query parameters.
+      description: Malformed request, unknown field (including any owner identifier), or invalid cursor.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     Unauthorized:
-      description: Missing or invalid authentication.
+      description: |
+        Missing, malformed, expired, or otherwise invalid bearer token. Every authentication failure
+        returns an identical body with code UNAUTHENTICATED; JWT validation details are never included.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
-      description: Resource does not exist or is not visible to this caller.
+      description: |
+        Unknown agent, an agent the caller does not own (in any lifecycle state), or (public reads) a
+        non-ACTIVE agent. The body is identical in every case. For owner operations it is returned
+        before any per-agent rate-limit or lifecycle-state check.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     Conflict:
-      description: State conflict or idempotency key reused with a different request.
+      description: |
+        AGENT_DEACTIVATED, AGENT_NOT_PENDING, CHALLENGE_EXPIRED, CHALLENGE_ATTEMPTS_EXHAUSTED,
+        CHALLENGE_STILL_VALID, IDEMPOTENCY_KEY_REUSED, or IDEMPOTENCY_REPLAY_UNAVAILABLE.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    UnprocessableEntity:
-      description: Request is syntactically valid but violates a domain constraint.
+    OriginInvalid:
+      description: Origin fails FR-021 to FR-023 (code ORIGIN_INVALID with a `reason`, including HOSTNAME_RESERVED).
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     TooManyRequests:
-      description: Request rate limit exceeded.
+      description: Rate limit exceeded (RATE_LIMITED).
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InternalError:
+      description: |
+        Unexpected server error (code INTERNAL_ERROR). The body is generic and never contains stack
+        traces, SQL, constraint names, internal messages, or upstream response details.
       content:
         application/problem+json:
           schema:

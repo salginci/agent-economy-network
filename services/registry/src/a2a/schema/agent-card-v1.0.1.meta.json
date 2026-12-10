@@ -1,0 +1,20 @@
+{
+  "protocol": "A2A",
+  "version": "1.0.1",
+  "file": "agent-card-v1.0.1.json",
+  "source": "https://a2a-protocol.org/v1.0.1/spec/a2a.json",
+  "retrievedAt": "2026-12-09",
+  "sha256": "ba4b702b5edbdcbfe972c272484eb38e1fcd72af3c0b7eaa114b50e97455d8dd",
+  "normativeSource": {
+    "repository": "https://github.com/a2aproject/A2A",
+    "tag": "v1.0.1",
+    "commit": "3303592588e388e62e0f69f701af531d2f4e3991",
+    "file": "specification/a2a.proto",
+    "sha256": "e195bf96ab630c69797851970203e1b2b6b19528f2e9803b7d904b91a5104016"
+  },
+  "notes": [
+    "IV-1 finding (2026-12-09): the A2A repository does not commit a JSON Schema at the v1.0.1 tag; specification/json/README.md states a2a.json is a non-normative build artifact generated from a2a.proto. This file is the official v1.0.1 artifact published on a2a-protocol.org.",
+    "The bundle marks no fields as required and references definitions by file name (e.g. lf.a2a.v1.AgentInterface.jsonschema.json) without declaring matching $id values; the loader in validateCard.ts maps each definition to its reference name. The C-002 required fields are enforced by AEN semantic checks.",
+    "The core protocol bindings named by the schema are JSONRPC, GRPC and HTTP+JSON (AgentInterface.protocolBinding)."
+  ]
+}

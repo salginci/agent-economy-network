@@ -1,0 +1,24 @@
+# Local-only PostgreSQL 18 for developing the AEN Agent Registry (T007, D-009).
+# Not for production. Bound to the loopback interface only, on a non-default port to avoid
+# clashing with other local PostgreSQL instances. Credentials are local placeholders.
+name: aen-registry-local
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: aen_registry_dev
+      POSTGRES_USER: aen_dev
+      POSTGRES_PASSWORD: aen_dev_local_only
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - aen-registry-pg:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U aen_dev -d aen_registry_dev']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  aen-registry-pg:

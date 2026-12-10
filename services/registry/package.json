@@ -1,0 +1,51 @@
+{
+  "name": "@aen/registry",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AEN Agent Registry (Feature 001: Agent Registration & Discovery). Local/test-only at this stage.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:unit": "vitest run --project unit --passWithNoTests",
+    "test:integration": "vitest run --project integration --passWithNoTests",
+    "test:contract": "vitest run --project contract --passWithNoTests",
+    "test:security": "vitest run --project security --passWithNoTests",
+    "test": "vitest run --passWithNoTests",
+    "start:api": "tsx src/main.ts",
+    "start:worker": "tsx src/worker/main.ts",
+    "db:migrate": "node-pg-migrate up --migrations-dir db/migrations --migrations-table pgmigrations --check-order",
+    "db:migrate:down": "node-pg-migrate down --migrations-dir db/migrations --migrations-table pgmigrations",
+    "lint:openapi": "REDOCLY_TELEMETRY=off REDOCLY_SUPPRESS_UPDATE_NOTICE=true redocly lint ../../specs/001-agent-registration-discovery/contracts/openapi.yaml"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "fastify": "5.12.8",
+    "ipaddr.js": "2.5.0",
+    "jose": "6.3.1",
+    "node-pg-migrate": "9.0.1",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "tr46": "6.0.0",
+    "undici": "8.14.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@redocly/cli": "2.89.0",
+    "@testcontainers/postgresql": "12.2.2",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "eslint": "10.16.0",
+    "prettier": "3.10.2",
+    "testcontainers": "12.2.2",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}
