@@ -1,0 +1,19 @@
+{
+  "ipv4": {
+    "file": "iana-ipv4-special-registry.csv",
+    "source": "https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv",
+    "registryLastUpdated": "2026-12-08",
+    "retrievedAt": "2026-12-09",
+    "entries": 25,
+    "sha256": "eb6a86019369dfaa928ce6122a9ffa64a60478654ea3122efd146892695d955b"
+  },
+  "ipv6": {
+    "file": "iana-ipv6-special-registry.csv",
+    "source": "https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry-1.csv",
+    "registryLastUpdated": "2025-10-09",
+    "retrievedAt": "2026-12-09",
+    "entries": 25,
+    "sha256": "bf56772aef97fbf9b4a27c98b8511f2bb1ba96da4b9ccc12ab203a2496faba66"
+  },
+  "notes": "Vendored for FR-006/D-014 (R-05). Refreshing is a reviewed change: replace the CSVs, update this file, and run the address-policy tests."
+}

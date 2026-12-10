@@ -1,0 +1,132 @@
+// Typed configuration loading (T010; R-12, D-017).
+// Key names follow the R-12 proposal (plan.md OI-3) and may still change. Every local-only switch
+// defaults to disabled. Secrets (replay-secret keys, cursor key) come from the environment or a
+// secret store, never from the database or source control.
+
+export const ENVIRONMENT_PROFILES = ['production', 'staging', 'local', 'test'] as const;
+export type EnvironmentProfile = (typeof ENVIRONMENT_PROFILES)[number];
+
+export class ConfigError extends Error {
+  public constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+/** A missing or unknown profile resolves to `production` (fail safe, R-12). */
+export function resolveProfile(raw: string | undefined): EnvironmentProfile {
+  const value = raw?.trim().toLowerCase();
+  return (ENVIRONMENT_PROFILES as readonly string[]).includes(value ?? '')
+    ? (value as EnvironmentProfile)
+    : 'production';
+}
+
+export function isProductionLike(profile: EnvironmentProfile): boolean {
+  return profile === 'production' || profile === 'staging';
+}
+
+export interface AuthConfig {
+  readonly issuers: readonly string[];
+  readonly audience: string | undefined;
+  readonly jwksUrl: string | undefined;
+}
+
+export interface ReplaySecretKeyConfig {
+  readonly activeKeyId: string;
+  readonly keys: ReadonlyMap<string, Buffer>;
+}
+
+export interface RegistryConfig {
+  readonly profile: EnvironmentProfile;
+  readonly localDevelopmentEnabled: boolean;
+  readonly mockPrincipalEnabled: boolean;
+  readonly simulatedDnsEnabled: boolean;
+  readonly databaseUrl: string | undefined;
+  readonly http: { readonly host: string; readonly port: number };
+  readonly logLevel: string;
+  readonly auth: AuthConfig;
+  readonly replaySecret: ReplaySecretKeyConfig | undefined;
+  readonly cursorSigningKey: Buffer | undefined;
+}
+
+export type Env = Readonly<Record<string, string | undefined>>;
+
+function parseBoolean(env: Env, name: string): boolean {
+  const raw = env[name];
+  if (raw === undefined || raw.trim() === '') return false;
+  const value = raw.trim().toLowerCase();
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  throw new ConfigError(`${name} must be "true" or "false"`);
+}
+
+function parseKey(name: string, raw: string): Buffer {
+  const key = Buffer.from(raw.trim(), 'base64');
+  if (key.length !== 32) throw new ConfigError(`${name} must be a base64-encoded 256-bit key`);
+  return key;
+}
+
+function parseReplaySecretKeys(env: Env): ReplaySecretKeyConfig | undefined {
+  const rawKeys = env['AEN_REPLAY_SECRET_KEYS'];
+  const activeKeyId = env['AEN_REPLAY_SECRET_ACTIVE_KEY_ID']?.trim();
+  if (rawKeys === undefined || rawKeys.trim() === '') {
+    if (activeKeyId) throw new ConfigError('AEN_REPLAY_SECRET_ACTIVE_KEY_ID set without keys');
+    return undefined;
+  }
+  const keys = new Map<string, Buffer>();
+  for (const entry of rawKeys.split(',')) {
+    const separator = entry.indexOf(':');
+    if (separator <= 0)
+      throw new ConfigError('AEN_REPLAY_SECRET_KEYS entries must be keyId:base64Key');
+    const id = entry.slice(0, separator).trim();
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(id)) throw new ConfigError('Invalid replay-secret key id');
+    if (keys.has(id)) throw new ConfigError('Duplicate replay-secret key id');
+    keys.set(id, parseKey('AEN_REPLAY_SECRET_KEYS', entry.slice(separator + 1)));
+  }
+  if (!activeKeyId || !keys.has(activeKeyId)) {
+    throw new ConfigError(
+      'AEN_REPLAY_SECRET_ACTIVE_KEY_ID must name one of AEN_REPLAY_SECRET_KEYS',
+    );
+  }
+  return { activeKeyId, keys };
+}
+
+function parsePort(env: Env): number {
+  const raw = env['AEN_HTTP_PORT'] ?? '8080';
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new ConfigError('AEN_HTTP_PORT must be an integer between 1 and 65535');
+  }
+  return port;
+}
+
+/**
+ * Loads configuration from environment variables. It does not decide whether startup is allowed;
+ * that is the startup guard's job (startupGuard.ts), which must run immediately afterwards.
+ */
+export function loadConfig(env: Env): RegistryConfig {
+  const cursorRaw = env['AEN_CURSOR_SIGNING_KEY'];
+  const issuers = (env['AEN_AUTH_ISSUER_ALLOWLIST'] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  return {
+    profile: resolveProfile(env['AEN_ENVIRONMENT_PROFILE']),
+    localDevelopmentEnabled: parseBoolean(env, 'AEN_LOCAL_DEVELOPMENT_ENABLED'),
+    mockPrincipalEnabled: parseBoolean(env, 'AEN_AUTH_MOCK_PRINCIPAL_ENABLED'),
+    simulatedDnsEnabled: parseBoolean(env, 'AEN_DNS_SIMULATED_ENABLED'),
+    databaseUrl: env['DATABASE_URL']?.trim() || undefined,
+    http: { host: env['AEN_HTTP_HOST']?.trim() || '127.0.0.1', port: parsePort(env) },
+    logLevel: env['AEN_LOG_LEVEL']?.trim() || 'info',
+    auth: {
+      issuers,
+      audience: env['AEN_AUTH_AUDIENCE']?.trim() || undefined,
+      jwksUrl: env['AEN_AUTH_JWKS_URL']?.trim() || undefined,
+    },
+    replaySecret: parseReplaySecretKeys(env),
+    cursorSigningKey:
+      cursorRaw === undefined || cursorRaw.trim() === ''
+        ? undefined
+        : parseKey('AEN_CURSOR_SIGNING_KEY', cursorRaw),
+  };
+}

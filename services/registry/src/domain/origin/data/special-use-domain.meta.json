@@ -1,0 +1,9 @@
+{
+  "source": "https://www.iana.org/assignments/special-use-domain-names/special-use-domain.csv",
+  "registry": "IANA Special-Use Domain Names",
+  "registryLastUpdated": "2026-05-22",
+  "retrievedAt": "2026-12-09",
+  "entries": 42,
+  "sha256": "377ba1290135e5976561834276549018fb36084d8023ac4b92b121c9925da0ec",
+  "notes": "Vendored for FR-023/C-010 (R-17). Refreshing this snapshot is a reviewed change: replace the CSV, update every field here, and run the eligibility tests."
+}

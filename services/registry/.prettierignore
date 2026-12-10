@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+coverage/
+package-lock.json
+
+# Vendored, checksum-verified data must stay byte-for-byte identical.
+src/a2a/schema/
+src/egress/data/
+src/domain/origin/data/

@@ -1,0 +1,6 @@
+# Vendored, checksum-pinned snapshots (see README §7 and each .meta.json). Git must never convert
+# their line endings: the IANA CSVs are stored byte-for-byte as published, with CRLF line endings,
+# and the loaders verify their SHA-256 at startup.
+src/egress/data/*.csv -text whitespace=cr-at-eol
+src/domain/origin/data/*.csv -text whitespace=cr-at-eol
+src/a2a/schema/*.json -text
