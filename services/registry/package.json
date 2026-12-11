@@ -5,6 +5,20 @@
   "description": "AEN Agent Registry (Feature 001: Agent Registration & Discovery). Local/test-only at this stage.",
   "license": "Apache-2.0",
   "type": "module",
+  "exports": {
+    "./config/config": "./src/config/config.ts",
+    "./egress/addressPolicy": "./src/egress/addressPolicy.ts",
+    "./egress/errors": "./src/egress/errors.ts",
+    "./egress/fetchAgentCard": "./src/egress/fetchAgentCard.ts",
+    "./egress/pinnedRequest": "./src/egress/pinnedRequest.ts",
+    "./egress/productionFetcher": "./src/egress/productionFetcher.ts",
+    "./a2a/validateCard": "./src/a2a/validateCard.ts",
+    "./a2a/interfacePolicy": "./src/a2a/interfacePolicy.ts",
+    "./a2a/schema/agent-card-v1.0.1.json": "./src/a2a/schema/agent-card-v1.0.1.json",
+    "./a2a/schema/agent-card-v1.0.1.meta.json": "./src/a2a/schema/agent-card-v1.0.1.meta.json",
+    "./origin/normalize": "./src/domain/origin/normalize.ts",
+    "./test-support/*": "./test/support/*.ts"
+  },
   "engines": {
     "node": ">=26"
   },

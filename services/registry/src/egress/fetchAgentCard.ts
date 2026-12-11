@@ -95,7 +95,8 @@ const TLS_ERROR_CODES = new Set([
   'ERR_TLS_CERT_ALTNAME_INVALID',
 ]);
 
-function mapError(error: unknown): EgressError {
+/** Maps a transport failure to a bounded egress code (also used by pinnedRequest, Feature 002). */
+export function mapError(error: unknown): EgressError {
   if (error instanceof EgressError) return error;
   const e = error as { code?: string; name?: string; cause?: unknown };
   const code = e.code ?? '';

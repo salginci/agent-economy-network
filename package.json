@@ -1,0 +1,13 @@
+{
+  "name": "agent-economy-network",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AEN monorepo root (npm workspaces). Local/test-only demonstration and reference implementation.",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "services/*"
+  ],
+  "engines": {
+    "node": ">=26"
+  }
+}

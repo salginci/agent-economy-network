@@ -1,0 +1,175 @@
+openapi: 3.1.0
+info:
+  title: AEN Local Agent Token Issuer
+  version: 0.1.0
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+  description: |
+    Issues signed, short-lived agent tokens (C-001, C-012; FR-010, FR-010b).
+    Owner authentication and ownership checks reuse the AEN Registry (Feature 001). The caller's
+    Authorization header is forwarded to `GET /v1/owners/me/agents/{agentId}`, and a token is
+    issued only when the Registry answers 200 with `status: ACTIVE`. A caller-supplied owner
+    identifier is never accepted.
+
+    Trust boundary: this issuer is the local demonstration's trust anchor for agent identity, not a
+    production identity provider (D-036).
+
+    Keys: a new ES256 key pair is generated in memory at every start-up. The private key is never
+    persisted or logged. After a restart, tokens signed by the previous key can remain verifiable
+    from a verifier's cached JWKS until `exp` plus the verifier's 60 s clock tolerance (up to 360 s
+    after issuance); no immediate revocation is claimed. Token lifetime: `exp = iat + 300 s`. Verifiers use jose's built-in remote JWKS (cooldownDuration 5000 ms, D-036), which
+    re-fetches this endpoint on an unknown `kid`. Tokens and keys are never logged or stored.
+servers:
+  - url: http://127.0.0.1:{port}
+    description: Local issuer (development and local demonstration only)
+    variables:
+      port:
+        default: '8090'
+tags:
+  - name: Tokens
+    description: Agent token issuance.
+  - name: Keys
+    description: Public verification keys.
+paths:
+  /v1/agent-tokens:
+    post:
+      tags: [Tokens]
+      operationId: issueAgentToken
+      summary: Issue an agent token for an ACTIVE agent owned by the authenticated owner
+      description: |
+        Steps, in order:
+        1. Forward `Authorization` to the Registry's `GET /v1/owners/me/agents/{agentId}`.
+           401, 404 or any non-ACTIVE status results in a refusal. Unknown and non-owned agents are
+           indistinguishable.
+        2. Check that `audienceAgentId` is ACTIVE through the Registry's public profile
+           (`GET /v1/agents/{audienceAgentId}`).
+        3. Sign an ES256 JWT with `iss` (the value of `AEN_AGENT_TOKEN_ISSUER_URL`, D-044), `sub` (`agentId`), `aud`
+           (`audienceAgentId`), `iat`, `nbf`, `exp = iat + 300 s` and `jti`.
+      security:
+        - registryOwnerBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '200':
+          description: Token issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          description: Invalid request body.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Owner authentication failed (as determined by the Registry). Uniform body.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: |
+            Not issued. The agent is not owned by the caller, does not exist, or is not ACTIVE, or the
+            audience agent is not ACTIVE. Uniform body; the cases are not distinguished.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Registry unavailable; no token issued.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /.well-known/jwks.json:
+    get:
+      tags: [Keys]
+      operationId: getJwks
+      summary: Public keys for verifying agent tokens
+      security: []
+      responses:
+        '200':
+          description: JSON Web Key Set (public keys only).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Jwks'
+components:
+  securitySchemes:
+    registryOwnerBearer:
+      type: http
+      scheme: bearer
+      description: |
+        The same owner credential the Registry accepts (Feature 001: an OIDC JWT, or the guarded
+        local/test mock principal). It is forwarded to the Registry, which decides.
+  schemas:
+    AgentId:
+      type: string
+      format: uuid
+      description: Canonical AEN Agent ID (UUIDv7, Feature 001).
+    TokenRequest:
+      type: object
+      additionalProperties: false
+      required: [agentId, audienceAgentId]
+      properties:
+        agentId:
+          $ref: '#/components/schemas/AgentId'
+        audienceAgentId:
+          $ref: '#/components/schemas/AgentId'
+    TokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token, tokenType, expiresAt]
+      properties:
+        token:
+          type: string
+          description: Compact JWS (ES256). Treat as secret; never log.
+        tokenType:
+          const: Bearer
+        expiresAt:
+          type: string
+          format: date-time
+    Jwks:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            type: object
+            required: [kty, crv, x, y, kid, alg, use]
+            properties:
+              kty:
+                const: EC
+              crv:
+                const: P-256
+              x:
+                type: string
+              y:
+                type: string
+              kid:
+                type: string
+              alg:
+                const: ES256
+              use:
+                const: sig
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a stable code.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          enum: [VALIDATION_FAILED, UNAUTHENTICATED, TOKEN_NOT_ISSUED, REGISTRY_UNAVAILABLE]

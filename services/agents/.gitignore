@@ -1,0 +1,18 @@
+node_modules/
+dist/
+build/
+coverage/
+*.log
+.DS_Store
+*.tmp
+*.swp
+.vscode/
+.idea/
+# D-043: real per-process configuration files are never committed; only placeholders are.
+config/*.env
+!config/*.env.example
+# Agent stores (SQLite) and exports created locally.
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.ndjson

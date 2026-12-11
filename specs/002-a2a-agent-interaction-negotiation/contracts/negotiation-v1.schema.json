@@ -1,0 +1,468 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72",
+  "title": "AEN Negotiation Contract v1",
+  "description": "Structured negotiation payload carried as the `data` of exactly one A2A Part (mediaType application/json) in a standard A2A Message. The A2A extension URI urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72 is listed in Message.extensions and in the A2A-Extensions header (A2A v1.0.1 §4.6). This schema defines AEN semantics only; it adds no A2A protocol fields. All money is integer US cents. All payload content is LIVE commercial data (C-004, C-010).",
+  "type": "object",
+  "required": [
+    "contract",
+    "version",
+    "type",
+    "negotiationId",
+    "truthLabel"
+  ],
+  "properties": {
+    "contract": {
+      "const": "aen.negotiation"
+    },
+    "version": {
+      "const": "1.0"
+    },
+    "type": {
+      "enum": [
+        "QUOTE_REQUEST",
+        "OFFER",
+        "COUNTER_OFFER",
+        "ACCEPT",
+        "DECLINE",
+        "OUTCOME"
+      ]
+    },
+    "negotiationId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "truthLabel": {
+      "const": "LIVE"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/QuoteRequest"
+    },
+    {
+      "$ref": "#/$defs/Offer"
+    },
+    {
+      "$ref": "#/$defs/CounterOffer"
+    },
+    {
+      "$ref": "#/$defs/Accept"
+    },
+    {
+      "$ref": "#/$defs/Decline"
+    },
+    {
+      "$ref": "#/$defs/Outcome"
+    }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$",
+      "description": "ISO 8601 UTC with milliseconds (A2A §5.6.1)."
+    },
+    "productId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "quantity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currency",
+        "amountCents"
+      ],
+      "properties": {
+        "currency": {
+          "const": "USD"
+        },
+        "amountCents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000000
+        }
+      }
+    },
+    "QuoteRequest": {
+      "description": "Buyer → seller, first message of a negotiation (no A2A taskId). The buyer's identity comes from the validated agent token, never from this payload.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel",
+        "productId",
+        "quantity"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.negotiation"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        },
+        "type": {
+          "const": "QUOTE_REQUEST"
+        },
+        "productId": {
+          "$ref": "#/$defs/productId"
+        },
+        "quantity": {
+          "$ref": "#/$defs/quantity"
+        }
+      }
+    },
+    "Offer": {
+      "description": "Seller → buyer. Round 0 is the initial quote at the current list price (C-015). isFinal is true only for the seller's one final counteroffer after the buyer's third counteroffer (I-1). Terms are fixed at issue and never rewritten (FR-027a).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel",
+        "offerId",
+        "round",
+        "isFinal",
+        "productId",
+        "productName",
+        "unit",
+        "quantity",
+        "unitPrice",
+        "totalPrice",
+        "issuedAt",
+        "expiresAt"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.negotiation"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        },
+        "type": {
+          "const": "OFFER"
+        },
+        "offerId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "inResponseTo": {
+          "$ref": "#/$defs/uuid"
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "isFinal": {
+          "type": "boolean"
+        },
+        "productId": {
+          "$ref": "#/$defs/productId"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "quantity": {
+          "$ref": "#/$defs/quantity"
+        },
+        "unitPrice": {
+          "$ref": "#/$defs/money"
+        },
+        "totalPrice": {
+          "$ref": "#/$defs/money"
+        },
+        "issuedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "CounterOffer": {
+      "description": "Buyer → seller. Rounds 1, 2 and 3 only; a fourth is refused (I-1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel",
+        "counterOfferId",
+        "inResponseTo",
+        "round",
+        "unitPrice",
+        "totalPrice",
+        "issuedAt",
+        "expiresAt"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.negotiation"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        },
+        "type": {
+          "const": "COUNTER_OFFER"
+        },
+        "counterOfferId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "inResponseTo": {
+          "$ref": "#/$defs/uuid",
+          "description": "The seller offer being countered (must be the current offer)."
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "unitPrice": {
+          "$ref": "#/$defs/money"
+        },
+        "totalPrice": {
+          "$ref": "#/$defs/money"
+        },
+        "issuedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "Accept": {
+      "description": "Buyer → seller: accepts the current seller offer (must be unexpired; may still be accepted after a catalog change or product removal, I-2).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel",
+        "acceptsOfferId"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.negotiation"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        },
+        "type": {
+          "const": "ACCEPT"
+        },
+        "acceptsOfferId": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "Decline": {
+      "description": "Buyer → seller: ends the negotiation without agreement. ROUNDS_EXHAUSTED only after the seller's final offer (→ NO_AGREEMENT); BUYER_DECLINED otherwise (→ REJECTED).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel",
+        "inResponseTo",
+        "reason"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.negotiation"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        },
+        "type": {
+          "const": "DECLINE"
+        },
+        "inResponseTo": {
+          "$ref": "#/$defs/uuid"
+        },
+        "reason": {
+          "enum": [
+            "ROUNDS_EXHAUSTED",
+            "BUYER_DECLINED"
+          ]
+        }
+      }
+    },
+    "Outcome": {
+      "description": "Seller → buyer, final result carried with the terminal task status. Agreements are real negotiated terms; they do not reserve or decrement stock, and order placement, payment and delivery are outside Feature 002 (FR-027, FR-027b).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel",
+        "outcome",
+        "decidedAt",
+        "notice"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.negotiation"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        },
+        "type": {
+          "const": "OUTCOME"
+        },
+        "outcome": {
+          "enum": [
+            "AGREED",
+            "REJECTED",
+            "NO_AGREEMENT",
+            "EXPIRED",
+            "CANCELED",
+            "FAILED"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "PRODUCT_NOT_AVAILABLE",
+            "PRODUCT_REMOVED",
+            "BUYER_DECLINED",
+            "ROUNDS_EXHAUSTED",
+            "OFFER_EXPIRED",
+            "BUYER_CANCELED",
+            "SELLER_ERROR"
+          ]
+        },
+        "agreedTerms": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "offerId",
+            "productId",
+            "productName",
+            "unit",
+            "quantity",
+            "unitPrice",
+            "totalPrice"
+          ],
+          "properties": {
+            "offerId": {
+              "$ref": "#/$defs/uuid",
+              "description": "The offer or counteroffer whose terms were agreed."
+            },
+            "productId": {
+              "$ref": "#/$defs/productId"
+            },
+            "productName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "quantity": {
+              "$ref": "#/$defs/quantity"
+            },
+            "unitPrice": {
+              "$ref": "#/$defs/money"
+            },
+            "totalPrice": {
+              "$ref": "#/$defs/money"
+            }
+          }
+        },
+        "decidedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "notice": {
+          "const": "Negotiated terms only. No inventory was reserved. Order placement, payment and delivery are outside Feature 002."
+        }
+      },
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "AGREED"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "agreedTerms"
+        ],
+        "properties": {
+          "agreedTerms": true
+        }
+      },
+      "else": {
+        "properties": {
+          "agreedTerms": false
+        }
+      }
+    }
+  }
+}
