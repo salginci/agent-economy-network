@@ -1,0 +1,207 @@
+openapi: 3.1.0
+info:
+  title: AEN Market Agent — Owner Catalog Interface
+  version: 0.1.0
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+  description: |
+    Owner-only management of the Market Agent's real catalog: products, stock quantities, USD list
+    and floor prices (C-011, I-2, I-3; FR-015, FR-015a).
+
+    Authority: only the authenticated owner associated with the Market Agent's canonical AEN Agent ID
+    may make changes. The Market Agent forwards the caller's Authorization header to the Registry's
+    `GET /v1/owners/me/agents/{marketAgentId}`; a 200 means authorized. A caller-supplied owner
+    identifier is never accepted. Failures return a uniform 401 or 404.
+
+    Inventory: `stockQuantity` is maintained for the later order step. Negotiation never reads,
+    reserves or decrements it (I-2, FR-027b).
+
+    The repository ships no catalog data; every entry is created by the owner.
+servers:
+  - url: '{origin}'
+    description: The Market Agent's own origin (same server as its A2A endpoint, separate path)
+    variables:
+      origin:
+        default: http://localhost:8081
+tags:
+  - name: Catalog
+    description: Owner catalog management.
+security:
+  - registryOwnerBearer: []
+paths:
+  /owner/v1/catalog/products:
+    get:
+      tags: [Catalog]
+      operationId: listCatalogProducts
+      summary: List catalog products, including removed ones
+      parameters:
+        - name: includeRemoved
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Products.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotOwner'
+  /owner/v1/catalog/products/{productId}:
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/ProductId'
+    put:
+      tags: [Catalog]
+      operationId: upsertCatalogProduct
+      summary: Create or replace a product, or re-add a removed one
+      description: |
+        Idempotent by product ID. Never rewrites offers already issued (FR-027a). New quotes and
+        counteroffers use the updated prices. Appends a `CATALOG_PRODUCT_UPSERTED` event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '200':
+          description: Product stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          description: Validation failed (for example floor price above list price).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotOwner'
+    delete:
+      tags: [Catalog]
+      operationId: removeCatalogProduct
+      summary: Remove a product (soft delete)
+      description: |
+        Prevents new quote requests and new seller offers for the product. Already-issued, unexpired
+        offers stay valid and can still be accepted (I-2). Idempotent. Appends a
+        `CATALOG_PRODUCT_REMOVED` event.
+      responses:
+        '200':
+          description: Product removed (or already removed).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotOwner'
+components:
+  securitySchemes:
+    registryOwnerBearer:
+      type: http
+      scheme: bearer
+      description: The owner credential accepted by the Registry (Feature 001); verified by forwarding it to the Registry.
+  responses:
+    Unauthorized:
+      description: Owner authentication failed. Uniform body.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotOwner:
+      description: The caller is not this Market Agent's owner, or the product does not exist. Uniform body.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    ProductId:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+    ProductInput:
+      type: object
+      additionalProperties: false
+      required: [name, unit, currency, listPriceCents, floorPriceCents, stockQuantity]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 32
+        currency:
+          const: USD
+        listPriceCents:
+          type: integer
+          minimum: 1
+          maximum: 100000000
+        floorPriceCents:
+          type: integer
+          minimum: 1
+          maximum: 100000000
+          description: Must be at or below listPriceCents (checked by the server).
+        stockQuantity:
+          type: integer
+          minimum: 0
+    Product:
+      type: object
+      additionalProperties: false
+      required: [productId, name, unit, currency, listPriceCents, floorPriceCents, stockQuantity, createdAt, updatedAt, removedAt]
+      properties:
+        productId:
+          $ref: '#/components/schemas/ProductId'
+        name:
+          type: string
+        unit:
+          type: string
+        currency:
+          const: USD
+        listPriceCents:
+          type: integer
+        floorPriceCents:
+          type: integer
+        stockQuantity:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        removedAt:
+          type: [string, 'null']
+          format: date-time
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          enum: [VALIDATION_FAILED, UNAUTHENTICATED, NOT_FOUND, REGISTRY_UNAVAILABLE]

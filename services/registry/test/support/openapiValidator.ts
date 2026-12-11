@@ -2,6 +2,7 @@
 // Bundles contracts/openapi.yaml to dereferenced JSON with the approved Redocly CLI (telemetry off),
 // then validates response bodies against the JSON Schema 2020-12 response schemas with Ajv.
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -40,10 +41,13 @@ function bundleContract(): Json {
   const dir = mkdtempSync(path.join(tmpdir(), 'aen-contract-'));
   const out = path.join(dir, 'openapi.json');
   try {
-    const bin = path.resolve(import.meta.dirname, '../../node_modules/.bin/redocly');
+    // Resolve the pinned Redocly CLI through Node module resolution, so the path works both in a
+    // package-local install and when npm workspaces hoist dependencies to the repository root (D-038).
+    const cliPackage = createRequire(import.meta.url).resolve('@redocly/cli/package.json');
+    const cli = path.join(path.dirname(cliPackage), 'bin', 'cli.js');
     execFileSync(
-      bin,
-      ['bundle', CONTRACT_PATH, '--dereferenced', '--ext', 'json', '--output', out],
+      process.execPath,
+      [cli, 'bundle', CONTRACT_PATH, '--dereferenced', '--ext', 'json', '--output', out],
       {
         env: { ...process.env, REDOCLY_TELEMETRY: 'off', REDOCLY_SUPPRESS_UPDATE_NOTICE: 'true' },
         stdio: 'pipe',

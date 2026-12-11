@@ -331,3 +331,323 @@ The local seeding CLI talks to the worker's in-memory Simulated DNS resolver ove
   - Two npm scripts start the processes separately for **local development and demos**: `start:api` (`tsx src/main.ts`) and `start:worker` (`tsx src/worker/main.ts`).
 - **Unchanged:** there is still no production start or build artefact, and the entry points and startup guard behave as before.
 - **Not done:** npm 11 did not run esbuild's `postinstall` script (install scripts need explicit approval), and no approval was given. tsx runs from esbuild's platform-specific package (`@esbuild/darwin-arm64`), which was installed. The dev-only audit still shows the same 7 moderate advisories as in D-019; the runtime audit shows 0.
+
+## D-034 — A2A binding and task-state mapping for negotiation
+**Status:** Accepted (owner, 2026-12-10; Feature 002, P-1)
+
+- **Binding:** JSON-RPC 2.0 over HTTP(S) with the standard operations `SendMessage`, `GetTask` and
+  `CancelTask`. These were validated against A2A v1.0.1 (`a2a.proto` at the D-024 commit, checksum
+  verified 2026-12-10) and its specification text. Every request carries `A2A-Version: 1.0`. One
+  negotiation is one A2A task.
+- **Two layers kept apart:** the A2A task state represents the protocol task lifecycle; the AEN
+  negotiation outcome represents the commercial result. Both are reported, and neither is inferred
+  from the other.
+- **Mapping:**
+  - offer awaiting the buyer → `TASK_STATE_INPUT_REQUIRED`;
+  - `AGREED`, `NO_AGREEMENT`, `EXPIRED`, buyer decline, and a commercial rejection of an offer →
+    `TASK_STATE_COMPLETED` (the negotiation task completed; the outcome is in the payload);
+  - the seller refuses to perform the task (product not in the catalog, or removed before a new
+    seller response can be produced) → `TASK_STATE_REJECTED`;
+  - canceled → `TASK_STATE_CANCELED`;
+  - seller-side internal error → `TASK_STATE_FAILED`.
+  `SUBMITTED`, `WORKING` and `AUTH_REQUIRED` are not used.
+- **Errors:** standard codes `-32001` to `-32009` and `-32602` with `google.rpc.ErrorInfo` reasons;
+  HTTP 401 for token failures and 403 for a caller that is not ACTIVE.
+- **Normative field names:** the proto and schema field `securityRequirements` is used, not the older
+  `security` field in the specification's sample card.
+
+## D-035 — Negotiation extension identifier and contract
+**Status:** Accepted (owner, 2026-12-10; Feature 002, P-2)
+
+- **Identifier:** the AEN negotiation contract is an A2A extension (A2A §4.6) identified by
+  `urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72`. This one identifier is used everywhere: Agent Cards, the `A2A-Extensions` header,
+  `Message.extensions`, the schema `$id` and tests.
+- **No hosting:** it needs no hosted domain or endpoint.
+- **Specification:** `specs/002-a2a-agent-interaction-negotiation/contracts/negotiation-extension.md`
+  with `negotiation-v1.schema.json`. The payload is one A2A data part per message.
+- **Versioning:** a new payload version means a new extension identifier.
+
+## D-036 — Local agent token issuer
+**Status:** Accepted (owner, 2026-12-10; Feature 002, P-3; implements C-001 and C-012)
+
+- **Process:** a separate local process issues ES256 JWTs valid for 300 seconds. Claims: `sub` = the
+  caller's AEN Agent ID, `aud` = the Market Agent's AEN Agent ID, plus `iss`, `iat`, `nbf`, `exp` and
+  `jti`.
+- **Token timing (three distinct values):**
+  - **JWT lifetime:** `exp = iat + 300 s`.
+  - **Verification clock tolerance:** 60 s, applied by verifiers to `exp` and `nbf`.
+  - **Maximum verification window after issuance:** up to 360 s, provided the signing key is still
+    available to the verifier.
+- **Issuance:** only after the issuer forwards the owner's credential to the Registry's existing owner
+  lookup and the agent is ACTIVE. Caller-supplied owner IDs are never accepted.
+- **Key:** the private key is held in memory only and never persisted or logged. Every issuer restart
+  generates a new signing key pair.
+- **Verification (simplified and approved by the owner 2026-12-10):** the Market Agent uses
+  `jose` 6.3.1 `createRemoteJWKSet` with `cooldownDuration: 5000`. Every JWKS HTTP request goes
+  through Feature 001's reviewed SSRF-safe egress via jose's `customFetch` hook, only to
+  `AEN_AGENT_TOKEN_ISSUER_URL`. There is no custom refresh orchestration: jose's built-in caching,
+  cooldown and shared concurrent fetch are relied on as they are.
+- **After an issuer restart:**
+  - **Old-key tokens** can remain verifiable with the Market Agent's cached public key until `exp`
+    plus the 60-second clock tolerance, up to 360 seconds after issuance. They stop verifying earlier
+    if the cached key set has been replaced by a refresh.
+  - **New-key tokens** are verified through jose's normal unknown-`kid` refresh, which re-fetches
+    the JWKS when the cached set is older than the 5-second cooldown.
+  - **No revocation guarantee:** no immediate revocation of previously issued tokens is claimed.
+- **Why 5 s:** an explicit AEN demonstration choice, not jose's recommendation (its default is
+  30 seconds).
+- **Scope:** the issuer is the local demonstration's trust anchor, not a production identity
+  provider.
+
+## D-037 — Per-agent storage in built-in SQLite
+**Status:** Accepted (owner, 2026-12-10; Feature 002, P-4)
+
+- **Storage:** each agent persists its state in its own database through Node.js's built-in
+  `node:sqlite` (WAL mode, append-only event triggers). No persistence framework.
+- **Runtime pin:** the Node.js runtime for the agents is pinned to 26.13.1.
+- **Known consideration:** Node 26.13.1 documents `node:sqlite` as "Stability: 1.2 – Release
+  candidate". The API could still change before it becomes stable, so it is isolated behind small
+  store helpers.
+- **Tests:** persistence, process restart, concurrent access (server and CLI on one file) and
+  transaction behaviour.
+
+## D-038 — npm workspaces and a single source for SSRF protections
+**Status:** Accepted (owner, 2026-12-10; Feature 002, P-5)
+
+- **Workspaces:** npm workspaces at the repository root (`services/*`) with one root
+  `package-lock.json`.
+- **Single source:** `services/agents` reuses the Registry's reviewed egress (SSRF), A2A
+  interface-policy and origin modules through an explicit `exports` map. The code is not copied.
+- **Registry unchanged:** its scripts, behaviour, dependencies and tests are preserved.
+- **Setup instructions:** updated to install from the root workspace when the workspace is created.
+- **Configuration:** the agents' environment variable names are defined in Feature 002 plan §5.
+
+## D-039 — The negotiation skill contract defines security and extension requirements
+**Status:** Accepted (owner, 2026-12-10; Feature 002, D-1)
+
+- **Registry unchanged:** Feature 001's verified card snapshot stays technical-only and omits
+  `securitySchemes`, `securityRequirements` and `capabilities.extensions`.
+- **Contract:** the AEN negotiation contract (D-035) defines that an agent advertising
+  `grocery-price-negotiation` requires the HTTP Bearer (JWT) scheme `aenAgentToken` and the
+  negotiation extension.
+- **Live card:** the Market Agent's served card declares matching fields, and consistency tests
+  enforce that. The Personal Agent relies on the contract for these requirements (C-003: no live card
+  fetch).
+
+## D-040 — Offer expiration handling
+**Status:** Accepted (owner, 2026-12-10; Feature 002, D-2)
+
+- **Checks:** expiration is checked against the authoritative `expiresAt` on every relevant access
+  and state-changing operation.
+- **Sweep:** a lightweight periodic sweep inside the Market Agent process updates persisted statuses
+  and appends expiration events for offers that expired without being accessed. It is not a separate
+  worker service.
+
+## D-041 — Registry read limits unchanged for agent interaction
+**Status:** Accepted (owner, 2026-12-10; Feature 002, D-3)
+
+- **No change:** the Registry's per-IP public-read limits (20 per 10 s, 60 per 60 s; D-022) are kept.
+- **Demonstrations:** the quickstart documents them and structures the sequence to avoid throttling.
+- **Tests:** they use the existing in-process test seam; Registry security controls are not
+  weakened.
+
+## D-042 — Prerequisites for the final LIVE demonstration
+**Status:** Accepted (owner, 2026-12-10; Feature 002, D-4; with C-016)
+
+- **Prerequisites:** real owner OIDC identity and real HTTPS hosting, in addition to real DNS TXT
+  ownership verification.
+- **Provider open:** no external OIDC provider is selected in Feature 002; that decision stays open
+  for a later explicit review.
+
+## D-043 — Isolated per-process configuration with generic variable names
+**Status:** Accepted (owner, 2026-12-10; Feature 002, closes planning risk R-4)
+
+- **Names unchanged:** the generic names (`AEN_HTTP_PORT`, `AEN_AGENT_ID`, `AEN_AGENT_STORE_PATH`
+  and the others in Feature 002 plan §5) are kept. Each process has its own isolated configuration:
+  the issuer, the Market Agent and the Personal Agent.
+- **Mechanism, with no new dependency:**
+  - Each process is started with an explicit `--config <file>` argument naming its own env file.
+  - The file is parsed with Node's built-in `util.parseEnv`; dotenv or any other configuration
+    library is not used.
+  - **Process-specific keys** must be defined in that file and must not also be set in the inherited
+    shell environment. If one is set in the shell, the process refuses to start and names the key
+    (never the value). The process-specific keys are `AEN_HTTP_HOST`, `AEN_HTTP_PORT`,
+    `AEN_AGENT_ID`, `AEN_AGENT_ORIGIN`, `AEN_AGENT_STORE_PATH`, `AEN_AGENT_NAME`,
+    `AEN_AGENT_DESCRIPTION`, `AEN_AGENT_VERSION`, `AEN_EXPIRY_SWEEP_INTERVAL_SECONDS`,
+    `AEN_OWNER_CREDENTIAL` and `AEN_MARKET_AGENT_URL`.
+  - This was verified on Node 26.13.1: the built-in `--env-file` flag does not override variables
+    already exported in the shell, so it alone could not prevent accidental sharing.
+- **Cross-process safeguards:**
+  - An agent's store records its role and AEN Agent ID at creation. A process whose configuration
+    does not match refuses to start.
+  - The Personal Agent refuses a counterpart whose ID equals its own.
+  - The issuer refuses a token whose `agentId` equals its `audienceAgentId`.
+  - A port already in use fails at bind with a clear error.
+- **Secret handling:** a config file containing `AEN_OWNER_CREDENTIAL` must be readable only by its
+  owner (mode 0600); otherwise the process refuses it. Real config files are git-ignored. Only
+  placeholder `.example` files are committed.
+
+## D-044 — One token-issuer variable: `AEN_AGENT_TOKEN_ISSUER_URL`
+**Status:** Accepted (owner, 2026-12-10; Feature 002, closes planning risk R-5)
+
+- **One name:** `AEN_ISSUER_URL` and `AEN_TOKEN_ISSUER_URL` are replaced by
+  `AEN_AGENT_TOKEN_ISSUER_URL`, with one meaning in every process:
+  - **Issuer:** its canonical issuer URL, used as the JWT `iss` claim.
+  - **Market Agent:** the issuer it trusts for incoming tokens and whose JWKS it retrieves.
+  - **Personal Agent:** the issuer from which it requests tokens.
+- **Registry unchanged:** the Registry's `AEN_AUTH_ISSUER_ALLOWLIST` stays as it is. It belongs to the
+  separate OIDC owner-authentication configuration.
+
+
+## D-045 — Feature 002 implementation details
+**Status:** Accepted (owner, 2026-12-11; Feature 002, proposed at T065). The details below are
+accepted with these binding constraints:
+
+1. **Redocly CLI** stays a dev-only dependency of `services/agents`, pinned to exactly the version the
+   Registry uses (currently 2.89.0). Production code never imports it.
+2. **Registry egress additions** keep every existing SSRF protection: DNS validation of every resolved
+   address, IP pinning (no re-resolution), TLS and connected-peer validation, rejection of every
+   redirect, and bounded timeouts and sizes (covered by `services/registry/test/security/egressPost.test.ts`).
+3. **Negotiation IDs** are UUIDs generated locally with a cryptographic generator (`node:crypto`
+   `randomUUIDv7`: a timestamp plus random bits from the CSPRNG). No centralized ID service is used.
+4. **Fail closed:** if the Registry is unavailable during the Market Agent's caller check, the request
+   gets HTTP 503 with a fixed body. A caller that is not ACTIVE gets the defined 403 response.
+5. **Test hooks are observation-only.** They never bypass authorization or security controls and never
+   alter production behaviour.
+
+Clock injection, disclosed during convergence (2026-12-11), is not an observation hook and is not
+covered by constraint 5. It is recorded separately as an explicit, narrowly scoped exception in
+D-046.
+
+Test-first process deviations (accepted as documented deviations, 2026-12-11): the tests of T013 (agent
+store), T034 (JWKS rotation and expiry), T036 (Market Agent authentication) and T047 (seller-side
+negotiation) were written before the corresponding implementation, but were first executed only after
+that implementation existed. No red run was recorded for them. They are not rewritten, and no history
+is recreated to simulate a red-first run. Every other test-first pair in Feature 002 was observed
+failing before its implementation.
+
+The accepted details:
+
+- **Dev-only dependency added to `services/agents`:** `@redocly/cli` 2.89.0, the version the Registry
+  already pins, used only by tests to bundle the agents' OpenAPI contracts for response validation.
+  No runtime dependency was added beyond plan.md (`ajv`, `fastify`, `jose`, `pino`, `undici`, all at
+  the Registry's versions; runtime `npm audit --omit=dev`: 0).
+- **Registry changes, all additive:**
+  - an `exports` map (including `./config/config` for the startup-guard rules and the vendored A2A
+    schema bundle);
+  - `src/egress/pinnedRequest.ts`, a JSON request through the reviewed pinned connector;
+  - `mapError` exported from `fetchAgentCard.ts`;
+  - in test support only: an optional rate-policy pass-through in `createHarness`, and Redocly
+    resolved through module resolution, needed after the workspace hoisting.
+- **Listen host in the examples:** `AEN_HTTP_HOST=localhost` (the code default stays `127.0.0.1`).
+  Fastify then listens on both `127.0.0.1` and `::1`, because the Feature 001 verification worker may
+  reach `http://localhost` over `::1`. The address is still loopback only.
+- **Negotiation IDs:** buyer-chosen and globally unique in the Market Agent's store (primary key) as
+  well as unique per buyer. A quote request that reuses an existing ID is refused with
+  `-32602 NEGOTIATION_CONTRACT_INVALID`. Offer rows are keyed by `(negotiation_id, offer_id)`.
+- **Once AGREED,** `negotiation.current_offer_id` names the agreed offer or counteroffer, so the
+  outcome's terms can be rebuilt for `GetTask`.
+- **Idempotency stores only successful results.** Refused messages change nothing and evaluate the
+  same way on a retry.
+- **Seller-side outcomes when responses race expiry:** a message that arrives once its offer has
+  expired returns the EXPIRED task, and a message to a task the sweep already expired gets `-32004`.
+- **Fail closed** when the Registry is unavailable during the Market Agent's ACTIVE check: HTTP 503
+  with a fixed body. The buyer records `FAILED / SELLER_UNAVAILABLE`.
+- **Observation-only hooks** (an egress callback and an HTTP response callback) exist for logging and
+  test audits. The production entry points pass none. They cannot change requests, policies or
+  responses (constraint 5).
+- **Functional tests relax only the Registry's public read limit** through the existing test seam
+  (D-041). The T059 demonstration runs against the unchanged defaults. Measured public reads per
+  negotiation: 7 (agreement at the quote) to 13 (longest negotiation).
+
+## D-046 — Test-only clock injection
+**Status:** Accepted (owner, 2026-12-11). The owner approved the boundaries on 2026-12-11. The owner
+then approved the remedies for the three verification findings (F-A, F-B, F-C); they were applied
+and verified the same day. This is an explicit, narrowly scoped exception to D-045 constraint 5
+(observation-only test hooks). The clock parameter is **not** an observation hook.
+
+**Context:** offer expiry (a 120 s offer lifetime), the expiry sweep and the buyer's proactive token
+refresh need to be tested at chosen times. Waiting in real time would make those tests slow and
+unreliable.
+
+**Decision and boundaries:**
+
+1. **Only automated tests can inject the clock.** The single injection point is an optional `now`
+   parameter on the agent store (`openStore` in `src/shared/store/sqlite.ts`). It is passed through
+   `openPersonalStore` and the `createMarketRuntime` option `now`. The Personal Agent's `TokenClient`
+   also accepts `now`. The negotiator always sets that to its own store's clock
+   (`now: () => store.now()`).
+2. **Production entry points and CLIs always use the real system clock.** `src/{issuer,market,personal}/main.ts`
+   and every CLI command pass no clock.
+3. **There is no other way to set the clock.** No environment variable, configuration key, CLI option
+   or public production API can set or replace it. The factories that accept `now` are internal
+   exports of the private `@aen/agents` package. No network or command-line route reaches them.
+4. **JWT time is always real in production.** The injected application clock is never passed to
+   `jose`, and never overrides JWT `iat`, `exp` or `nbf` verification:
+   - The Market Agent calls `jwtVerify` without `currentDate`, and its verifier is built without the
+     store clock.
+   - The token issuer takes no clock: it sets `iat`, `nbf` and `exp` from `Date.now()`.
+
+   Two isolated test mechanisms are explicitly permitted because a task required them. Neither is the
+   application clock parameter:
+   - **T034** (`test/security/jwks.test.ts`) uses Vitest fake timers (`Date` only) to prove that a
+     token is accepted at `exp + 59 s` and refused at `exp + 60 s`.
+   - **T060** (`test/integration/processes.test.ts`) uses `test/support/clockShift.ts`, which shifts
+     `Date` in a Market Agent child process. It proves refusal after `exp + 60 s` across a real issuer
+     restart. Only that test loads the preload, through `node --import`. Without that flag, setting
+     `TEST_CLOCK_OFFSET_FILE` changes nothing.
+
+   Neither mechanism can be reached through production entry points, configuration, environment
+   variables, CLI arguments or network APIs.
+5. **Scope of the test clock:** the store clock sets every record timestamp the agent store writes:
+   - lifecycle events (`occurred_at`);
+   - catalog records;
+   - negotiation timestamps;
+   - offer and counteroffer issue and expiry timestamps, and so offer expiry and the sweep;
+   - the decision time of the negotiation outcome (`decidedAt`);
+   - the duplicate-message log (`processed_message.created_at`).
+
+   Through the store clock, it also sets the buyer's proactive token-refresh margin. The token client
+   refreshes a cached token when fewer than 30 s remain before its `expiresAt`. It does not affect when
+   the token is valid.
+6. **Minimal implementation:** one optional parameter, with no time-simulation framework. No separate
+   offer-only clock was built.
+
+**Remedies applied (2026-12-11):**
+
+- **F-A:** the unused optional `now` parameter was removed from `createIssuerRuntime` and from
+  `buildIssuerServer` (`IssuerServerDeps`). The issuer now always signs with real system time.
+  - No caller passed it, so token behaviour did not change.
+  - `iat = floor(Date.now() / 1000)`, `nbf = iat`, `exp = iat + 300`.
+- **F-B:** the scope above (boundary 5) now records every timestamp the store clock controls. The code
+  did not change.
+- **F-C:** boundary 4 applies to the application clock parameter. It names the T034 and T060 test
+  mechanisms as permitted and isolated. The code did not change.
+
+**Verification (2026-12-11):**
+
+- **The issuer takes no clock:** `src/issuer/` contains no `now` parameter. `createIssuerRuntime`
+  accepts only `logger`, `onEgress` and `onHttpResponse`. No test passed a clock to the issuer.
+- **Production JWT verification uses real time:** `src/` contains no `currentDate`. `jwtVerify`
+  (`src/market/auth.ts`) is the only verification call. Nothing in `src/` passes a clock to `jose`.
+- **Only tests reach the store clock:**
+  - In `src/`, no caller passes a clock. The only internal use is the token client reading its own
+    store's clock, which is real in production.
+  - Clocks are passed only by `test/support/harness.ts`, `test/integration/expiry.test.ts`,
+    `test/integration/negotiation.test.ts` and `test/unit/tokenClient.test.ts`.
+  - The config loader has no clock key, and no CLI option reads one.
+- **T034 and T060 stay isolated:**
+  - `vi.useFakeTimers` and `vi.setSystemTime` appear only in `test/security/jwks.test.ts`.
+  - `clockShift.ts` and `TEST_CLOCK_OFFSET_FILE` appear only in `test/`.
+  - No npm script or `src/` file passes `--import`.
+- **Safeguards and tests:**
+  - `npm run typecheck`: exit 0.
+  - `npm run lint` (including the test-support import rule): exit 0.
+  - `prettier --check src/issuer`: clean.
+  - The full agents suite passes: 32 files, 273 tests, 0 failed. That includes `issuer.test.ts`,
+    `jwks.test.ts`, `marketAuth.test.ts`, `tokenClient.test.ts`, `store/store.test.ts`, `expiry.test.ts`,
+    `processes.test.ts` and `lintRule.test.ts` (3/3).
+
+**Consequences:** time-dependent behaviour is tested at chosen times, quickly and reliably. Production
+has one less optional parameter on the issuer. The exception stays limited to the store clock and the
+token client's refresh margin, and is reachable only from test code.

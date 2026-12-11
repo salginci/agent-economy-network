@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+coverage/
+package-lock.json
+
+# Vendored copy of the approved contract; kept byte-identical to specs/ (T019).
+src/shared/negotiation/negotiation-v1.schema.json

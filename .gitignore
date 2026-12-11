@@ -1,0 +1,5 @@
+# Root ignore rules for the npm workspace (Feature 002, D-038).
+# Package-level rules stay in each workspace's own .gitignore.
+node_modules/
+*.log
+.DS_Store

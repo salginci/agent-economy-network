@@ -29,7 +29,10 @@ in [`docs/decisions/ARCHITECTURE_DECISIONS.md`](../../docs/decisions/ARCHITECTUR
 - Docker, for the local PostgreSQL in `docker-compose.local.yml` and for the Testcontainers used by
   the integration, contract and security tests.
 
-Install the pinned dependencies with `npm ci` in this directory.
+Install the pinned dependencies once from the **repository root** with `npm ci`. The repository uses
+npm workspaces with a single root `package-lock.json` (D-038). The scripts below can be run either
+from this directory (`npm run <script>`) or from the repository root (`npm run <script> -w
+services/registry`).
 
 ## 2. Local setup
 

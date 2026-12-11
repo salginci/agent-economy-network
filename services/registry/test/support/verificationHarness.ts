@@ -12,7 +12,12 @@ import { Metrics } from '../../src/observability/metrics.js';
 import type { ClaimedAttempt } from '../../src/worker/claim.js';
 import { VerificationWorker, type WorkerOptions } from '../../src/worker/worker.js';
 import type { TestDatabase } from './postgres.js';
-import { buildRegistryTestApp, newIdempotencyKey, type RegistryTestApp } from './registryApp.js';
+import {
+  buildRegistryTestApp,
+  newIdempotencyKey,
+  type RegistryTestApp,
+  type RegistryTestAppOptions,
+} from './registryApp.js';
 import { TestResolver } from './testResolver.js';
 
 export interface Registration {
@@ -48,10 +53,15 @@ let subjectCounter = 0;
 
 export async function createHarness(
   db: TestDatabase,
-  options: { simulatedDns?: boolean } = {},
+  options: {
+    simulatedDns?: boolean;
+    /** Feature 002 (additive): rate-limit policy and clock seams passed to the test app (D-041). */
+    appOptions?: Pick<RegistryTestAppOptions, 'ratePolicies' | 'rateLimiterNow'>;
+  } = {},
 ): Promise<Harness> {
   const simulated = options.simulatedDns ?? true;
   const api = await buildRegistryTestApp(db, {
+    ...options.appOptions,
     localDevelopmentEnabled: true,
     simulatedDnsEnabled: simulated,
   });
