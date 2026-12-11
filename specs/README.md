@@ -16,7 +16,8 @@ This directory contains feature-level specifications and their implementation ar
 
 | ID | Feature | Status |
 |---|---|---|
-| 001 | [Agent Registration & Discovery](001-agent-registration-discovery/spec.md) | Draft specification; clarification required |
+| 001 | [Agent Registration & Discovery](001-agent-registration-discovery/spec.md) | Implemented, verified and merged |
+| 002 | [A2A Agent Interaction & Negotiation](002-a2a-agent-interaction-negotiation/spec.md) | Implemented, verified and merged |
 
 ## Lifecycle
 
@@ -28,4 +29,4 @@ A feature may return to an earlier state when analysis or implementation reveals
 
 ## Source of truth
 
-Project-wide principles are in the [project charter](../docs/vision/PROJECT_CHARTER.md), [design principles](../docs/vision/DESIGN_PRINCIPLES.md), and [engineering constitution draft](../docs/SDD_CONSTITUTION.md). The active Spec Kit constitution will live at .specify/memory/constitution.md after local Spec Kit initialization.
+The authoritative engineering constitution is the ratified Spec Kit constitution at [`.specify/memory/constitution.md`](../.specify/memory/constitution.md). Project-wide principles are also in the [project charter](../docs/vision/PROJECT_CHARTER.md) and [design principles](../docs/vision/DESIGN_PRINCIPLES.md). [`docs/SDD_CONSTITUTION.md`](../docs/SDD_CONSTITUTION.md) is kept only as historical draft source material.

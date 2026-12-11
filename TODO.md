@@ -6,20 +6,22 @@ The immediate objective is a coherent, observable live demonstration. Production
 
 - [x] Create repository and project overview.
 - [ ] Add architecture and sequence diagrams.
-- [ ] Record implementation decisions as they are made.
+- [x] Record architecture decisions as they are made (D-001 through D-046 in [ARCHITECTURE_DECISIONS.md](docs/decisions/ARCHITECTURE_DECISIONS.md)).
 - [x] Add SDD workflow guidance and Claude Code project instructions (on sdd/bootstrap).
 - [x] Draft the first feature specification: Agent Registration & Discovery.
-- [ ] Initialize Spec Kit locally and generate Claude Code skills.
-- [ ] Clarify and approve specification 001 before creating the implementation plan.
+- [x] Initialize Spec Kit locally and generate Claude Code skills.
+- [x] Clarify and approve specification 001 before creating the implementation plan.
 
 ## Phase 1 — Minimal agent network
 
-- [ ] Define canonical AEN Agent ID and metadata schema.
-- [ ] Define the technical registry / commerce profile boundary.
-- [ ] Specify the minimum A2A interaction contract.
+- [x] Define canonical AEN Agent ID and metadata schema.
+- [x] Define the technical registry / commerce profile boundary.
+- [x] Specify the minimum A2A interaction contract.
 - [ ] Define MCP tools for catalog, inventory, pricing, and orders.
-- [ ] Build a minimal Personal Agent and Market Agent.
-- [ ] Demonstrate separately hosted agent endpoints.
+- [x] Implement agent registration and discovery (Feature 001).
+- [x] Build a minimal Personal Agent and Market Agent (Feature 002).
+- [x] Run the agents as separate processes with their own endpoints (Feature 002, local loopback).
+- [ ] Demonstrate separately hosted agent endpoints on independently operated infrastructure.
 
 ## Phase 2 — Economic interaction
 
@@ -33,7 +35,7 @@ The immediate objective is a coherent, observable live demonstration. Production
 
 ## Phase 3 — Protocol composition
 
-- [ ] Demonstrate A2A discovery, tasks, and negotiation.
+- [x] Demonstrate A2A discovery, tasks, and negotiation (Feature 002, A2A v1.0.1).
 - [ ] Demonstrate MCP access to business tools.
 - [ ] Evaluate an AP2 payment authorization flow.
 - [ ] Demonstrate x402 for a paid HTTP/API request.
@@ -46,17 +48,19 @@ The immediate objective is a coherent, observable live demonstration. Production
 - [ ] Implement the Market Agent's 20% sales-revenue procurement allocation.
 - [ ] Demonstrate Market Agent procurement from a Supplier Agent.
 - [ ] Implement second-hand commerce.
-- [ ] Add an event timeline and transaction observability.
+- [x] Add a negotiation event timeline (Feature 002).
+- [ ] Add transaction observability.
 - [ ] Label simulated fulfillment clearly.
 - [ ] Prepare a repeatable live demo walkthrough.
 
 ## Phase 5 — Open-source readiness
 
-- [ ] Add local development and configuration instructions.
-- [ ] Add tests for policy and transaction boundaries.
-- [ ] Add sample environment configuration with placeholders only.
+- [x] Add local development and configuration instructions.
+- [x] Add automated tests for agent authorization, negotiation policies and local persistence transaction boundaries.
+- [ ] Add tests for payment and settlement transaction boundaries (with the future wallet/payment implementation).
+- [x] Add sample environment configuration with placeholders only.
 - [ ] Add operator guide and architecture diagrams.
-- [ ] Document protocol and SDK versions used by the implementation.
+- [x] Document protocol and SDK versions used by the implementation.
 
 ## Explicitly outside the initial demo
 

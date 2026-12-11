@@ -58,11 +58,16 @@ See [Architecture Overview](docs/architecture/OVERVIEW.md), [Technology Mapping]
 
 ## Development workflow
 
-AEN follows Spec-Driven Development. See the [SDD workflow](docs/SDD_WORKFLOW.md), [engineering constitution draft](docs/SDD_CONSTITUTION.md), [Claude Code instructions](CLAUDE.md), and [feature specifications](specs/README.md).
+AEN follows Spec-Driven Development. The authoritative engineering constitution is the ratified [Spec Kit constitution](.specify/memory/constitution.md). See also the [SDD workflow](docs/SDD_WORKFLOW.md), [Claude Code instructions](CLAUDE.md) and [feature specifications](specs/README.md). The earlier [constitution draft](docs/SDD_CONSTITUTION.md) is kept only as historical source material.
 
 ## Project status
 
-This repository starts with the project definition and architecture. Runtime code, SDKs, agents, infrastructure, and dashboard components will be added incrementally.
+The repository contains the project definition and architecture, plus two implemented features. Both run locally and are covered by automated tests:
+
+- **Feature 001, Agent Registration & Discovery** ([`services/registry`](services/registry/README.md)): the AEN Agent Registry, which handles registration, endpoint ownership verification and discovery.
+- **Feature 002, A2A Agent Interaction & Negotiation** ([`services/agents`](services/agents/README.md)): a minimal Personal Agent, a Market Agent and a local token issuer, running as separate processes. They discover each other through the Registry, negotiate over A2A, and record a negotiation event timeline. Physical delivery and fulfillment are `SIMULATED` and are not performed.
+
+Wallets, payments and purchase authorization, AP2, x402, MCP, Base/USDC settlement, independently hosted agents, Supplier Agent procurement and physical fulfillment are not implemented yet. SDKs, infrastructure and dashboard components will also be added incrementally. See the [feature specifications](specs/README.md).
 
 - [TODO and demonstration roadmap](TODO.md)
 - [Known limitations and future work](docs/future-work/README.md)
