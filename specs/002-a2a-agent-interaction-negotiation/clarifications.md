@@ -29,6 +29,13 @@ detail*, *External validation*.
 - **Status:** these are real decisions executed by the running agents, not simulated.
 
 ### C-003 — Agent Card source (Q3, FR-003)
+
+> **Amended for order operations only by Feature 003 D-052.** Before every order message
+> (`PLACE_ORDER`, `CANCEL_ORDER`, `GET_ORDER`), the Personal Agent also fetches and validates the
+> Market Agent's live card. It checks that the card's endpoint matches the one selected from the
+> Registry copy and that the card advertises the order extension. Negotiation is unchanged and still
+> never fetches the live card.
+
 - The Personal Agent uses the Registry's verified Agent Card copy and does not fetch the live card.
 - The Registry provides discovery and identity information and never relays messages.
 - The counterpart must be ACTIVE when an interaction starts.

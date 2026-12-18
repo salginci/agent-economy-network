@@ -24,7 +24,9 @@
     "limits": "tsx src/cli/limits.ts",
     "negotiate": "tsx src/cli/negotiate.ts",
     "events": "tsx src/cli/events.ts",
-    "timeline": "tsx src/cli/timeline.ts"
+    "timeline": "tsx src/cli/timeline.ts",
+    "order": "tsx src/cli/order.ts",
+    "orders": "tsx src/cli/orders.ts"
   },
   "dependencies": {
     "@aen/registry": "0.0.0",

@@ -1,7 +1,8 @@
 // Market Agent HTTP server (Feature 002 T028; FR-009, D-039, D-043). Serves:
 // - its Agent Card at /.well-known/agent-card.json;
 // - the A2A JSON-RPC endpoint at /a2a/jsonrpc (authenticated; see auth.ts and a2a/);
-// - the owner catalog interface at /owner/v1/... (see catalog/).
+// - the owner catalog interface at /owner/v1/... (see catalog/);
+// - the owner order listing at /owner/v1/orders (Feature 003; see order/routes.ts).
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { A2A_JSONRPC_PATH, AGENT_CARD_PATH, buildMarketCard } from '../shared/cards.js';
@@ -12,6 +13,7 @@ import type { AgentStore } from '../shared/store/sqlite.js';
 import { sendAuthFailure, type Authenticator } from './auth.js';
 import { registerCatalogRoutes } from './catalog/routes.js';
 import { createA2AHandler } from './a2a/handler.js';
+import { registerOrderRoutes } from './order/routes.js';
 
 export interface MarketServerDeps {
   /** Observation only (contract audits). */
@@ -37,11 +39,13 @@ export async function buildMarketServer(deps: MarketServerDeps): Promise<Fastify
       .type('application/json')
       .send(a2a.handle(auth.callerAgentId, body, request.headers));
   });
-  registerCatalogRoutes(app, {
+  const owner = {
     store: deps.store,
     registry: deps.registry,
     marketAgentId: deps.config.agentId,
-  });
+  };
+  registerCatalogRoutes(app, owner);
+  registerOrderRoutes(app, owner);
   await app.ready();
   return app;
 }

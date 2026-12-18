@@ -127,7 +127,12 @@ describe('soft delete and events', () => {
     await api('DELETE', '/test-r', owner);
     const again = await api('DELETE', '/test-r', owner); // idempotent
     expect(again.status).toBe(200);
-    const readded = await api('PUT', '/test-r', owner, { ...product, listPriceCents: 650 });
+    // Feature 003 OD-9: a stock value on an existing product carries the expected stock.
+    const readded = await api('PUT', '/test-r', owner, {
+      ...product,
+      listPriceCents: 650,
+      expectedStockQuantity: product.stockQuantity,
+    });
     expect(readded.json).toMatchObject({
       removedAt: null,
       listPriceCents: 650,

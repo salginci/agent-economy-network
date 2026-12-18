@@ -1,0 +1,103 @@
+openapi: 3.1.0
+info:
+  title: AEN Market Agent — owner order listing (Feature 003)
+  version: 0.1.0
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+  description: >-
+    Owner-only, read-only listing of the orders placed with this Market Agent (FR-018). It is served by
+    the Market Agent beside the Feature 002 owner catalog interface, with the same owner
+    authentication: the credential is verified with the AEN Registry (GET /v1/owners/me/agents/{marketAgentId}),
+    no caller-supplied owner identifier is accepted, and failures are uniform. There is no seller
+    cancellation route (OD-2). Orders are never paid; payment and fulfillment are outside Feature 003.
+    Development uses http://localhost under the guarded local/test profile (labelled development-only).
+servers:
+  - url: '{origin}'
+    description: The Market Agent's own origin (same server as its A2A endpoint, separate path)
+    variables:
+      origin:
+        default: 'http://localhost:8080'
+        description: Development uses http://localhost under the guarded local/test profile (development-only)
+security:
+  - ownerCredential: []
+paths:
+  /owner/v1/orders:
+    get:
+      operationId: listOrders
+      summary: List orders placed with this Market Agent (owner only)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PLACED, CANCELED]
+      responses:
+        '200':
+          description: Orders, newest placement first
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, notice]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+                  notice:
+                    type: string
+                    const: >-
+                      Not paid. Payment, settlement and fulfillment are outside Feature 003;
+                      physical fulfillment remains SIMULATED in the marketplace.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    ownerCredential:
+      type: http
+      scheme: bearer
+      description: The Market Agent owner's Registry credential (Feature 002 FR-015a, I-3). Never logged.
+  responses:
+    Problem:
+      description: Uniform failure (401 authentication failed; 404 not the owner; 400 invalid query; 503 Registry unavailable)
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [title, status]
+            properties:
+              title: { type: string }
+              status: { type: integer }
+  schemas:
+    Order:
+      description: >-
+        The authoritative order record. Same fields as the Order object of order-v1.schema.json,
+        except money uses Feature 002 owner-interface cents fields.
+      type: object
+      additionalProperties: false
+      required: [orderId, negotiationId, buyerAgentId, productId, productName, unit, quantity,
+                 unitPriceCents, totalCents, currency, status, agreedAt, placedAt]
+      properties:
+        orderId: { type: string, format: uuid }
+        negotiationId: { type: string, format: uuid }
+        buyerAgentId: { type: string, format: uuid }
+        productId: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+        productName: { type: string, minLength: 1, maxLength: 200 }
+        unit: { type: string, minLength: 1, maxLength: 32 }
+        quantity: { type: integer, minimum: 1, maximum: 10000 }
+        unitPriceCents: { type: integer, minimum: 1 }
+        totalCents: { type: integer, minimum: 1 }
+        currency: { type: string, const: USD }
+        status: { type: string, enum: [PLACED, CANCELED] }
+        agreedAt: { type: string, format: date-time }
+        placedAt: { type: string, format: date-time }
+        canceledAt: { type: string, format: date-time }

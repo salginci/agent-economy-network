@@ -6,7 +6,7 @@ The immediate objective is a coherent, observable live demonstration. Production
 
 - [x] Create repository and project overview.
 - [ ] Add architecture and sequence diagrams.
-- [x] Record architecture decisions as they are made (D-001 through D-046 in [ARCHITECTURE_DECISIONS.md](docs/decisions/ARCHITECTURE_DECISIONS.md)).
+- [x] Record architecture decisions as they are made (D-001 through D-052 in [ARCHITECTURE_DECISIONS.md](docs/decisions/ARCHITECTURE_DECISIONS.md)).
 - [x] Add SDD workflow guidance and Claude Code project instructions (on sdd/bootstrap).
 - [x] Draft the first feature specification: Agent Registration & Discovery.
 - [x] Initialize Spec Kit locally and generate Claude Code skills.
@@ -49,6 +49,8 @@ The immediate objective is a coherent, observable live demonstration. Production
 - [ ] Demonstrate Market Agent procurement from a Supplier Agent.
 - [ ] Implement second-hand commerce.
 - [x] Add a negotiation event timeline (Feature 002).
+- [x] Place, query and cancel orders from agreed negotiations, with atomic stock changes and an owner order listing (Feature 003; orders are never paid).
+- [x] Add order events and an order filter to the event timeline (Feature 003).
 - [ ] Add transaction observability.
 - [ ] Label simulated fulfillment clearly.
 - [ ] Prepare a repeatable live demo walkthrough.

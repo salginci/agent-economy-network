@@ -1,5 +1,7 @@
-// OpenAPI contract validation for the agents' HTTP interfaces (T033, T041, T062). The YAML contract
-// is bundled and dereferenced with the pinned Redocly CLI, then responses are validated with Ajv.
+// OpenAPI contract validation for the agents' HTTP interfaces (T033, T041, T062; Feature 003 T054). The
+// YAML contract is bundled and dereferenced with the pinned Redocly CLI, then responses are validated
+// with Ajv. Feature 002 contracts are the default; Feature 003 contracts are loaded with
+// FEATURE_003_CONTRACTS_DIR (market-agent-owner-orders.openapi.yaml).
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -12,12 +14,16 @@ export const CONTRACTS_DIR = path.resolve(
   import.meta.dirname,
   '../../../../specs/002-a2a-agent-interaction-negotiation/contracts',
 );
+export const FEATURE_003_CONTRACTS_DIR = path.resolve(
+  import.meta.dirname,
+  '../../../../specs/003-order-management/contracts',
+);
 
 type Json = Record<string, unknown>;
 
-function bundle(file: string): Json {
-  const dir = mkdtempSync(path.join(tmpdir(), 'aen-agents-contract-'));
-  const out = path.join(dir, 'bundle.json');
+function bundle(file: string, dir: string): Json {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'aen-agents-contract-'));
+  const out = path.join(tmp, 'bundle.json');
   try {
     const pkg = createRequire(import.meta.url).resolve('@redocly/cli/package.json');
     execFileSync(
@@ -25,7 +31,7 @@ function bundle(file: string): Json {
       [
         path.join(path.dirname(pkg), 'bin', 'cli.js'),
         'bundle',
-        path.join(CONTRACTS_DIR, file),
+        path.join(dir, file),
         '--dereferenced',
         '--ext',
         'json',
@@ -39,7 +45,7 @@ function bundle(file: string): Json {
     );
     return JSON.parse(readFileSync(out, 'utf8')) as Json;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true });
   }
 }
 
@@ -49,8 +55,8 @@ export interface ContractValidator {
   operations(): string[];
 }
 
-export function loadContract(file: string): ContractValidator {
-  const doc = bundle(file);
+export function loadContract(file: string, dir: string = CONTRACTS_DIR): ContractValidator {
+  const doc = bundle(file, dir);
   const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: false });
   const validators = new Map<string, ValidateFunction>();
   const paths = doc['paths'] as Record<string, Record<string, Json>>;

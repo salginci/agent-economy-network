@@ -10,7 +10,20 @@ import { ownerAuthorization } from '../shared/registryClient.js';
 import { parseArgs, requireFlag, runCli, type CliIo } from './io.js';
 
 const USAGE =
-  'usage: catalog --config <file> list [--include-removed] | put <productId> --name <text> --unit <text> --list-price <USD> --floor-price <USD> --stock <integer> | remove <productId>';
+  'usage: catalog --config <file> list [--include-removed] | put <productId> --name <text> --unit <text> --list-price <USD> --floor-price <USD> [--stock <integer> [--expected-stock <integer>]] | remove <productId>';
+
+/** Feature 003 OD-9: refusals that mean the command was used wrongly (exit 2). */
+const OD9_USAGE: Readonly<Record<string, string>> = {
+  STOCK_REQUIRED: 'a new product needs --stock',
+  EXPECTED_STOCK_REQUIRED:
+    'changing the stock of an existing product needs --expected-stock <the stock you last saw>',
+  EXPECTED_STOCK_NOT_ALLOWED: 'a new product takes no --expected-stock',
+};
+
+function nonNegative(name: string, value: string): number {
+  if (!/^\d{1,15}$/.test(value)) throw new UsageError(`--${name} must be a non-negative integer`);
+  return Number(value);
+}
 
 function cents(name: string, value: string): number {
   const c = parseUsdToCents(value);
@@ -32,7 +45,7 @@ export async function runCatalogCommand(argv: readonly string[], io: CliIo): Pro
     );
     const parsed = parseArgs(
       rest,
-      ['name', 'unit', 'list-price', 'floor-price', 'stock'],
+      ['name', 'unit', 'list-price', 'floor-price', 'stock', 'expected-stock'],
       ['include-removed'],
     );
     const [sub, productId, ...extra] = parsed.positional;
@@ -54,16 +67,24 @@ export async function runCatalogCommand(argv: readonly string[], io: CliIo): Pro
       });
     } else if (sub === 'put') {
       if (productId === undefined) throw new UsageError(USAGE);
-      const stockText = requireFlag(parsed, 'stock');
-      if (!/^\d{1,15}$/.test(stockText))
-        throw new UsageError('--stock must be a non-negative integer');
+      // Feature 003 OD-9: --stock is optional for an existing product (omitted keeps its stock);
+      // --expected-stock goes with --stock and is checked by the Market Agent atomically.
+      const stockText = parsed.flags.get('stock');
+      const expectedText = parsed.flags.get('expected-stock');
+      if (expectedText !== undefined && stockText === undefined)
+        throw new UsageError('--expected-stock is only used together with --stock');
       const body = {
         name: requireFlag(parsed, 'name'),
         unit: requireFlag(parsed, 'unit'),
         currency: 'USD',
         listPriceCents: cents('list-price', requireFlag(parsed, 'list-price')),
         floorPriceCents: cents('floor-price', requireFlag(parsed, 'floor-price')),
-        stockQuantity: Number(stockText),
+        ...(typeof stockText === 'string'
+          ? { stockQuantity: nonNegative('stock', stockText) }
+          : {}),
+        ...(typeof expectedText === 'string'
+          ? { expectedStockQuantity: nonNegative('expected-stock', expectedText) }
+          : {}),
       };
       response = await egress.request({
         method: 'PUT',
@@ -86,6 +107,13 @@ export async function runCatalogCommand(argv: readonly string[], io: CliIo): Pro
     if (response.statusCode !== 200 || json === undefined) {
       const code =
         typeof json?.['code'] === 'string' ? json['code'] : `HTTP_${response.statusCode}`;
+      const usage = OD9_USAGE[code];
+      if (usage !== undefined) throw new UsageError(`${usage} (${code})`);
+      if (code === 'STOCK_CHANGED') {
+        throw new CommandFailure(
+          `refused: STOCK_CHANGED (current stock ${String(json?.['currentStockQuantity'])}); nothing was applied. List the product and retry with --expected-stock set to the current stock`,
+        );
+      }
       throw new CommandFailure(`refused: ${code}`);
     }
     const products = (sub === 'list' ? (json['data'] as Record<string, unknown>[]) : [json]) ?? [];

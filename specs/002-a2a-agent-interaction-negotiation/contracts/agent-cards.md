@@ -20,6 +20,22 @@ JWT), its `securityRequirements` entry, and the extension
 `urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72` with `required: true`. They also check that the card
 passes Feature 001 validation.
 
+**Feature 003 amendment (D-047, D-052):**
+- **Second extension entry.** The Market Agent card declares a second entry, the order extension
+  `urn:uuid:5d2ed703-906c-4841-916e-6f86b11c4296`, with `required: false`. Negotiation requests,
+  which do not declare it, stay valid (A2A v1.0.1 §3.3.4). No skill is added, and the Registry copy
+  still omits `capabilities.extensions` (D-039).
+- **Live-card consumption (D-052).** Before every order message, and only then, the Personal Agent
+  fetches the live card from the Registry-verified origin through the guarded egress path and
+  validates it with Feature 001 `validateAgentCard`.
+  - **Checks:** the card's JSON-RPC 1.0 interface URL must equal the endpoint selected from the
+    Registry copy, and the order extension must be advertised.
+  - **On failure:** the message is not sent (`COUNTERPART_CARD_UNAVAILABLE`,
+    `COUNTERPART_CARD_INVALID`, `COUNTERPART_CARD_ENDPOINT_MISMATCH`,
+    `ORDER_EXTENSION_NOT_ADVERTISED`).
+  - **Always:** URLs from the live card are never contacted. Negotiation keeps C-003 and never
+    fetches the live card.
+
 ## Market Agent card
 
 ```json
@@ -38,6 +54,11 @@ passes Feature 001 validation.
         "uri": "urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72",
         "description": "AEN negotiation contract v1 (quote, offer, counteroffer, acceptance, outcome).",
         "required": true
+      },
+      {
+        "uri": "urn:uuid:5d2ed703-906c-4841-916e-6f86b11c4296",
+        "description": "AEN order contract v1 (place, cancel and query orders from agreed negotiations).",
+        "required": false
       }
     ]
   },

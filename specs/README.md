@@ -18,6 +18,7 @@ This directory contains feature-level specifications and their implementation ar
 |---|---|---|
 | 001 | [Agent Registration & Discovery](001-agent-registration-discovery/spec.md) | Implemented, verified and merged |
 | 002 | [A2A Agent Interaction & Negotiation](002-a2a-agent-interaction-negotiation/spec.md) | Implemented, verified and merged |
+| 003 | [Order Management](003-order-management/spec.md) | Implemented and verified locally on branch `feature/003-order-management` (T001–T075; decisions D-047–D-052 and OD-9 accepted); not yet merged |
 
 ## Lifecycle
 

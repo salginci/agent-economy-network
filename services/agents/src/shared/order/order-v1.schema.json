@@ -1,0 +1,412 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:uuid:5d2ed703-906c-4841-916e-6f86b11c4296",
+  "title": "AEN Order Contract v1",
+  "description": "Accepted (D-047, owner 2026-12-12). Payloads of the AEN order extension, carried as one JSON data Part in standard A2A v1.0.1 messages. Strict v1: no unknown fields. Orders are never paid in this feature; payment, settlement and fulfillment are out of scope.",
+  "type": "object",
+  "required": [
+    "contract",
+    "version",
+    "type",
+    "negotiationId",
+    "truthLabel"
+  ],
+  "properties": {
+    "contract": {
+      "const": "aen.order"
+    },
+    "version": {
+      "const": "1.0"
+    },
+    "type": {
+      "enum": [
+        "PLACE_ORDER",
+        "CANCEL_ORDER",
+        "GET_ORDER",
+        "ORDER_RESPONSE"
+      ]
+    },
+    "negotiationId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "truthLabel": {
+      "const": "LIVE"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/PlaceOrder"
+    },
+    {
+      "$ref": "#/$defs/CancelOrder"
+    },
+    {
+      "$ref": "#/$defs/GetOrder"
+    },
+    {
+      "$ref": "#/$defs/OrderResponse"
+    }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$",
+      "description": "ISO 8601 UTC with milliseconds."
+    },
+    "productId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "quantity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currency",
+        "amountCents"
+      ],
+      "properties": {
+        "currency": {
+          "const": "USD"
+        },
+        "amountCents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000000
+        }
+      }
+    },
+    "PlaceOrder": {
+      "description": "Buyer -> seller. Identifies the agreement only; carries no commercial terms (FR-002).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.order"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "type": {
+          "const": "PLACE_ORDER"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        }
+      }
+    },
+    "CancelOrder": {
+      "description": "Buyer -> seller. The buyer owner's request to cancel a PLACED order (OD-2). A business request in its own task; never A2A CancelTask (OD-7).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel",
+        "orderId"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.order"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "type": {
+          "const": "CANCEL_ORDER"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        },
+        "orderId": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "GetOrder": {
+      "description": "Buyer -> seller. Read-only status query by agreement (FR-017).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.order"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "type": {
+          "const": "GET_ORDER"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        }
+      }
+    },
+    "Order": {
+      "description": "The Market Agent's authoritative order record (OD-6). Statuses are PLACED and CANCELED only (OD-4). No field represents payment, shipping or delivery (FR-019).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "orderId",
+        "negotiationId",
+        "buyerAgentId",
+        "sellerAgentId",
+        "productId",
+        "productName",
+        "unit",
+        "quantity",
+        "unitPrice",
+        "totalPrice",
+        "status",
+        "agreedAt",
+        "placedAt"
+      ],
+      "properties": {
+        "orderId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "buyerAgentId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sellerAgentId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "productId": {
+          "$ref": "#/$defs/productId"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "quantity": {
+          "$ref": "#/$defs/quantity"
+        },
+        "unitPrice": {
+          "$ref": "#/$defs/money"
+        },
+        "totalPrice": {
+          "$ref": "#/$defs/money"
+        },
+        "status": {
+          "enum": [
+            "PLACED",
+            "CANCELED"
+          ]
+        },
+        "agreedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "placedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "canceledAt": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "CANCELED"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "canceledAt"
+        ],
+        "properties": {
+          "canceledAt": {
+            "$ref": "#/$defs/timestamp"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "canceledAt": false
+        }
+      }
+    },
+    "OrderResponse": {
+      "description": "Seller -> buyer, carried in the terminal task's status.message.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "version",
+        "type",
+        "negotiationId",
+        "truthLabel",
+        "inResponseTo",
+        "result",
+        "respondedAt",
+        "notice"
+      ],
+      "properties": {
+        "contract": {
+          "const": "aen.order"
+        },
+        "version": {
+          "const": "1.0"
+        },
+        "type": {
+          "const": "ORDER_RESPONSE"
+        },
+        "negotiationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "truthLabel": {
+          "const": "LIVE"
+        },
+        "inResponseTo": {
+          "enum": [
+            "PLACE_ORDER",
+            "CANCEL_ORDER",
+            "GET_ORDER"
+          ]
+        },
+        "result": {
+          "enum": [
+            "PLACED",
+            "ALREADY_ORDERED",
+            "REFUSED",
+            "CANCELED",
+            "ALREADY_CANCELED",
+            "FOUND",
+            "NO_ORDER"
+          ]
+        },
+        "reason": {
+          "$ref": "#/$defs/refusalReason"
+        },
+        "order": {
+          "$ref": "#/$defs/Order"
+        },
+        "orderWindowEndsAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "respondedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "notice": {
+          "const": "Not paid. Payment, settlement and fulfillment are outside Feature 003; physical fulfillment remains SIMULATED in the marketplace."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "REFUSED"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "$ref": "#/$defs/refusalReason"
+              },
+              "order": false
+            }
+          },
+          "else": {
+            "properties": {
+              "reason": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "enum": [
+                  "PLACED",
+                  "ALREADY_ORDERED",
+                  "CANCELED",
+                  "ALREADY_CANCELED",
+                  "FOUND"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "order"
+            ],
+            "properties": {
+              "order": {
+                "$ref": "#/$defs/Order"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "NO_ORDER"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "order": false
+            }
+          }
+        }
+      ]
+    },
+    "refusalReason": {
+      "enum": [
+        "NEGOTIATION_NOT_AGREED",
+        "AGREEMENT_ORDER_WINDOW_EXPIRED",
+        "PRODUCT_REMOVED",
+        "INSUFFICIENT_STOCK"
+      ]
+    }
+  }
+}

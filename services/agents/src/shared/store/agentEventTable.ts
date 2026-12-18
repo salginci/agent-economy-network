@@ -1,7 +1,26 @@
 // Append-only agent_event table (data-model.md §1.5 and §2.5; FR-024, FR-025). Shared by both
 // agents' schemas, with the agent role fixed per store.
-import { EVENT_TYPES, TRUTH_LABELS, sqlList, type AgentRole } from '../eventTypes.js';
+// Feature 003 (R-8, D-050): migration v1 keeps the Feature 002 table text exactly (frozen event
+// list); migration v2 rebuilds the table once to extend the event-type CHECK and add order_id,
+// preserving every row, the seq numbering and the index and trigger definitions.
+import {
+  EVENT_TYPES,
+  FEATURE_002_EVENT_TYPES,
+  TRUTH_LABELS,
+  sqlList,
+  type AgentRole,
+} from '../eventTypes.js';
 
+/** Index and append-only triggers, shared by v1 and the v2 rebuild so their definitions are identical. */
+const AGENT_EVENT_INDEX_AND_TRIGGERS_SQL = `
+CREATE INDEX agent_event_negotiation ON agent_event (negotiation_id, seq);
+CREATE TRIGGER agent_event_no_update BEFORE UPDATE ON agent_event
+BEGIN SELECT RAISE(ABORT, 'agent_event is append-only'); END;
+CREATE TRIGGER agent_event_no_delete BEFORE DELETE ON agent_event
+BEGIN SELECT RAISE(ABORT, 'agent_event is append-only'); END;
+`;
+
+/** Migration v1 (Feature 002): unchanged text, built from the frozen Feature 002 event list. */
 export function agentEventTableSql(role: AgentRole): string {
   return `
 CREATE TABLE agent_event (
@@ -12,15 +31,40 @@ CREATE TABLE agent_event (
   agent_id TEXT NOT NULL,
   negotiation_id TEXT,
   message_id TEXT,
-  event_type TEXT NOT NULL CHECK (event_type IN (${sqlList(EVENT_TYPES)})),
+  event_type TEXT NOT NULL CHECK (event_type IN (${sqlList(FEATURE_002_EVENT_TYPES)})),
   truth_label TEXT NOT NULL CHECK (truth_label IN (${sqlList(TRUTH_LABELS)})),
   summary_json TEXT NOT NULL CHECK (json_valid(summary_json))
+);${AGENT_EVENT_INDEX_AND_TRIGGERS_SQL}`;
+}
+
+/**
+ * Migration v2 (Feature 003): rebuilds agent_event inside the migration's single transaction.
+ * Rows are copied with their original seq and event_id; the AUTOINCREMENT state is carried over;
+ * the index and triggers are recreated from the same text as v1; agent_event_order is added.
+ */
+export function agentEventRebuildV2Sql(role: AgentRole): string {
+  return `
+CREATE TABLE agent_event_v2 (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id TEXT NOT NULL UNIQUE,
+  occurred_at TEXT NOT NULL,
+  agent_role TEXT NOT NULL CHECK (agent_role = '${role}'),
+  agent_id TEXT NOT NULL,
+  negotiation_id TEXT,
+  message_id TEXT,
+  event_type TEXT NOT NULL CHECK (event_type IN (${sqlList(EVENT_TYPES)})),
+  truth_label TEXT NOT NULL CHECK (truth_label IN (${sqlList(TRUTH_LABELS)})),
+  summary_json TEXT NOT NULL CHECK (json_valid(summary_json)),
+  order_id TEXT
 );
-CREATE INDEX agent_event_negotiation ON agent_event (negotiation_id, seq);
-CREATE TRIGGER agent_event_no_update BEFORE UPDATE ON agent_event
-BEGIN SELECT RAISE(ABORT, 'agent_event is append-only'); END;
-CREATE TRIGGER agent_event_no_delete BEFORE DELETE ON agent_event
-BEGIN SELECT RAISE(ABORT, 'agent_event is append-only'); END;
+INSERT INTO agent_event_v2 (seq, event_id, occurred_at, agent_role, agent_id, negotiation_id,
+  message_id, event_type, truth_label, summary_json, order_id)
+SELECT seq, event_id, occurred_at, agent_role, agent_id, negotiation_id, message_id, event_type,
+  truth_label, summary_json, NULL FROM agent_event ORDER BY seq;
+DELETE FROM sqlite_sequence WHERE name = 'agent_event_v2';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'agent_event_v2', seq FROM sqlite_sequence WHERE name = 'agent_event';
+DROP TABLE agent_event;
+ALTER TABLE agent_event_v2 RENAME TO agent_event;${AGENT_EVENT_INDEX_AND_TRIGGERS_SQL}CREATE INDEX agent_event_order ON agent_event (order_id, seq);
 `;
 }
 

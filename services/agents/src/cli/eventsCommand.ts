@@ -1,5 +1,7 @@
 // `events export` command (Feature 002 T058; C-006, FR-024; contracts/cli.md). Writes one JSON object per
 // event (camelCase) for one agent's own store, read-only. Works with a Market or Personal config file.
+// Feature 003 T060 (contracts/cli.md): every record carries `orderId` (null for Feature 002 events and
+// for order events recorded before an order exists); the command is otherwise unchanged.
 import { DatabaseSync } from 'node:sqlite';
 import { ConfigError, loadConfig, type AgentIdentityConfig } from '../shared/config.js';
 import { exportEventsReadOnly, toNdjson } from '../shared/events.js';

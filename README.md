@@ -62,10 +62,11 @@ AEN follows Spec-Driven Development. The authoritative engineering constitution 
 
 ## Project status
 
-The repository contains the project definition and architecture, plus two implemented features. Both run locally and are covered by automated tests:
+The repository contains the project definition and architecture, plus three implemented features. All run locally and are covered by automated tests:
 
 - **Feature 001, Agent Registration & Discovery** ([`services/registry`](services/registry/README.md)): the AEN Agent Registry, which handles registration, endpoint ownership verification and discovery.
 - **Feature 002, A2A Agent Interaction & Negotiation** ([`services/agents`](services/agents/README.md)): a minimal Personal Agent, a Market Agent and a local token issuer, running as separate processes. They discover each other through the Registry, negotiate over A2A, and record a negotiation event timeline. Physical delivery and fulfillment are `SIMULATED` and are not performed.
+- **Feature 003, Order Management** ([`services/agents`](services/agents/README.md); implemented on the `feature/003-order-management` branch): the buyer's owner turns an agreed negotiation into one order (`order place`), queries and reconciles it (`order status`) and may cancel it (`order cancel`). The Market Agent keeps the authoritative order record, and changes its stock atomically: exactly once on placement, and exactly once on cancellation. The seller's owner lists orders (`orders list`), and the timeline shows the order lifecycle. Orders are `LIVE` but **never paid**: payment, settlement, shipping and fulfillment are not part of it, and physical fulfillment remains `SIMULATED`.
 
 Wallets, payments and purchase authorization, AP2, x402, MCP, Base/USDC settlement, independently hosted agents, Supplier Agent procurement and physical fulfillment are not implemented yet. SDKs, infrastructure and dashboard components will also be added incrementally. See the [feature specifications](specs/README.md).
 

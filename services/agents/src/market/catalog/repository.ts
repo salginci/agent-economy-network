@@ -23,7 +23,27 @@ export interface ProductInput {
   readonly currency: 'USD';
   readonly listPriceCents: number;
   readonly floorPriceCents: number;
-  readonly stockQuantity: number;
+  /**
+   * Required for a new product. For an existing product (Feature 003 OD-9): omitted keeps the
+   * current stock; given, it requires `expectedStockQuantity`.
+   */
+  readonly stockQuantity?: number;
+  /** OD-9: the stock the owner last saw; compared with the persisted stock in the same transaction. */
+  readonly expectedStockQuantity?: number;
+}
+
+export type CatalogErrorCode =
+  'STOCK_REQUIRED' | 'EXPECTED_STOCK_REQUIRED' | 'EXPECTED_STOCK_NOT_ALLOWED' | 'STOCK_CHANGED';
+
+/** OD-9 refusals. Thrown before any write, so the transaction rolls back with nothing applied. */
+export class CatalogError extends Error {
+  public constructor(
+    public readonly code: CatalogErrorCode,
+    public readonly currentStockQuantity?: number,
+  ) {
+    super(code);
+    this.name = 'CatalogError';
+  }
 }
 
 interface Row {
@@ -91,10 +111,30 @@ export function findForNegotiation(
       };
 }
 
+/**
+ * Creates, updates or re-adds a product in one BEGIN IMMEDIATE transaction, serialized with order
+ * placement and cancellation (D-050). Feature 003 OD-9 for an existing product (active or removed):
+ * without a stock value the current stock is kept (a re-add keeps stock restored by a cancellation,
+ * Q-R1); with one, the expected stock is required and must equal the persisted stock, otherwise
+ * STOCK_CHANGED is thrown before any write and nothing is applied. New products are unchanged.
+ */
 export function upsertProduct(store: AgentStore, productId: string, input: ProductInput): Product {
   return store.transaction((db) => {
     const now = store.nowIso();
     const existing = getProduct(store, productId);
+    if (existing === undefined) {
+      if (input.stockQuantity === undefined) throw new CatalogError('STOCK_REQUIRED');
+      if (input.expectedStockQuantity !== undefined)
+        throw new CatalogError('EXPECTED_STOCK_NOT_ALLOWED');
+    } else if (input.stockQuantity !== undefined) {
+      if (input.expectedStockQuantity === undefined)
+        throw new CatalogError('EXPECTED_STOCK_REQUIRED');
+      if (input.expectedStockQuantity !== existing.stockQuantity)
+        throw new CatalogError('STOCK_CHANGED', existing.stockQuantity);
+    } else if (input.expectedStockQuantity !== undefined) {
+      throw new CatalogError('EXPECTED_STOCK_REQUIRED'); // an expected value without a new stock
+    }
+    const stockQuantity = input.stockQuantity ?? existing?.stockQuantity ?? 0;
     if (existing === undefined) {
       db.prepare(
         `INSERT INTO catalog_product (product_id, name, unit, currency, list_price_cents, floor_price_cents, stock_quantity,
@@ -106,7 +146,7 @@ export function upsertProduct(store: AgentStore, productId: string, input: Produ
         input.currency,
         input.listPriceCents,
         input.floorPriceCents,
-        input.stockQuantity,
+        stockQuantity,
         now,
         now,
       );
@@ -120,7 +160,7 @@ export function upsertProduct(store: AgentStore, productId: string, input: Produ
         input.currency,
         input.listPriceCents,
         input.floorPriceCents,
-        input.stockQuantity,
+        stockQuantity,
         now,
         productId,
       );
@@ -131,7 +171,8 @@ export function upsertProduct(store: AgentStore, productId: string, input: Produ
         productId,
         listPriceCents: input.listPriceCents,
         floorPriceCents: input.floorPriceCents,
-        stockQuantity: input.stockQuantity,
+        stockQuantity,
+        stockChanged: existing === undefined || existing.stockQuantity !== stockQuantity,
         change:
           existing === undefined ? 'CREATED' : existing.removedAt !== null ? 'READDED' : 'UPDATED',
       },

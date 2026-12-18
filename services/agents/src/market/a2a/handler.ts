@@ -8,14 +8,23 @@
 //   successful results are stored; refused messages change nothing and can be retried.
 // - Each message is processed in one BEGIN IMMEDIATE transaction, serialized with other messages,
 //   other processes and the expiry sweep.
+// Feature 003 (T022; D-047, D-048, D-050, OD-10): SendMessage is classified first. An order request
+// must activate the order extension through both mechanisms (header and Message.extensions), else
+// -32602 ORDER_EXTENSION_NOT_ACTIVATED; then strict order-schema validation; then one transaction
+// holds the duplicate-message check, the order engine and the stored response. GetTask/CancelTask
+// fall back to order tasks. Authentication and the Registry ACTIVE check finish before this handler
+// runs, so no transaction is ever held across a network call.
 import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
 import {
   A2A_ERROR,
   RpcError,
   checkA2AHeaders,
+  checkOrderActivation,
   errorResponse,
   extractNegotiationData,
+  extractOrderData,
+  isOrderRequest,
   parseJsonRpc,
   requestIdOf,
   rpcErrors,
@@ -25,6 +34,14 @@ import {
   type JsonRpcErrorResponse,
   type JsonRpcSuccessResponse,
 } from '../../shared/a2a/index.js';
+import {
+  isOrderBuyerPayload,
+  validateOrderPayload,
+  type OrderBuyerPayload,
+} from '../../shared/order/contract.js';
+import { byTask } from '../negotiation/repository.js';
+import { receiveOrderMessage } from '../order/engine.js';
+import { getOrderTaskForCaller } from '../order/repository.js';
 import { appendEvent } from '../../shared/events.js';
 import { canonicalJson } from '../../shared/canonicalJson.js';
 import {
@@ -78,6 +95,84 @@ function taskIdParam(
 export function createA2AHandler(deps: { store: AgentStore; logger: Logger }): A2AHandler {
   const { store } = deps;
 
+  /**
+   * Shared duplicate-message rule (FR-021 / Feature 003 FR-011): the same (caller, messageId) with
+   * the same canonical-params digest replays the stored result; a different digest is
+   * MESSAGE_ID_REUSED. Runs inside the caller's transaction; returns undefined when new.
+   */
+  function replayIfDuplicate(
+    callerAgentId: string,
+    messageId: string,
+    digest: string,
+    replayed: { negotiationId: string; payloadType: string },
+  ): unknown {
+    const prior = store.db
+      .prepare(
+        'SELECT request_digest, response_json FROM processed_message WHERE caller_agent_id = ? AND message_id = ?',
+      )
+      .get(callerAgentId, messageId) as
+      { request_digest: string; response_json: string } | undefined;
+    if (prior === undefined) return undefined;
+    if (prior.request_digest !== digest) throw rpcErrors.invalidParams('MESSAGE_ID_REUSED');
+    appendEvent(store, {
+      type: 'DUPLICATE_MESSAGE_REPLAYED',
+      negotiationId: replayed.negotiationId,
+      messageId,
+      summary: { payloadType: replayed.payloadType },
+    });
+    return JSON.parse(prior.response_json) as unknown;
+  }
+
+  function storeResponse(
+    callerAgentId: string,
+    messageId: string,
+    digest: string,
+    result: unknown,
+  ) {
+    store.db
+      .prepare(
+        'INSERT INTO processed_message (caller_agent_id, message_id, request_digest, response_json, created_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(callerAgentId, messageId, digest, JSON.stringify(result), store.nowIso());
+  }
+
+  /** Feature 003 order path. Everything before the transaction is read-only. */
+  function sendOrderMessage(
+    callerAgentId: string,
+    params: Record<string, unknown>,
+    headers: Headers,
+  ): unknown {
+    checkOrderActivation(headers, params);
+    const { message, data } = extractOrderData(params);
+    const validation = validateOrderPayload(data);
+    if (!validation.ok || !isOrderBuyerPayload(validation.payload))
+      throw rpcErrors.orderInvalidParams('ORDER_CONTRACT_INVALID');
+    const payload: OrderBuyerPayload = validation.payload;
+    const digest = createHash('sha256').update(canonicalJson(params)).digest('hex');
+    try {
+      return store.transaction(() => {
+        const replay = replayIfDuplicate(callerAgentId, message.messageId, digest, {
+          negotiationId: payload.negotiationId,
+          payloadType: payload.type,
+        });
+        if (replay !== undefined) return replay;
+        const task = receiveOrderMessage({ store, callerAgentId }, message, payload);
+        const result = { task };
+        storeResponse(callerAgentId, message.messageId, digest, result);
+        return result;
+      });
+    } catch (error) {
+      if (error instanceof RpcError) throw error;
+      // Unexpected: the transaction rolled back; nothing (no order, stock, event or duplicate record)
+      // was written, so the same messageId can be retried.
+      deps.logger.error(
+        { err: error instanceof Error ? { name: error.name, message: error.message } : 'unknown' },
+        'order processing error',
+      );
+      throw rpcErrors.internal();
+    }
+  }
+
   function sendMessage(callerAgentId: string, params: Record<string, unknown>): unknown {
     const { message, data } = extractNegotiationData(params);
     const validation = validateNegotiationPayload(data);
@@ -87,31 +182,18 @@ export function createA2AHandler(deps: { store: AgentStore; logger: Logger }): A
     const digest = createHash('sha256').update(canonicalJson(params)).digest('hex');
     const ctx = { store, callerAgentId };
     try {
-      return store.transaction((db) => {
-        const prior = db
-          .prepare(
-            'SELECT request_digest, response_json FROM processed_message WHERE caller_agent_id = ? AND message_id = ?',
-          )
-          .get(callerAgentId, message.messageId) as
-          { request_digest: string; response_json: string } | undefined;
-        if (prior !== undefined) {
-          if (prior.request_digest !== digest) throw rpcErrors.invalidParams('MESSAGE_ID_REUSED');
-          appendEvent(store, {
-            type: 'DUPLICATE_MESSAGE_REPLAYED',
-            negotiationId: payload.negotiationId,
-            messageId: message.messageId,
-            summary: { payloadType: payload.type },
-          });
-          return JSON.parse(prior.response_json) as unknown;
-        }
+      return store.transaction(() => {
+        const replay = replayIfDuplicate(callerAgentId, message.messageId, digest, {
+          negotiationId: payload.negotiationId,
+          payloadType: payload.type,
+        });
+        if (replay !== undefined) return replay;
         const task =
           payload.type === 'QUOTE_REQUEST'
             ? receiveQuote(ctx, message, payload)
             : receiveBuyerMessage(ctx, message, payload);
         const result = { task };
-        db.prepare(
-          'INSERT INTO processed_message (caller_agent_id, message_id, request_digest, response_json, created_at) VALUES (?, ?, ?, ?, ?)',
-        ).run(callerAgentId, message.messageId, digest, JSON.stringify(result), store.nowIso());
+        storeResponse(callerAgentId, message.messageId, digest, result);
         return result;
       });
     } catch (error) {
@@ -136,6 +218,13 @@ export function createA2AHandler(deps: { store: AgentStore; logger: Logger }): A
     return { task: failed };
   }
 
+  /** The caller's own order task, unless the ID is one of the caller's negotiation tasks. */
+  function orderTaskOf(callerAgentId: string, taskId: string): unknown {
+    if (byTask(store.db, taskId, callerAgentId) !== undefined) return undefined;
+    const row = getOrderTaskForCaller(store.db, taskId, callerAgentId);
+    return row === undefined ? undefined : (JSON.parse(row.task_json) as unknown);
+  }
+
   return {
     handle(callerAgentId, rawBody, headers) {
       const id = requestIdOf(rawBody);
@@ -145,9 +234,17 @@ export function createA2AHandler(deps: { store: AgentStore; logger: Logger }): A
         const ctx = { store, callerAgentId };
         switch (request.method) {
           case 'SendMessage':
-            return successResponse(request.id, sendMessage(callerAgentId, request.params));
+            return successResponse(
+              request.id,
+              isOrderRequest(request.params)
+                ? sendOrderMessage(callerAgentId, request.params, headers)
+                : sendMessage(callerAgentId, request.params),
+            );
           case 'GetTask': {
             const taskId = taskIdParam(request.params, 'Get Task Request');
+            // Feature 003: an order task (terminal on creation) is returned exactly as stored.
+            const orderTask = orderTaskOf(callerAgentId, taskId);
+            if (orderTask !== undefined) return successResponse(request.id, orderTask);
             return successResponse(
               request.id,
               store.transaction(() => getTask(ctx, taskId)),
@@ -155,6 +252,9 @@ export function createA2AHandler(deps: { store: AgentStore; logger: Logger }): A
           }
           case 'CancelTask': {
             const taskId = taskIdParam(request.params, 'Cancel Task Request');
+            // Feature 003 (OD-7): order tasks are terminal; CancelTask never cancels an order.
+            if (orderTaskOf(callerAgentId, taskId) !== undefined)
+              throw rpcErrors.taskNotCancelable();
             // D-040: expiry found on this access is persisted in its own transaction (it also checks
             // the task belongs to the caller), so a refusal of the cancellation cannot roll it back.
             store.transaction(() => getTask(ctx, taskId));

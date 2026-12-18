@@ -106,30 +106,37 @@ describe('opening a store', () => {
     const versions = again.db
       .prepare('SELECT version FROM schema_migration ORDER BY version')
       .all();
-    expect(versions).toEqual([{ version: 1 }]);
+    // Feature 003 adds migration v2; the test counts the shipped migrations instead of assuming one.
+    const shipped = MARKET_MIGRATIONS.map((m) => ({ version: m.version }));
+    expect(versions).toEqual(shipped);
     again.close();
-    const v2: Migration = {
-      version: 2,
-      description: 'test-only v2',
+    const next = MARKET_MIGRATIONS.length + 1;
+    const extra: Migration = {
+      version: next,
+      description: 'test-only next migration',
       sql: 'CREATE TABLE extra (x INTEGER) STRICT;',
     };
-    const upgraded = market(p, id, [...MARKET_MIGRATIONS, v2]);
+    const upgraded = market(p, id, [...MARKET_MIGRATIONS, extra]);
     expect(
       upgraded.db.prepare('SELECT version FROM schema_migration ORDER BY version').all(),
-    ).toEqual([{ version: 1 }, { version: 2 }]);
+    ).toEqual([...shipped, { version: next }]);
     expect(
       (
         upgraded.db.prepare('SELECT schema_version FROM store_identity').get() as {
           schema_version: number;
         }
       ).schema_version,
-    ).toBe(2);
+    ).toBe(next);
     upgraded.close();
     expect(() => market(p, id)).toThrow(/newer schema/);
   });
 
   it('refuses gaps in migration numbering', () => {
-    const bad: Migration = { version: 3, description: 'gap', sql: 'SELECT 1;' };
+    const bad: Migration = {
+      version: MARKET_MIGRATIONS.length + 2,
+      description: 'gap',
+      sql: 'SELECT 1;',
+    };
     expect(() => market(freshPath(), randomUUID(), [...MARKET_MIGRATIONS, bad])).toThrow(
       /without gaps/,
     );

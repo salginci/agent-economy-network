@@ -72,6 +72,16 @@ paths:
       description: |
         Idempotent by product ID. Never rewrites offers already issued (FR-027a). New quotes and
         counteroffers use the updated prices. Appends a `CATALOG_PRODUCT_UPSERTED` event.
+
+        Amended by Feature 003 OD-9 / D-050:
+        - A new product requires `stockQuantity` and refuses `expectedStockQuantity` (unchanged rules).
+        - For an existing product (active or removed; a `put` on a removed product re-adds it),
+          omitting `stockQuantity` keeps the current stock, so a re-add keeps stock restored by an
+          order cancellation (Q-R1).
+        - Supplying `stockQuantity` requires `expectedStockQuantity`, which is compared with the
+          persisted stock in the same write transaction. On a mismatch the answer is 409
+          `STOCK_CHANGED` with `currentStockQuantity`, and no part of the `put` is applied, including
+          metadata and the re-add.
       requestBody:
         required: true
         content:
@@ -86,7 +96,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Product'
         '400':
-          description: Validation failed (for example floor price above list price).
+          description: |
+            Validation failed (for example floor price above list price). Feature 003 OD-9 codes:
+            `STOCK_REQUIRED` (new product without stock), `EXPECTED_STOCK_REQUIRED` (existing
+            product's stock changed without the expected stock, or an expected stock without a new
+            stock), `EXPECTED_STOCK_NOT_ALLOWED` (expected stock on a new product).
           content:
             application/problem+json:
               schema:
@@ -95,6 +109,14 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotOwner'
+        '409':
+          description: |
+            Feature 003 OD-9: `STOCK_CHANGED`. The expected stock differs from the persisted stock;
+            nothing was applied. The body carries `currentStockQuantity`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
     delete:
       tags: [Catalog]
       operationId: removeCatalogProduct
@@ -140,7 +162,7 @@ components:
     ProductInput:
       type: object
       additionalProperties: false
-      required: [name, unit, currency, listPriceCents, floorPriceCents, stockQuantity]
+      required: [name, unit, currency, listPriceCents, floorPriceCents]
       properties:
         name:
           type: string
@@ -164,6 +186,11 @@ components:
         stockQuantity:
           type: integer
           minimum: 0
+          description: Required for a new product; optional for an existing one (omitted keeps stock; Feature 003 OD-9).
+        expectedStockQuantity:
+          type: integer
+          minimum: 0
+          description: Feature 003 OD-9. Required with `stockQuantity` for an existing product; refused for a new one.
     Product:
       type: object
       additionalProperties: false
@@ -204,4 +231,16 @@ components:
           type: integer
         code:
           type: string
-          enum: [VALIDATION_FAILED, UNAUTHENTICATED, NOT_FOUND, REGISTRY_UNAVAILABLE]
+          enum:
+            - VALIDATION_FAILED
+            - UNAUTHENTICATED
+            - NOT_FOUND
+            - REGISTRY_UNAVAILABLE
+            - STOCK_REQUIRED
+            - EXPECTED_STOCK_REQUIRED
+            - EXPECTED_STOCK_NOT_ALLOWED
+            - STOCK_CHANGED
+        currentStockQuantity:
+          type: integer
+          minimum: 0
+          description: Feature 003 OD-9, with `STOCK_CHANGED` only.
