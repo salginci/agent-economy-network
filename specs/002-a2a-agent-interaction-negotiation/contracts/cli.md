@@ -35,9 +35,20 @@ with the Registry.
 ```text
 npm run catalog -- --config <catalog file> list [--include-removed]
 npm run catalog -- --config <catalog file> put <productId> --name <text> --unit <text> --list-price <USD amount> \
-                       --floor-price <USD amount> --stock <integer>
+                       --floor-price <USD amount> [--stock <integer> [--expected-stock <integer>]]
 npm run catalog -- --config <catalog file> remove <productId>
 ```
+
+**Amended by Feature 003 OD-9 (option B, D-050)**, as specified in
+[../../003-order-management/contracts/cli.md](../../003-order-management/contracts/cli.md):
+- **New product:** `--stock` is still required.
+- **Existing product, active or removed:**
+  - **Without `--stock`:** the name, unit and prices are updated and the stock is kept. A re-add keeps
+    any units restored by an earlier order cancellation.
+  - **With `--stock`:** `--expected-stock`, the stock last seen, is required. If it no longer matches,
+    the Market Agent answers 409 `STOCK_CHANGED` with the current stock, nothing is applied, and the
+    command exits 1.
+  - A missing `--expected-stock` is a usage error (exit 2).
 
 Amounts are entered as USD decimals with at most two fractional digits, for example `4.99`, and
 converted to cents exactly. No data is shipped or generated; every entry is typed by the owner.

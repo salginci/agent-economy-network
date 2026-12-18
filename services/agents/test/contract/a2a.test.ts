@@ -135,8 +135,14 @@ describe('negotiation message extraction', () => {
     expect(reasonOf({})).toEqual(invalid);
   });
 
-  it('refuses a message that does not list the extension (-32008)', () => {
-    expect(reasonOf({ message: { ...message, extensions: [] } })[0]).toBe(-32008);
+  // Corrected in Feature 003 (owner, 2026-12-12): with the header present, a message that does not
+  // declare the negotiation extension is a message-level contract violation (-32602), not -32008.
+  it('refuses a message that does not list the extension (-32602 NEGOTIATION_CONTRACT_INVALID)', () => {
+    const invalid = [-32602, 'NEGOTIATION_CONTRACT_INVALID'];
+    expect(reasonOf({ message: { ...message, extensions: [] } })).toEqual(invalid);
+    const withoutExtensions: Record<string, unknown> = { ...message };
+    delete withoutExtensions['extensions'];
+    expect(reasonOf({ message: withoutExtensions })).toEqual(invalid);
   });
 });
 

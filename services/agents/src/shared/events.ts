@@ -25,6 +25,8 @@ export class EventError extends Error {
 export interface EventInput {
   readonly type: EventType;
   readonly negotiationId?: string | null;
+  /** Feature 003: the order an event belongs to, when there is one. */
+  readonly orderId?: string | null;
   readonly messageId?: string | null;
   readonly summary: Readonly<Record<string, unknown>>;
   /** Always LIVE in Feature 002; any other value is refused. */
@@ -38,6 +40,7 @@ export interface ExportedEvent {
   readonly agentRole: AgentRole;
   readonly agentId: string;
   readonly negotiationId: string | null;
+  readonly orderId: string | null;
   readonly messageId: string | null;
   readonly eventType: EventType;
   readonly truthLabel: TruthLabel;
@@ -93,8 +96,8 @@ export function appendEvent(store: AgentStore, input: EventInput): ExportedEvent
   const summaryJson = JSON.stringify(input.summary);
   const row = store.db
     .prepare(
-      `INSERT INTO agent_event (event_id, occurred_at, agent_role, agent_id, negotiation_id, message_id, event_type,
-         truth_label, summary_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq`,
+      `INSERT INTO agent_event (event_id, occurred_at, agent_role, agent_id, negotiation_id, order_id, message_id,
+         event_type, truth_label, summary_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq`,
     )
     .get(
       eventId,
@@ -102,6 +105,7 @@ export function appendEvent(store: AgentStore, input: EventInput): ExportedEvent
       store.role,
       store.agentId,
       input.negotiationId ?? null,
+      input.orderId ?? null,
       input.messageId ?? null,
       input.type,
       truthLabel,
@@ -114,6 +118,7 @@ export function appendEvent(store: AgentStore, input: EventInput): ExportedEvent
     agentRole: store.role,
     agentId: store.agentId,
     negotiationId: input.negotiationId ?? null,
+    orderId: input.orderId ?? null,
     messageId: input.messageId ?? null,
     eventType: input.type,
     truthLabel,
@@ -128,18 +133,32 @@ interface EventRow {
   agent_role: AgentRole;
   agent_id: string;
   negotiation_id: string | null;
+  order_id: string | null;
   message_id: string | null;
   event_type: EventType;
   truth_label: TruthLabel;
   summary_json: string;
 }
 
-function readEvents(db: DatabaseSync, negotiationId?: string): ExportedEvent[] {
-  const rows = (negotiationId === undefined
-    ? db.prepare('SELECT * FROM agent_event ORDER BY seq').all()
-    : db
-        .prepare('SELECT * FROM agent_event WHERE negotiation_id = ? ORDER BY seq')
-        .all(negotiationId)) as unknown as EventRow[];
+export interface EventFilter {
+  readonly negotiationId?: string;
+  /** Feature 003: only the events of one order. */
+  readonly orderId?: string;
+}
+
+function readEvents(db: DatabaseSync, filter: EventFilter = {}): ExportedEvent[] {
+  const where: string[] = [];
+  const params: string[] = [];
+  if (filter.negotiationId !== undefined) {
+    where.push('negotiation_id = ?');
+    params.push(filter.negotiationId);
+  }
+  if (filter.orderId !== undefined) {
+    where.push('order_id = ?');
+    params.push(filter.orderId);
+  }
+  const sql = `SELECT * FROM agent_event${where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY seq`;
+  const rows = db.prepare(sql).all(...params) as unknown as EventRow[];
   return rows.map((r) => ({
     seq: r.seq,
     eventId: r.event_id,
@@ -147,6 +166,7 @@ function readEvents(db: DatabaseSync, negotiationId?: string): ExportedEvent[] {
     agentRole: r.agent_role,
     agentId: r.agent_id,
     negotiationId: r.negotiation_id,
+    orderId: r.order_id,
     messageId: r.message_id,
     eventType: r.event_type,
     truthLabel: r.truth_label,
@@ -154,11 +174,8 @@ function readEvents(db: DatabaseSync, negotiationId?: string): ExportedEvent[] {
   }));
 }
 
-export function exportEvents(
-  store: AgentStore,
-  filter: { negotiationId?: string } = {},
-): ExportedEvent[] {
-  return readEvents(store.db, filter.negotiationId);
+export function exportEvents(store: AgentStore, filter: EventFilter = {}): ExportedEvent[] {
+  return readEvents(store.db, filter);
 }
 
 /**
@@ -170,6 +187,7 @@ export function exportEventsReadOnly(options: {
   role: AgentRole;
   agentId: string;
   negotiationId?: string;
+  orderId?: string;
 }): ExportedEvent[] {
   const db = new DatabaseSync(options.path, { readOnly: true, timeout: 10_000 });
   try {
@@ -179,7 +197,10 @@ export function exportEventsReadOnly(options: {
     if (identity?.agent_role !== options.role || identity.agent_id !== options.agentId) {
       throw new EventError('This store does not belong to the configured agent (D-043)');
     }
-    return readEvents(db, options.negotiationId);
+    return readEvents(db, {
+      ...(options.negotiationId !== undefined ? { negotiationId: options.negotiationId } : {}),
+      ...(options.orderId !== undefined ? { orderId: options.orderId } : {}),
+    });
   } finally {
     db.close();
   }

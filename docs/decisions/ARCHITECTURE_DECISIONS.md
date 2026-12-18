@@ -566,9 +566,10 @@ then approved the remedies for the three verification findings (F-A, F-B, F-C); 
 and verified the same day. This is an explicit, narrowly scoped exception to D-045 constraint 5
 (observation-only test hooks). The clock parameter is **not** an observation hook.
 
-**Context:** offer expiry (a 120 s offer lifetime), the expiry sweep and the buyer's proactive token
-refresh need to be tested at chosen times. Waiting in real time would make those tests slow and
-unreliable.
+**Context:** offer expiry (a five-minute, 300 s offer lifetime, `OFFER_VALIDITY_MS`; distinct from
+the 300 s JWT lifetime and its 60 s verification clock tolerance), the expiry sweep and the buyer's
+proactive token refresh need to be tested at chosen times. Waiting in real time would make those
+tests slow and unreliable.
 
 **Decision and boundaries:**
 
@@ -651,3 +652,233 @@ unreliable.
 **Consequences:** time-dependent behaviour is tested at chosen times, quickly and reliably. Production
 has one less optional parameter on the issuer. The exception stays limited to the store clock and the
 token client's refresh margin, and is reachable only from test code.
+
+## D-047 — Order extension identifier and contract
+**Status:** Accepted (owner, 2026-12-12; Feature 003, research R-1)
+
+- **Identifier:** the AEN order contract is a second A2A extension (A2A §4.6), identified by
+  `urn:uuid:5d2ed703-906c-4841-916e-6f86b11c4296`. This one identifier is used everywhere: the Market
+  Agent card, the `A2A-Extensions` header, `Message.extensions`, the payload schema `$id` and the
+  tests.
+- **Contract:** `contract: "aen.order"`, `version: "1.0"`. It is strict, like D-035: no unknown fields,
+  and any change means a new identifier. The schema is
+  `specs/003-order-management/contracts/order-v1.schema.json`.
+- **Message types:** buyer `PLACE_ORDER`, `CANCEL_ORDER` and `GET_ORDER`; seller `ORDER_RESPONSE`.
+  Buyer payloads name only the negotiation (and the order, for cancellation). They carry no product,
+  quantity or price.
+- **Declaration:** the Market Agent card lists the extension in `capabilities.extensions` with
+  `required: false`, next to the unchanged negotiation extension (`required: true`). With `true`, A2A
+  §3.3.4 would force every Feature 002 negotiation request to declare it too. No new skill is added.
+- **Activation:** every order request uses both A2A v1.0.1 mechanisms (§3.2.6, §4.6.1, §9.2):
+  - the HTTP `A2A-Extensions` header, as one comma-separated field without spaces: the negotiation
+    URI, then the order URI;
+  - `Message.extensions`, exactly `[order URI]`.
+
+  The response reports the extension in `status.message.extensions`. No response header echo is
+  defined or added.
+- **Classification:** a request is an order request if `Message.extensions` contains the order URI or
+  its data Part has `contract: "aen.order"`. Every other request takes the unchanged Feature 002
+  negotiation path.
+- **Feature 002 compatibility:** the negotiation extension, its schema, its messages and its errors
+  are unchanged.
+
+## D-048 — A2A task pattern and result mapping for orders
+**Status:** Accepted (owner, 2026-12-12; Feature 003, research R-2 and R-3; implements OD-7)
+
+- **One new task per order operation:** each `PLACE_ORDER`, `CANCEL_ORDER` or `GET_ORDER` is a
+  `SendMessage` with no `taskId`, so the Market Agent creates a new task. The completed negotiation
+  task is never messaged.
+- **Correlation (A2A v1.0.1 §3.4.1–§3.4.3; proto `Message.reference_task_ids`, field 8):**
+  `contextId` is the negotiation's context, and `referenceTaskIds` is exactly
+  `[negotiation taskId]`. A mismatch for the caller's own negotiation is `-32602` /
+  `ORDER_CORRELATION_MISMATCH`. The agent never generates a replacement `contextId`.
+- **Task states:**
+  - successful operations are `TASK_STATE_COMPLETED`: `PLACED`, `CANCELED`, `ALREADY_CANCELED`,
+    `FOUND` and `NO_ORDER`;
+  - business refusals are `TASK_STATE_REJECTED`: `REFUSED` with `NEGOTIATION_NOT_AGREED`,
+    `AGREEMENT_ORDER_WINDOW_EXPIRED`, `PRODUCT_REMOVED` or `INSUFFICIENT_STOCK`, and
+    `ALREADY_ORDERED` with the existing order.
+
+  No other state is used.
+- **Errors:**
+  - unknown or another buyer's negotiation or order: `-32001`, reason `NEGOTIATION_NOT_FOUND` or
+    `ORDER_NOT_FOUND`. The answer is the same either way;
+  - contract violations, including commercial fields: `-32602` / `ORDER_CONTRACT_INVALID`;
+  - order-extension activation incomplete or inconsistent: `-32602`, reason
+    `ORDER_EXTENSION_NOT_ACTIVATED` (clarified by OD-10, below);
+  - `MESSAGE_ID_REUSED`, `-32009`, and HTTP 401, 403 and 503: as in Feature 002. `-32008` is
+    returned only when the `required: true` negotiation extension isn't activated in the header,
+    unchanged;
+  - an unexpected error rolls back and answers `-32603`.
+- **`GetTask` and `CancelTask`:** `GetTask` returns the stored, terminal order task. `CancelTask` on an
+  order task always answers `-32002` and never cancels an order. Cancelling a placed order is the
+  `CANCEL_ORDER` business request.
+- **Status:** `GET_ORDER`, keyed by negotiation, returns the authoritative current status.
+- **Contract:** `specs/003-order-management/contracts/a2a-order-mapping.md`.
+- **Clarification OD-10 (owner, 2026-12-12).** This replaces the earlier approval of `-32008` for a
+  missing optional order extension. That approval is rejected.
+  - A2A v1.0.1 defines `-32008` `ExtensionSupportRequiredError` only for an extension marked
+    `required: true` in the Agent Card that the client fails to activate (§3.3.2, §3.3.4). The order
+    extension is `required: false`.
+  - So `-32008` is used only for the required negotiation extension.
+  - An order request whose order-extension activation is incomplete or inconsistent is answered
+    `-32602` `InvalidParams`, with `ErrorInfo.reason = ORDER_EXTENSION_NOT_ACTIVATED`. That covers:
+    - the order URI missing from the `A2A-Extensions` header;
+    - the order URI missing from `Message.extensions`;
+    - `Message.extensions` being anything other than exactly `[order URI]`.
+  - This validation runs before any state-changing operation. The refusal creates no order, task,
+    event, inventory change or `processed_message` record.
+  - **Message-level correction (owner, 2026-12-12):** HTTP-header activation and message-level
+    declaration are validated separately. When the negotiation header is present but a negotiation
+    message's `Message.extensions` omits the negotiation URI, the answer is `-32602` with
+    `NEGOTIATION_CONTRACT_INVALID`, not `-32008` (Feature 002 answered `-32008`). `checkA2AHeaders`
+    is the only place that answers `-32008`. Valid Feature 002 negotiation behaviour is unchanged.
+
+## D-049 — Source of the authoritative `agreedAt`
+**Status:** Accepted (owner, 2026-12-12; Feature 003, research R-4; implements OD-5)
+
+- **Source:** `agreedAt` is the Market Agent's `negotiation.updated_at` on the row whose
+  `state = 'AGREED'`.
+- **Evidence:**
+  - `finalize()` sets it in the same transaction that writes `AGREED`.
+  - The Feature 002 trigger `negotiation_final_is_final` forbids any later update to a final row.
+  - It equals the `decidedAt` the buyer received in the `OUTCOME`.
+  - The `NEGOTIATION_STATE_CHANGED` (`to: AGREED`) event in the same transaction corroborates it.
+    Tests check that the event is at or after `agreedAt` and less than 1 s later.
+- **Window:** an order is allowed while the Market Agent store clock is before `agreedAt` +
+  86,400,000 ms. At or after that instant, it is refused with `AGREEMENT_ORDER_WINDOW_EXPIRED`. The
+  production clock is real; only tests inject one (D-046).
+- **No Feature 002 change:** no column, backfill or behaviour change.
+
+## D-050 — Order and inventory consistency in SQLite
+**Status:** Accepted (owner, 2026-12-12; Feature 003, research R-5 and R-6; implements OD-1, OD-2,
+OD-3, OD-9 and Q-R1)
+
+- **One write transaction per decision.** Each order operation runs in one `BEGIN IMMEDIATE`
+  transaction on the Market Agent store. The transaction covers:
+  - the duplicate-message check;
+  - the caller-scoped negotiation lookup and the checks, in a fixed order;
+  - the order-record change;
+  - the stock change;
+  - the events;
+  - the `processed_message` response.
+
+  All of these commit or roll back together.
+- **No network inside a transaction.** Authentication and the Registry ACTIVE check finish before the
+  transaction starts. No write transaction is held while waiting for a network response, on either
+  agent or in the owner catalog interface.
+- **Placement:**
+  - a single conditional decrement
+    (`… stock_quantity = stock_quantity - q WHERE product_id = ? AND removed_at IS NULL AND stock_quantity >= q`)
+    must change exactly one row;
+  - `market_order.negotiation_id` is UNIQUE, so there is one order per agreement ever;
+  - `CHECK (stock_quantity >= 0)` remains as a backstop.
+- **Cancellation:**
+  - a guarded `PLACED → CANCELED` update. Only when it changes exactly one row, the quantity is
+    restored to the product's stock record;
+  - the restore ignores `removed_at` and doesn't change it, so a removed product stays inactive until
+    the owner explicitly re-adds it (Q-R1);
+  - a trigger forbids any other status change, and any change to terms or identity.
+- **Owner stock edits (OD-9, option B):** owner catalog changes use the same transaction mechanism:
+  - for an existing product, `put` without a stock value keeps the current stock;
+  - `put` with a stock value requires the expected stock, compared atomically with the persisted
+    stock in the same write transaction;
+  - a mismatch returns `STOCK_CHANGED`, and no part of the `put` is applied, including metadata;
+  - new-product creation is unchanged;
+  - there is no separate adjust-stock command;
+  - stock representation and validation are unchanged.
+- **Events:** the `agent_event` table is rebuilt once in migration v2, to extend its event-type CHECK
+  and add `order_id`. Every Feature 002 row is preserved (`seq`, `event_id`, content), all in the
+  migration's single transaction. Preservation and rollback tests are required.
+
+## D-051 — Buyer order messages, retries and reconciliation
+**Status:** Accepted (owner, 2026-12-12; Feature 003, research R-7; implements FR-011 and FR-031)
+
+- **Persist, then send:** the Personal Agent records every order message (the exact JSON-RPC body) in
+  `outbound_message`, and updates its `buyer_order` copy, in a committed transaction before sending.
+  It never holds a transaction during the network call.
+- **Same-message-ID retry:** at most 2 transport attempts of the identical body per command. Without
+  a valid response, the request stays unconfirmed and is never reported as placed or refused.
+- **Seller duplicates:** `processed_message` (caller, `messageId`, digest) replays stored responses,
+  including refusals. A different digest is `MESSAGE_ID_REUSED`. A new logical attempt after a
+  confirmed refusal uses a new `messageId`.
+- **Reconciliation:** `order status` resends an unconfirmed stored body once (same `messageId`, fresh
+  token), then sends `GET_ORDER`. `order place` refuses a new attempt while one is unconfirmed. There
+  are no background retries; the Personal Agent stays client-only.
+- **Authority:** the buyer's copy is built only from validated seller responses. Differences are
+  recorded as `DISPUTED` without overwriting either record (OD-6).
+- **Refusal idempotency clarification (owner, 2026-12-12; after US2).**
+  - **Business refusals are persisted.** A valid order request that receives a deterministic
+    business refusal is stored with its original response under the caller and message ID. Business
+    refusals are `NEGOTIATION_NOT_AGREED`, `AGREEMENT_ORDER_WINDOW_EXPIRED`, `ALREADY_ORDERED`,
+    `PRODUCT_REMOVED` and `INSUFFICIENT_STOCK`, each a `TASK_STATE_REJECTED` task.
+  - **Replay.** Replaying the same message ID with the same request returns the original refusal. A
+    new attempt after business conditions change must use a new message ID.
+  - **Validation failures are not persisted.** These include extension activation, contract and
+    correlation errors, `NEGOTIATION_NOT_FOUND`, and HTTP 401/403/503. A corrected request may reuse
+    the same message ID.
+  - **No side effects.** A business refusal never creates an order, decrements stock or consumes the
+    negotiation's one-order allowance.
+- **Cancellation observation classification (owner, 2026-12-18; review resolution).**
+  - **Mapping.** `CANCELED` or `ALREADY_CANCELED` → `CONFIRMED`. `-32001 ORDER_NOT_FOUND` →
+    `REFUSED`. HTTP 401, 403 or 503 and any other definitive JSON-RPC error → `FAILED`. No response,
+    timeout or lost response → `REQUESTED`, reconciled by `order status` with the same message ID and
+    body. A contradictory result → `REQUESTED` with a durable `DISPUTED` indication, never `CONFIRMED`
+    or `REFUSED`.
+  - **Scope.** `FAILED` is a buyer-side `buyer_order.cancel_state` value only. The seller's
+    authoritative order statuses remain `PLACED` and `CANCELED`.
+  - **Retry.** A definitive `FAILED` (or `REFUSED`) request is closed and never resent automatically;
+    the owner may retry explicitly with a new message ID. A `DISPUTED` cancellation is never resent
+    automatically.
+  - **Event.** A `FAILED` outcome appends `ORDER_REQUEST_FAILED` (a Personal Agent event); only a real
+    seller refusal appends `ORDER_REFUSED`. Both are in the unmerged Feature 003 migration v2.
+  - **`PLACE_ORDER` (same day).** The same classification applies to placement:
+    `buyer_order.request_state` gained `FAILED` in the unmerged v2 CHECK (the previous CHECK could not
+    represent it), reusing `ORDER_REQUEST_FAILED`. No new event type or migration.
+
+## D-052 — Live Agent Card check before order messages (narrow amendment to C-003)
+**Status:** Accepted (owner, 2026-12-12; Feature 003). This amends Feature 002 C-003 for order
+operations only.
+
+**Context:** the owner requires that the Agent Card the Personal Agent actually reads advertises the
+order extension (D-047). The Registry's verified card copy keeps only boolean capabilities and omits
+`capabilities.extensions` (D-039; Feature 001 `publicProfile.ts`). C-003 forbade fetching the live
+card. No new Registry functionality may be added.
+
+**Decision:**
+- **When:** before every outgoing order message (`PLACE_ORDER`, `CANCEL_ORDER`, `GET_ORDER`), after
+  the Registry ACTIVE check and endpoint selection.
+- **What is fetched:** the Personal Agent fetches the Market Agent's live card from
+  `<Registry-verified origin>/.well-known/agent-card.json`.
+- **How (corrected 2026-12-12, owner):**
+  - one GET through the agents package's existing `pinnedRequest` egress path
+    (`services/agents/src/shared/egress.ts`; D-038, D-045). It keeps:
+    - `User-Agent: AEN-Agent`;
+    - DNS validation and IP pinning;
+    - TLS and connected-peer validation;
+    - redirect refusal (any 3xx fails);
+    - the existing response size and timeout limits;
+    - the existing SSRF protections and local/test profile boundaries;
+  - the retrieved card is validated with the existing Feature 001 `validateAgentCard`
+    (`@aen/registry/a2a/validateCard`);
+  - the Registry-specific card fetcher isn't used for Personal Agent retrieval, because its
+    User-Agent identifies the Registry verification worker;
+  - there are no Registry implementation changes and no new networking dependencies.
+- **Requirements on the card:**
+  - its JSON-RPC 1.0 interface URL must equal the endpoint selected from the Registry's verified copy;
+  - its `capabilities.extensions` must contain an entry for
+    `urn:uuid:5d2ed703-906c-4841-916e-6f86b11c4296`, valid against the pinned A2A `AgentExtension`
+    definition.
+- **On failure:** the message is not sent. The failure is recorded with a bounded reason:
+  `COUNTERPART_CARD_UNAVAILABLE`, `COUNTERPART_CARD_INVALID`, `COUNTERPART_CARD_ENDPOINT_MISMATCH` or
+  `ORDER_EXTENSION_NOT_ADVERTISED`.
+- **Unchanged:**
+  - discovery, identity, ACTIVE status and endpoint selection still come only from the Registry;
+  - URLs from the live card are never contacted;
+  - the Registry stays unchanged and never relays;
+  - negotiation (Feature 002) keeps C-003 exactly.
+- **Records:** the check reuses the existing `COUNTERPART_VALIDATED` / `COUNTERPART_REJECTED` events,
+  with `cardSource: "LIVE_CARD"` and the result. The card body is not stored.
+
+**Consequences:** one extra loopback or HTTPS GET per order message. The order extension's presence is
+verified from the card the buyer reads, not assumed.

@@ -19,6 +19,7 @@ import {
   NEGOTIATION_SKILL_ID,
 } from '../../src/shared/negotiation/contract.js';
 import { createLogger } from '../../src/shared/logger.js';
+import { ORDER_EXTENSION_URI } from '../../src/shared/order/contract.js';
 import { RegistryClient } from '../../src/shared/registryClient.js';
 import { openStore, type AgentStore } from '../../src/shared/store/sqlite.js';
 import type { MarketConfig, PersonalConfig } from '../../src/shared/config.js';
@@ -164,8 +165,38 @@ describe('Market Agent card', () => {
             'AEN negotiation contract v1 (quote, offer, counteroffer, acceptance, outcome).',
           required: true,
         },
+        {
+          uri: ORDER_EXTENSION_URI,
+          description:
+            'AEN order contract v1 (place, cancel and query orders from agreed negotiations).',
+          required: false,
+        },
       ],
     });
+  });
+
+  it('T015 (D-047): declares exactly the negotiation (required) and order (optional) extensions, adds no skill', async () => {
+    const { json } = await servedCard(market);
+    const extensions = (
+      json['capabilities'] as { extensions: { uri: string; required: boolean }[] }
+    ).extensions;
+    expect(extensions.map((e) => [e.uri, e.required])).toEqual([
+      [NEGOTIATION_EXTENSION_URI, true],
+      [ORDER_EXTENSION_URI, false],
+    ]);
+    expect((json['skills'] as { id: string }[]).map((x) => x.id)).toEqual([NEGOTIATION_SKILL_ID]);
+  });
+
+  it('T015 (D-039): the Registry verified-copy snapshot is unchanged: no extensions, same skills', async () => {
+    const { body } = await servedCard(market);
+    const validation = validateAgentCard(body);
+    if (!validation.ok) throw new Error('card invalid');
+    expect(validation.snapshot.capabilities).toEqual({
+      streaming: false,
+      pushNotifications: false,
+    });
+    expect(JSON.stringify(validation.snapshot)).not.toContain(ORDER_EXTENSION_URI);
+    expect(validation.snapshot.skills.map((x) => x.id)).toEqual([NEGOTIATION_SKILL_ID]);
   });
 
   it('carries no commercial data', async () => {

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { Writable } from 'node:stream';
 import { afterAll, describe, expect, it } from 'vitest';
 import { MARKET_MIGRATIONS } from '../../src/market/store/schema.js';
-import { EVENT_TYPES } from '../../src/shared/eventTypes.js';
+import { EVENT_TYPES, FEATURE_002_EVENT_TYPES } from '../../src/shared/eventTypes.js';
 import {
   EventError,
   appendEvent,
@@ -127,6 +127,7 @@ describe('export', () => {
         'messageId',
         'negotiationId',
         'occurredAt',
+        'orderId',
         'seq',
         'summary',
         'truthLabel',
@@ -193,5 +194,92 @@ describe('logger redaction', () => {
     );
     expect(out).toContain('[REDACTED]');
     for (const c of 'abcdefghij') expect(out).not.toContain(`secret-${c}`);
+  });
+});
+
+// T007 (Feature 003): order event types and the optional order ID (data-model.md §3; R-8).
+const FEATURE_002_LIST = [
+  'CATALOG_PRODUCT_UPSERTED',
+  'CATALOG_PRODUCT_REMOVED',
+  'BUYER_LIMIT_SET',
+  'COUNTERPART_DISCOVERED',
+  'NO_COUNTERPART_FOUND',
+  'COUNTERPART_VALIDATED',
+  'COUNTERPART_REJECTED',
+  'ACTIVE_CHECK_PASSED',
+  'ACTIVE_CHECK_FAILED',
+  'TOKEN_OBTAINED',
+  'TOKEN_REFUSED',
+  'AUTH_ACCEPTED',
+  'AUTH_REJECTED',
+  'MESSAGE_SENT',
+  'MESSAGE_RECEIVED',
+  'DECISION',
+  'NEGOTIATION_STATE_CHANGED',
+  'OFFER_EXPIRED',
+  'NEGOTIATION_FINISHED',
+  'DUPLICATE_MESSAGE_REPLAYED',
+];
+const ORDER_EVENT_TYPES = [
+  'ORDER_REQUESTED',
+  'ORDER_REQUEST_UNCONFIRMED',
+  'ORDER_CONFIRMED',
+  'ORDER_REFUSED',
+  'ORDER_REQUEST_FAILED',
+  'ORDER_DISPUTED',
+  'ORDER_STATUS_OBSERVED',
+  'STOCK_CHECKED',
+  'ORDER_PLACED',
+  'STOCK_DECREMENTED',
+  'ORDER_CANCELED',
+  'STOCK_RESTORED',
+  'ORDER_STATUS_REPORTED',
+];
+
+describe('Feature 003 event types (T007)', () => {
+  it('freezes the Feature 002 list and extends it with exactly the 13 order event types', () => {
+    expect([...FEATURE_002_EVENT_TYPES]).toEqual(FEATURE_002_LIST);
+    expect(Object.isFrozen(FEATURE_002_EVENT_TYPES)).toBe(true);
+    expect([...EVENT_TYPES]).toEqual([...FEATURE_002_LIST, ...ORDER_EVENT_TYPES]);
+  });
+
+  it('no event type says or implies paid, shipped or delivered', () => {
+    for (const t of EVENT_TYPES) expect(t).not.toMatch(/PAID|PAYMENT|SHIPPED|DELIVERED|SETTLE/);
+  });
+
+  it('records and exports an optional orderId (null when absent) and filters by it', () => {
+    const s = store();
+    const placed = appendEvent(s, {
+      type: 'ORDER_PLACED',
+      negotiationId: 'n-1',
+      orderId: 'o-1',
+      summary: { quantity: 2, unitPriceCents: 450 },
+    });
+    expect(placed.orderId).toBe('o-1');
+    appendEvent(s, { type: 'DECISION', negotiationId: 'n-1', summary: {} });
+    const all = exportEvents(s);
+    expect(all.map((e) => e.orderId)).toEqual(['o-1', null]);
+    expect(exportEvents(s, { orderId: 'o-1' }).map((e) => e.eventType)).toEqual(['ORDER_PLACED']);
+    expect(exportEvents(s, { negotiationId: 'n-1' })).toHaveLength(2);
+    const p = s.path;
+    s.close();
+    expect(
+      exportEventsReadOnly({ path: p, role: 'MARKET_AGENT', agentId }).map((e) => e.orderId),
+    ).toEqual(['o-1', null]);
+  });
+
+  it('refuses secret-shaped order summaries without writing anything', () => {
+    const s = store();
+    expect(() =>
+      appendEvent(s, {
+        type: 'ORDER_REQUESTED',
+        orderId: 'o-1',
+        summary: { authorization: 'Bearer x' },
+      }),
+    ).toThrow(EventError);
+    expect((s.db.prepare('SELECT COUNT(*) AS c FROM agent_event').get() as { c: number }).c).toBe(
+      0,
+    );
+    s.close();
   });
 });

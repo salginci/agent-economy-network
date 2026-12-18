@@ -1,7 +1,9 @@
-# AEN Agents — Feature 002: A2A Agent Interaction & Negotiation
+# AEN Agents — Features 002 and 003: A2A Negotiation and Order Management
 
 Three separately running processes that demonstrate two agents finding each other through the AEN
-Registry (Feature 001) and negotiating a price over A2A v1.0.1:
+Registry (Feature 001), negotiating a price over A2A v1.0.1 (Feature 002), and turning an agreement
+into an order with atomic stock changes (Feature 003). Orders are **never paid**: payment,
+settlement and fulfillment are outside these features.
 
 | Process                | Entry                    | Role                                                                                                            |
 | ---------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -9,8 +11,11 @@ Registry (Feature 001) and negotiating a price over A2A v1.0.1:
 | Market Agent (seller)  | `npm run start:market`   | Serves its Agent Card, the A2A JSON-RPC endpoint `/a2a/jsonrpc` and the owner catalog interface `/owner/v1/...` |
 | Personal Agent (buyer) | `npm run start:personal` | Client-only: serves only its card and an endpoint that refuses every method (`-32004`)                          |
 
-Plus the commands `catalog`, `limits`, `negotiate`, `events` and `timeline`. Specification:
-[`specs/002-a2a-agent-interaction-negotiation`](../../specs/002-a2a-agent-interaction-negotiation/).
+Plus the commands `catalog`, `limits`, `negotiate`, `order`, `orders`, `events` and `timeline`.
+Specifications:
+
+- [`specs/002-a2a-agent-interaction-negotiation`](../../specs/002-a2a-agent-interaction-negotiation/);
+- [`specs/003-order-management`](../../specs/003-order-management/).
 
 > **Local development and demonstration only.** These commands run TypeScript through `tsx` (a
 > development dependency, D-033) and use development switches. See §6 for what a final LIVE
@@ -43,12 +48,12 @@ Plus the commands `catalog`, `limits`, `negotiate`, `events` and `timeline`. Spe
 Each process and command takes `--config <file>`, its own env file, parsed with Node's built-in
 `util.parseEnv` (D-043). Start from the placeholders in `config/`:
 
-| File                          | Used by                                                            |
-| ----------------------------- | ------------------------------------------------------------------ |
-| `config/issuer.env.example`   | `start:issuer`                                                     |
-| `config/market.env.example`   | `start:market`, `events` (Market Agent)                            |
-| `config/personal.env.example` | `start:personal`, `negotiate`, `limits`, `events` (Personal Agent) |
-| `config/catalog.env.example`  | `catalog` (the Market Agent owner's command)                       |
+| File                          | Used by                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `config/issuer.env.example`   | `start:issuer`                                                              |
+| `config/market.env.example`   | `start:market`, `events` (Market Agent)                                     |
+| `config/personal.env.example` | `start:personal`, `negotiate`, `limits`, `order`, `events` (Personal Agent) |
+| `config/catalog.env.example`  | `catalog`, `orders` (the Market Agent owner's commands)                     |
 
 Copy each to the same name without `.example` (the real files are git-ignored), and fill in your own
 values. Rules the processes enforce:
@@ -135,14 +140,44 @@ demo-apples` (quote 10.00, buyer counter 7.00, seller 8.50, buyer accepts), exit
 
    Observed: 34 lines from both agents in order, correlated by the negotiation ID, every line `LIVE`.
 
+10. **Order the agreement (Feature 003).** Every step is the buyer owner's explicit command; the
+    agreement can be ordered once, within 24 hours of `agreedAt`:
+
+    ```sh
+    npm run order -w services/agents -- --config config/personal.env place <negotiationId>
+    npm run order -w services/agents -- --config config/personal.env status <negotiationId>
+    npm run order -w services/agents -- --config config/personal.env cancel <negotiationId>
+    npm run order -w services/agents -- --config config/personal.env list
+    npm run orders -w services/agents -- --config config/catalog.env list [--status PLACED|CANCELED]
+    npm run timeline -w services/agents -- m.ndjson p.ndjson --order <orderId>
+    ```
+
+    - **`place`:** prints `PLACED`, the agreed terms, the order-window end and the not-paid notice.
+      `catalog list` then shows the stock reduced by the quantity.
+    - **`cancel`:** restores the stock exactly once, even if the product was removed meanwhile; the
+      product stays removed.
+    - **Afterwards:** a cancelled order is never replaced. A new `place` answers `ALREADY_ORDERED`.
+
+    These steps were not run by hand against the standalone Registry. They are exercised end to end
+    with the issuer, Market Agent and Personal Agent as real processes, and every command run as its
+    own process, by `test/integration/orderProcesses.test.ts` (2026-12-18).
+
 ## 4. LIVE versus SIMULATED
 
-- **Only physical product delivery and fulfillment are `SIMULATED`**, and they are not part of this
-  feature: an agreement is negotiated terms only. No inventory is reserved, and order placement,
-  payment and delivery are outside Feature 002 (every outcome carries this notice).
-- **Everything Feature 002 does is `LIVE`**: discovery, authentication, the catalog, prices, offers,
-  negotiation and the records. Every event and payload carries `truthLabel: LIVE`; a timeline input
-  with any other label is reported as an error.
+- **Only physical product delivery and fulfillment are `SIMULATED`**, and they are not performed by
+  either feature.
+  - **Feature 002:** an agreement is negotiated terms only, and no inventory is reserved; every
+    outcome carries this notice.
+  - **Feature 003:** an order records the agreed terms and changes stock, and nothing more.
+- **Orders are never paid.** No order status, field or event means paid, shipped, delivered, held or
+  confirmed. Every order answer and placement event carries the fixed notice: _"Not paid. Payment,
+  settlement and fulfillment are outside Feature 003; physical fulfillment remains SIMULATED in the
+  marketplace."_ The only order statuses are `PLACED` and `CANCELED`. Cancelling an order restores
+  stock; it implies no refund or shipment.
+- **Everything Features 002 and 003 do is `LIVE`**: discovery, authentication, the catalog, prices,
+  offers, negotiation, order placement, refusal, status and cancellation, stock changes, and the
+  records. Every event and payload carries `truthLabel: LIVE`; a timeline input with any other label
+  is reported as an error.
 - **Development-only switches**, labelled as such: `http://localhost` origins and endpoints, the
   Registry's Simulated DNS ownership proof (its profile shows `ownershipTruthLabel: SIMULATED`, which
   is not real domain ownership verification) and the Registry's mock owner principal.
@@ -169,6 +204,10 @@ longest negotiation (quote, three counteroffers and the final decline). Run one 
 time, about 10 s apart, and no more than three per minute. A throttled negotiation ends `FAILED` with
 a bounded reason such as `REGISTRY_RATE_LIMITED`; wait and start a new one.
 
+Every order message (`place`, `cancel`, and each of the at most two messages of `status`) first reads
+the seller's public profile once. It also fetches the seller's live Agent Card (D-052), which does
+not count against the Registry budget.
+
 ## 7. Final LIVE demonstration prerequisites
 
 Not provided by this repository (D-042): both agents activated with **real DNS TXT** ownership
@@ -186,16 +225,21 @@ Values in automated tests are test-only data inside isolated temporary stores.
 
 Exit codes: `0` success, `1` refused or failed, `2` usage error. Secrets are never printed.
 
-| Command                                                                                                                                | Purpose                                                                                                                                                                                                                                        |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `catalog --config <catalog file> list [--include-removed]`                                                                             | List products                                                                                                                                                                                                                                  |
-| `catalog --config <catalog file> put <productId> --name <text> --unit <text> --list-price <USD> --floor-price <USD> --stock <integer>` | Create, update or re-add a product (USD decimals with at most two digits, converted exactly to cents)                                                                                                                                          |
-| `catalog --config <catalog file> remove <productId>`                                                                                   | Remove a product (soft delete; issued, unexpired offers stay acceptable)                                                                                                                                                                       |
-| `limits --config <personal file> set <productId> --target <USD> --max <USD>` / `list`                                                  | Buyer limits                                                                                                                                                                                                                                   |
-| `negotiate --config <personal file> --product <productId> --quantity <integer>`                                                        | One negotiation; exit 0 for any final outcome except `FAILED`                                                                                                                                                                                  |
-| `negotiate --config <personal file> cancel <negotiationId>`                                                                            | The buyer owner's explicit cancellation of an outstanding negotiation (standard A2A `CancelTask`); exit 0 when `CANCELED` (also on a repeat), exit 1 when it could not be canceled (state unchanged). An interrupted `negotiate` never cancels |
-| `events --config <market or personal file> export [--negotiation <id>]`                                                                | That agent's events as NDJSON (read-only)                                                                                                                                                                                                      |
-| `timeline <export.ndjson>... [--negotiation <id>] [--format table\|ndjson]`                                                            | Combined chronological timeline                                                                                                                                                                                                                |
+| Command                                                                                                                                                               | Purpose                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `catalog --config <catalog file> list [--include-removed]`                                                                                                            | List products                                                                                                                                                                                                                                                                                                                                     |
+| `catalog --config <catalog file> put <productId> --name <text> --unit <text> --list-price <USD> --floor-price <USD> [--stock <integer> [--expected-stock <integer>]]` | Create, update or re-add a product (USD decimals with at most two digits, converted exactly to cents). Amended by Feature 003 OD-9: a new product needs `--stock`; for an existing one, no `--stock` keeps the stock, and `--stock` needs `--expected-stock` (the stock last seen). A mismatch is `STOCK_CHANGED` (exit 1) and nothing is applied |
+| `catalog --config <catalog file> remove <productId>`                                                                                                                  | Remove a product (soft delete; issued, unexpired offers stay acceptable)                                                                                                                                                                                                                                                                          |
+| `limits --config <personal file> set <productId> --target <USD> --max <USD>` / `list`                                                                                 | Buyer limits                                                                                                                                                                                                                                                                                                                                      |
+| `negotiate --config <personal file> --product <productId> --quantity <integer>`                                                                                       | One negotiation; exit 0 for any final outcome except `FAILED`                                                                                                                                                                                                                                                                                     |
+| `negotiate --config <personal file> cancel <negotiationId>`                                                                                                           | The buyer owner's explicit cancellation of an outstanding negotiation (standard A2A `CancelTask`); exit 0 when `CANCELED` (also on a repeat), exit 1 when it could not be canceled (state unchanged). An interrupted `negotiate` never cancels                                                                                                    |
+| `order --config <personal file> place <negotiationId>`                                                                                                                | The buyer owner's order for an `AGREED` negotiation. Exit 0 for `PLACED`, `ALREADY_ORDERED` from the seller, or a confirmed refusal; exit 1 for a local refusal, `DISPUTED`, an unconfirmed request or a failure                                                                                                                                  |
+| `order --config <personal file> status <negotiationId>`                                                                                                               | Reconciles an unconfirmed request (one resend of the stored message), then asks the Market Agent for the authoritative status (`PLACED`, `CANCELED` or `NO_ORDER`)                                                                                                                                                                                |
+| `order --config <personal file> cancel <negotiationId>`                                                                                                               | Cancels the agreement's `PLACED` order (`CANCEL_ORDER` in a new task, never A2A `CancelTask`); stock is restored exactly once; a repeat reports `ALREADY_CANCELED`                                                                                                                                                                                |
+| `order --config <personal file> list`                                                                                                                                 | The buyer's own order copies (no network)                                                                                                                                                                                                                                                                                                         |
+| `orders --config <catalog file> list [--status PLACED\|CANCELED]`                                                                                                     | The Market Agent owner's order listing (read-only; there is no seller cancel command)                                                                                                                                                                                                                                                             |
+| `events --config <market or personal file> export [--negotiation <id>]`                                                                                               | That agent's events as NDJSON (read-only); each record carries `orderId` (`null` on events recorded without one, including every Feature 002 event)                                                                                                                                                                                               |
+| `timeline <export.ndjson>... [--negotiation <id>] [--order <id>] [--format table\|ndjson]`                                                                            | Combined chronological timeline with an ORDER ID column. `--order` keeps only events carrying that order ID; `--negotiation` includes the negotiation's order events; both may be combined                                                                                                                                                        |
 
 ## 10. Development
 

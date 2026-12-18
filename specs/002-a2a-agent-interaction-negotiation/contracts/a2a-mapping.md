@@ -118,7 +118,8 @@ always explicit in the payload (FR-008).
 | Missing, malformed or invalid token, wrong `iss` or `aud`, expired | HTTP 401, `WWW-Authenticate: Bearer`, fixed body; no JSON-RPC processing | §3.3.2, §7.4 |
 | Valid token, but caller `sub` not ACTIVE in the Registry | HTTP 403, fixed body | §3.3.2 (authorization) |
 | `A2A-Version` missing or not `1.0` | `-32009` `VersionNotSupportedError` | §3.6.2, §5.4 |
-| Negotiation extension not requested | `-32008` `ExtensionSupportRequiredError` | §4.6, §5.4 |
+| Negotiation extension not activated in the `A2A-Extensions` HTTP header | `-32008` `ExtensionSupportRequiredError` | §3.3.4, §4.6, §5.4 |
+| Header present, but `Message.extensions` omits the negotiation URI (amended by Feature 003, owner 2026-12-12; previously `-32008`) | `-32602`, `ErrorInfo.reason = NEGOTIATION_CONTRACT_INVALID` | §9.2; proto `Message.extensions` |
 | Unknown `taskId`, or a task owned by another caller | `-32001` `TaskNotFoundError` (existence not revealed) | §3.4.2, §3.3.2 |
 | Message to a terminal task | `-32004` `UnsupportedOperationError` | §3.1.1 |
 | `CancelTask` on a terminal task | `-32002` `TaskNotCancelableError` | §5.4 |

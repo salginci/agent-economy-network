@@ -6,3 +6,6 @@ package-lock.json
 
 # Vendored copy of the approved contract; kept byte-identical to specs/ (T019).
 src/shared/negotiation/negotiation-v1.schema.json
+
+# Vendored copy of the approved order contract; kept byte-identical to specs/ (Feature 003 T003, T005).
+src/shared/order/order-v1.schema.json

@@ -39,6 +39,11 @@ export interface EgressRecord {
   readonly source: 'market' | 'personal' | 'issuer' | 'cli';
   readonly method: string;
   readonly url: string;
+  /**
+   * Feature 003 T023 (observation only): whether the Market Agent's store had a transaction open at
+   * the moment of a Market egress call. D-050 requires it to be false for every call.
+   */
+  readonly marketInTransaction?: boolean | undefined;
 }
 
 export interface HarnessOptions {
@@ -215,12 +220,21 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
         this.offsetMs += ms;
       },
     };
+    const marketStoreRef: { store?: { db: { isTransaction: boolean } } } = {};
     const marketRuntime = await createMarketRuntime(marketConfig, {
       now: () => new Date(Date.now() + marketClock.offsetMs),
       logger: marketLogs.logger,
-      onEgress: (method, url) => egress.push({ source: 'market', method, url }),
+      onEgress: (method, url) =>
+        egress.push({
+          source: 'market',
+          method,
+          url,
+          // undefined if the store is not known yet, so a vacuous check cannot pass (T023).
+          marketInTransaction: marketStoreRef.store?.db.isTransaction,
+        }),
       onHttpResponse: audits.market.observe,
     });
+    marketStoreRef.store = marketRuntime.store;
     closers.push(() => marketRuntime.close());
     await marketRuntime.listen();
 

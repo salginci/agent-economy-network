@@ -155,7 +155,12 @@ export function taskOf(r: RpcResult): TaskView {
   };
 }
 
-/** Puts a test-only product through the owner catalog interface. */
+/**
+ * Puts a test-only product through the owner catalog interface, setting the stock (default 10) as
+ * before. Feature 003 OD-9: for an existing product the current stock is read first and sent as
+ * `expectedStockQuantity` (a test convenience; OD-9 itself is tested with raw requests in
+ * catalogExpectedStock.test.ts).
+ */
 export async function putProduct(
   h: Harness,
   productId: string,
@@ -167,6 +172,9 @@ export async function putProduct(
     unit?: string;
   },
 ): Promise<void> {
+  const current = h.market.runtime.store.db
+    .prepare('SELECT stock_quantity FROM catalog_product WHERE product_id = ?')
+    .get(productId) as { stock_quantity: number } | undefined;
   const res = await fetch(
     `http://localhost:${h.market.port}/owner/v1/catalog/products/${productId}`,
     {
@@ -182,6 +190,7 @@ export async function putProduct(
         listPriceCents: p.listPriceCents,
         floorPriceCents: p.floorPriceCents,
         stockQuantity: p.stockQuantity ?? 10,
+        ...(current !== undefined ? { expectedStockQuantity: current.stock_quantity } : {}),
       }),
     },
   );

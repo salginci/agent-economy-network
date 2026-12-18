@@ -1,5 +1,6 @@
 // A2A v1.0.1 Message and Task builders (Feature 002 T024; contracts/a2a-mapping.md §3–§4).
 import { NEGOTIATION_EXTENSION_URI } from '../negotiation/contract.js';
+import { ORDER_EXTENSION_URI } from '../order/contract.js';
 
 export type TaskState =
   | 'TASK_STATE_INPUT_REQUIRED'
@@ -18,6 +19,8 @@ export interface A2AMessage {
   readonly messageId: string;
   readonly taskId?: string;
   readonly contextId?: string;
+  /** A2A v1.0.1 Message.reference_task_ids (field 8); used by Feature 003 order messages. */
+  readonly referenceTaskIds?: readonly string[];
   readonly extensions: readonly string[];
   readonly parts: readonly A2APart[];
 }
@@ -56,6 +59,40 @@ export const buildUserMessage = (data: unknown, ids: MessageIds): A2AMessage =>
 /** Server (seller) status message carrying one OFFER or OUTCOME payload. */
 export const buildAgentMessage = (data: unknown, ids: MessageIds): A2AMessage =>
   message('ROLE_AGENT', data, ids);
+
+interface OrderMessageIds {
+  readonly messageId: string;
+  readonly taskId?: string;
+  readonly contextId: string;
+  readonly referenceTaskIds: readonly string[];
+}
+
+function orderMessage(role: A2AMessage['role'], data: unknown, ids: OrderMessageIds): A2AMessage {
+  return {
+    role,
+    messageId: ids.messageId,
+    ...(ids.taskId !== undefined ? { taskId: ids.taskId } : {}),
+    contextId: ids.contextId,
+    referenceTaskIds: [...ids.referenceTaskIds],
+    extensions: [ORDER_EXTENSION_URI],
+    parts: [{ data, mediaType: 'application/json' }],
+  };
+}
+
+/**
+ * Feature 003 (D-047, D-048): a client order message. No taskId (a new task is created), the
+ * negotiation's contextId, referenceTaskIds = [negotiation taskId], extensions = [order URI].
+ */
+export const buildOrderUserMessage = (
+  data: unknown,
+  ids: Omit<OrderMessageIds, 'taskId'>,
+): A2AMessage => orderMessage('ROLE_USER', data, ids);
+
+/** Feature 003: the seller's status message; `extensions` reports the order extension (field 7). */
+export const buildOrderAgentMessage = (
+  data: unknown,
+  ids: OrderMessageIds & { readonly taskId: string },
+): A2AMessage => orderMessage('ROLE_AGENT', data, ids);
 
 export function buildTask(input: {
   id: string;

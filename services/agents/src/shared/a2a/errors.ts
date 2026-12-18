@@ -16,21 +16,33 @@ export const A2A_ERROR = {
   VERSION_NOT_SUPPORTED: -32009,
 } as const;
 
-export type AenErrorReason =
+export type NegotiationErrorReason =
   | 'NEGOTIATION_CONTRACT_INVALID'
   | 'OFFER_SUPERSEDED'
   | 'ROUND_LIMIT_EXCEEDED'
   | 'MESSAGE_ID_REUSED';
 
+/** Feature 003 order reasons (D-048, OD-10; contracts/a2a-order-mapping.md §5), domain aen.order. */
+export type OrderErrorReason =
+  | 'ORDER_EXTENSION_NOT_ACTIVATED'
+  | 'ORDER_CONTRACT_INVALID'
+  | 'ORDER_CORRELATION_MISMATCH'
+  | 'NEGOTIATION_NOT_FOUND'
+  | 'ORDER_NOT_FOUND';
+
+export type AenErrorReason = NegotiationErrorReason | OrderErrorReason;
+
 export const ERROR_INFO_TYPE = 'type.googleapis.com/google.rpc.ErrorInfo';
 export const ERROR_DOMAIN = 'aen.negotiation';
+export const ORDER_ERROR_DOMAIN = 'aen.order';
+export type ErrorDomain = typeof ERROR_DOMAIN | typeof ORDER_ERROR_DOMAIN;
 
 export type RpcId = string | number | null;
 
 export interface ErrorInfo {
   readonly '@type': typeof ERROR_INFO_TYPE;
   readonly reason: string;
-  readonly domain: typeof ERROR_DOMAIN;
+  readonly domain: ErrorDomain;
 }
 
 export interface JsonRpcError {
@@ -54,12 +66,19 @@ export interface JsonRpcSuccessResponse<T> {
 export class RpcError extends Error {
   public readonly code: number;
   public readonly reason: AenErrorReason | undefined;
+  public readonly domain: ErrorDomain;
 
-  public constructor(code: number, message: string, reason?: AenErrorReason) {
+  public constructor(
+    code: number,
+    message: string,
+    reason?: AenErrorReason,
+    domain: ErrorDomain = ERROR_DOMAIN,
+  ) {
     super(message);
     this.name = 'RpcError';
     this.code = code;
     this.reason = reason;
+    this.domain = domain;
   }
 
   public toJson(): JsonRpcError {
@@ -68,7 +87,7 @@ export class RpcError extends Error {
       : {
           code: this.code,
           message: this.message,
-          data: [{ '@type': ERROR_INFO_TYPE, reason: this.reason, domain: ERROR_DOMAIN }],
+          data: [{ '@type': ERROR_INFO_TYPE, reason: this.reason, domain: this.domain }],
         };
   }
 }
@@ -77,7 +96,7 @@ export const rpcErrors = {
   parse: () => new RpcError(A2A_ERROR.PARSE_ERROR, 'Parse error'),
   invalidRequest: () => new RpcError(A2A_ERROR.INVALID_REQUEST, 'Invalid Request'),
   methodNotFound: () => new RpcError(A2A_ERROR.METHOD_NOT_FOUND, 'Method not found'),
-  invalidParams: (reason?: AenErrorReason) =>
+  invalidParams: (reason?: NegotiationErrorReason) =>
     new RpcError(A2A_ERROR.INVALID_PARAMS, 'Invalid params', reason),
   contractInvalid: () =>
     new RpcError(A2A_ERROR.INVALID_PARAMS, 'Invalid params', 'NEGOTIATION_CONTRACT_INVALID'),
@@ -90,6 +109,16 @@ export const rpcErrors = {
   versionNotSupported: () =>
     new RpcError(A2A_ERROR.VERSION_NOT_SUPPORTED, 'A2A version not supported'),
   internal: () => new RpcError(A2A_ERROR.INTERNAL_ERROR, 'Internal error'),
+  /** Feature 003: -32602 with an aen.order reason (never -32008 for the optional order extension). */
+  orderInvalidParams: (
+    reason: Extract<
+      OrderErrorReason,
+      'ORDER_EXTENSION_NOT_ACTIVATED' | 'ORDER_CONTRACT_INVALID' | 'ORDER_CORRELATION_MISMATCH'
+    >,
+  ) => new RpcError(A2A_ERROR.INVALID_PARAMS, 'Invalid params', reason, ORDER_ERROR_DOMAIN),
+  /** Feature 003: uniform not-found (existence not revealed), -32001 with an aen.order reason. */
+  orderNotFound: (reason: Extract<OrderErrorReason, 'NEGOTIATION_NOT_FOUND' | 'ORDER_NOT_FOUND'>) =>
+    new RpcError(A2A_ERROR.TASK_NOT_FOUND, 'Task not found', reason, ORDER_ERROR_DOMAIN),
 };
 
 export function errorResponse(id: RpcId, error: RpcError): JsonRpcErrorResponse {
