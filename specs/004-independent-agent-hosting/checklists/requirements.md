@@ -21,7 +21,7 @@
       FR-011 / OD-1 (OIDC provider), FR-016 / OD-2 (agent token issuer and trust),
       OD-3 (who owns the Registry, domains, certificates and infrastructure). The owner asked that
       these not be chosen silently.
-- [ ] All owner decisions resolved — **none of OD-1 to OD-8 is accepted**
+- [ ] All owner decisions resolved — **OD-7 is approved (A); OD-1 to OD-6 and OD-8 are not accepted**
 - [ ] Requirements are testable and unambiguous — **partial**: FR-015, FR-016 and FR-018 cannot be fully
       specified or executed until OD-2 is decided, and the FR-041 same-origin boundary stands until OD-8 is approved or changed
 - [x] Success criteria are measurable (SC-001 to SC-026); SC-019 and SC-023 need OD-2
@@ -48,13 +48,17 @@
 - [x] No Preview or Limited Preview service is a mandatory dependency (FR-042)
 - [x] The provider-independent AEN core is explicit (§1, FR-040, FR-041)
 - [x] Last City constraints are recorded without adding Feature 004 scope (§14)
-- [x] OD-1 to OD-8 are all unresolved; OD-6, OD-7 and OD-8 are marked as proposed decisions;
-      the OD-8 deferral is recorded as a proposal awaiting approval
+- [x] OD-7 is approved; OD-1 to OD-6 and OD-8 are unresolved; OD-6 and OD-8 are marked as proposed
+      decisions; the OD-8 deferral is recorded as a proposal awaiting approval
 - [x] Documented findings are separated from inferences and undocumented behaviour (§6, §15)
 - [x] Existing `truthLabel` meaning is preserved and deployment evidence is a separate status (§4,
       FR-028, SC-010, SC-026)
 - [x] `truthLabel`, `implementationStatus` and `connectivityStatus` are separate; `TEST` is not a
       `truthLabel` value (§4, FR-044)
+- [x] The approved LIVE demonstration target is specified as a whole journey across two providers, not a
+      single operation; one seller and one buyer suffice (§2, US8, FR-040, SC-004, SC-011, D-053)
+- [x] Seller-selection and counteroffer preconditions follow existing behaviour; environment independence is
+      kept separate from operator independence (OD-3 open) (§2, SC-004, SC-011)
 - [x] `READY` and `REMOTE_VERIFIED` are distinct; a placed order implies no payment or fulfillment
       (FR-029, FR-031, FR-038, SC-006, SC-012, SC-026)
 - [x] Authentication requirements do not select or assume a mechanism (FR-015 to FR-020)
@@ -68,7 +72,7 @@
 
 One item per requirement: the observable outcome that accepts it, and the success criteria that measure it.
 
-- [x] **FR-001**: A Market Agent completes the journey from a host sharing nothing with the others, with its own configuration and store. (SC-001, SC-004)
+- [x] **FR-001**: The acceptance outcome is that a Market Agent completes the journey from a host sharing nothing with the others, with its own configuration and store. (SC-001, SC-004)
 - [x] **FR-002**: The Personal Agent completes its operations with outbound HTTPS only, no A2A listener, and a verified origin. (SC-002, SC-004)
 - [x] **FR-003**: Plain HTTP and certificate bypasses are refused; a bad certificate fails the connection. (SC-001, SC-007, SC-013, SC-025)
 - [x] **FR-004**: Each agent is verified at its own hostname on 443; other origins are refused; verified arrangements are documented. (SC-001, SC-017, SC-022)
@@ -104,10 +108,10 @@ One item per requirement: the observable outcome that accepts it, and the succes
 - [x] **FR-034**: A mismatched identity, role or store stops the process. (SC-016)
 - [x] **FR-035**: Automated suites pass with no real external access; live proof is owner-initiated. (SC-016, SC-022)
 - [x] **FR-036**: Each remote failure class records a secret-free event. (SC-002, SC-003, SC-007)
-- [x] **FR-037**: A second person completes the journey from the runbook, which states what is verified. (SC-008, SC-017)
-- [x] **FR-038**: The export has every run field from both sides; no `REMOTE_VERIFIED` without a successful remote A2A operation. (SC-009, SC-026)
+- [x] **FR-037**: A second person completes the journey from the runbook, which states what is verified and the run preconditions. (SC-008, SC-017)
+- [x] **FR-038**: The export has every run field, including the initiating agent and each agent's declared environment, with evidence from both sides; no `REMOTE_VERIFIED` without a successful remote A2A operation. (SC-009, SC-011, SC-026)
 - [x] **FR-039**: Documentation review finds no unverified claim and lists limitations. (SC-017)
-- [x] **FR-040**: Both agent artifacts run in two distinct environments; no Google-only core dependency. (SC-011)
+- [x] **FR-040**: The acceptance outcome is the whole journey from one build, Personal Agent in Google Cloud and Market Agent external, every buyer-initiated A2A operation `REMOTE_VERIFIED`; no Google-only core dependency (OD-7, D-053). (SC-004, SC-011)
 - [ ] **FR-041**: Identity survives restart, principal-preserving recreation and origin change; claims and unbound replacement identities are rejected as callers; the missing endpoint identity continuity is documented (pending OD-8; mechanism waits on OD-2). (SC-017, SC-019)
 - [x] **FR-042**: No Preview item is required or used by the run. (SC-020)
 - [x] **FR-043**: State survives restart and redeployment; Market stock and last-unit behaviour hold. (SC-021)
@@ -123,7 +127,8 @@ criterion against its requirement; that is the author's judgement, not an indepe
 - Two further items (OD-4 minimum deployment model, OD-5 minimum LIVE demonstration requirements) are
   **proposals** awaiting owner confirmation, not unresolved markers.
 - Do not run `/speckit-plan` until OD-1, OD-2 and OD-3 are answered (`/speckit-clarify` stage). OD-6
-  and OD-7 also shape the plan and are proposed for the same stage, as is OD-8.
+  also shapes the plan and is proposed for the same stage, as is OD-8. OD-7 and the demonstration target
+  (D-053) are approved; the rest of OD-5 stays open.
 - Nothing in this specification was verified against a real external service. All "what exists today"
   statements come from the repository at `1a892b5`. External provider and protocol findings (§15) come
   from a separate research report and were not re-checked here, except the two Cloud Run deployment

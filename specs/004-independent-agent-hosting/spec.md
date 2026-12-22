@@ -4,9 +4,9 @@
 **Feature Directory:** `specs/004-independent-agent-hosting`
 **Feature Branch:** `feature/004-independent-agent-hosting`
 **Created:** 2026-12-18
-**Status:** Draft — specified and refined, not yet clarified. Eight owner decisions are open and
-**none is accepted**: OD-1, OD-2, OD-3 (`[NEEDS CLARIFICATION]`), OD-4, OD-5 (proposals), OD-6, OD-7,
-OD-8 (proposed decisions). No plan, tasks or code exist yet.
+**Status:** Draft — specified and refined. One owner decision is approved (OD-7), as is the LIVE demonstration target (§2, D-053). Seven are open: OD-1,
+OD-2, OD-3 (`[NEEDS CLARIFICATION]`), OD-4, OD-5 (proposals), OD-6, OD-8 (proposed decisions). No plan,
+tasks or code exist yet.
 **Priority:** P0 (the "independently operated infrastructure" milestone of the demonstration roadmap)
 **Depends on:**
 - Feature 001 — Agent Registration & Discovery (merged).
@@ -101,6 +101,66 @@ do not add Google integrations or Last City features to Feature 004.
 8. The same AEN agent artifacts can be deployed in Google-managed infrastructure and in independently
    operated environments, within the selected deployment model (US8).
 
+### LIVE demonstration target (approved by the owner 2026-12-22; D-053)
+
+The full LIVE demonstration is the existing buyer-to-seller journey across two hosting environments of two
+providers. It is not a connectivity smoke test.
+
+| Environment | Runs | Acts for |
+|---|---|---|
+| Primary Google Cloud | The Personal Agent | The buyer's owner |
+| External, non-Google, independently operated | The Market Agent | An independently hosted seller with its own catalog, prices and stock |
+
+In one demonstration run: (1) the Personal Agent discovers the external Market Agent through the Registry;
+(2) it communicates with it over remote A2A; (3) they negotiate with offers and at least one counteroffer
+(Feature 002) to `AGREED`; (4) an order is placed; (5) its status is retrieved; (6) it is cancelled
+(Feature 003); (7) the evidence shows that the buyer-to-seller operations crossed the Google Cloud /
+external hosting boundary. SC-004 and SC-011 measure it.
+
+One Market Agent and one Personal Agent are sufficient. No Supplier Agent, second Personal Agent,
+multi-seller discovery, seller comparison, automatic product search or selection, or fallback between
+sellers is required or added. Payment, AP2, x402, USDC settlement, supplier procurement and fulfillment
+implementation remain future capabilities. Feature 001–003 contracts and agent behaviour are unchanged.
+
+**Environment independence is not operator independence.** Where this specification calls the external
+environment "independently operated", it requires independent infrastructure: not part of the primary Google
+Cloud environment, separately hosted and administered, sharing no host, filesystem, database, process space
+or loopback network. It does **not** say that a different person must operate it; that stays open (OD-3).
+
+**Discovery is not product search.** Registry discovery finds agents that advertise a skill. It does not
+search or compare products or sellers.
+
+#### Run preconditions
+
+These follow from unchanged Feature 001–003 behaviour. The operator checks them before a run, and the
+runbook documents them (FR-037).
+
+*Seller selection.* The Registry lists `ACTIVE` agents with the negotiation skill in ascending Agent ID order,
+which follows registration time, not activation time. The Personal Agent takes the first one with a
+qualifying interface and tries no other.
+
+1. The intended external Market Agent is `ACTIVE` with a `LIVE` proof, reachable, and the first qualifying
+   candidate. The operator confirms this with the existing public discovery query for the skill
+   (`GET /v1/agents?skillId=grocery-price-negotiation`), and the run evidence shows that the counterpart
+   discovered was that Agent ID.
+2. The simplest way to hold this is that it is the only `ACTIVE` agent advertising the skill. Agents
+   registered after it sort after it; one registered before it, even if activated later, would take
+   precedence.
+3. **Repeatability:** successive runs reuse the same registration, Agent ID and store; restarting or
+   redeploying keeps them (FR-041, FR-043). Deactivation is permanent: a replacement registration gets a new,
+   later Agent ID, and any other qualifying `ACTIVE` agent would then be selected first.
+
+*Commerce data.* These are the owners' own real values, set with the existing commands; none is shipped.
+
+4. The product exists in the seller's catalog and is not removed; the buyer's owner knows its product ID and
+   has set limits for it.
+5. **floor price ≤ buyer target < list price** (the maximum is at or above the target, as existing validation
+   requires). Under the Feature 002 rules the quote at list price is then above the target, the buyer counters
+   once at its target, and the seller accepts: one counteroffer, then `AGREED`. Prices and limits are not
+   changed during the run.
+6. Stock is at least the ordered quantity when the order is placed. The order is placed within 24 hours of
+   agreement and cancelled while `PLACED`.
+
 ### Non-goals
 
 - Payment, settlement, wallets, AP2, x402, MCP and blockchain (D-005, D-006 stay future work).
@@ -187,6 +247,15 @@ unresolved.
 
 The owner then widened the proposed OD-8 deferral to two concerns: same-origin rebinding with its owner
 authorization, and caller-side verification of remote endpoint identity continuity. OD-8 stays unresolved.
+
+### Session 2026-12-22 (owner decision review)
+
+- **OD-7 approved, option A:** the LIVE demonstration MUST include a non-Google participant (§12, FR-040,
+  SC-011). Google Cloud stays the primary GDE environment. OD-1 to OD-6 and OD-8 remain unresolved.
+- **LIVE demonstration target approved (§2, D-053):** the complete buyer-to-seller journey, with the
+  Personal Agent in Google Cloud and the Market Agent in an external non-Google environment. This fixes the
+  roles that the OD-7 approval had left open. OD-1 to OD-6 and OD-8 remain unresolved, including OD-5's
+  other items and whether the external operator must be a different person (OD-3).
 
 ---
 
@@ -293,7 +362,8 @@ depended on loopback.
 
 **Independent Test**: The quickstart scenario of Feature 003 is re-run with the Registry, issuer, Market
 Agent and Personal Agent on separate hosts; the observable results match the loopback results, and the
-seller's stock goes N → N−q → N.
+seller's stock goes N → N−q → N. In the LIVE demonstration the Personal Agent is in Google Cloud and the
+Market Agent is external (§2).
 
 **Acceptance Scenarios**:
 
@@ -308,6 +378,7 @@ seller's stock goes N → N−q → N.
    closed with an explicit reason.
 4. **Given** two buyers on different networks order the last unit concurrently, **When** both requests
    arrive, **Then** exactly one succeeds (Feature 003 concurrency guarantee, observed over the network).
+   This is a verification scenario; the LIVE demonstration does not require a second Personal Agent.
 
 ---
 
@@ -402,9 +473,10 @@ on infrastructure they operate themselves. Only configuration and the surroundin
 core (D-004).
 
 **Independent Test**: The artifacts of one commit run in at least two distinct deployment environments
-within the selected deployment model (OD-4, OD-6; SC-011), with no source change and no Google-only dependency in the AEN core. Whether
-the LIVE demonstration itself must include a non-Google participant is **OD-7** (open); this story does
-not require a two-cloud demonstration.
+within the selected deployment model (OD-4, OD-6; SC-011), with no source change and no Google-only
+dependency in the AEN core. In the LIVE demonstration the Personal Agent runs in Google Cloud and the Market
+Agent in an external non-Google environment (§2, OD-7); the rest of the AEN infrastructure need not be spread
+across clouds.
 
 **Acceptance Scenarios**:
 
@@ -415,6 +487,10 @@ not require a two-cloud demonstration.
    to hold an identity at the selected provider.)
 3. **Given** a hosting environment that cannot keep a component's persistence guarantees, **When** the
    deployment model is chosen, **Then** that component is not deployed there (FR-043).
+4. **Given** the Personal Agent in the primary Google Cloud environment and the Market Agent in an external
+   non-Google environment, **When** the LIVE demonstration runs, **Then** the whole journey of §2 completes
+   in one run and every buyer-initiated A2A operation in it is `REMOTE_VERIFIED`. A single successful operation does not
+   satisfy this.
 
 ---
 
@@ -602,12 +678,14 @@ not require a two-cloud demonstration.
   (authentication rejected by reason class, card check failed by reason class, certificate or connectivity
   failure by reason class) using the existing event model and unchanged truth labels, without secrets.
 - **FR-037**: A runbook MUST document prerequisites (domain, certificate, host, OIDC identity), setup
-  order, per-step success checks, failure explanations and teardown, and MUST state which parts were
+  order, the §2 run preconditions, per-step success checks, failure explanations and teardown, and MUST state which parts were
   verified and which are assumptions.
 - **FR-038**: A demonstration evidence export MUST combine the preflight report, the timeline and the
   participating identities, be reviewable by a third party without access to any secret, and give for each
-  operation: a unique run ID; timestamp; source and target canonical AEN Agent IDs; source and target
-  deployment classification (where and how each agent ran); operation type; result; deployment evidence
+  operation: the run ID (unique to its run and shared by all operations of that run); timestamp; source and target canonical AEN Agent IDs (the source is the agent
+  that initiates the request; the response belongs to the same operation); source and target
+  deployment classification (where and how each agent ran, including the hosting provider and environment
+  as declared by its operator); operation type; result; deployment evidence
   status; correlation identifiers (existing message, negotiation or order identifiers); and sanitized
   evidence from **both** sides. `REMOTE_VERIFIED` MUST be given only for an actual A2A operation that succeeded
   between independently hosted agents, with matching evidence from both sides in that run. Readiness, an
@@ -619,8 +697,11 @@ not require a two-cloud demonstration.
 **Portability, provider boundaries and hosting**
 
 - **FR-040**: AEN agent artifacts built from one commit MUST run in Google-managed and independently
-  operated environments, within the selected deployment model, without source changes (whether one must be
-  non-Google is OD-7). The AEN core
+  operated environments, within the selected deployment model, without source changes. The LIVE
+  demonstration MUST execute the complete journey of §2 in one run, with the Personal Agent in the primary
+  Google Cloud environment and the Market Agent in an external non-Google environment that is independently
+  operated from it. The external participant MUST have its own hosting, domain and verified AEN identity
+  (OD-7, D-053). The AEN core
   (Registry identity and domain model, agent business logic and agent-to-agent contracts) MUST NOT require
   a Google-only business contract, agent protocol or cloud SDK.
 - **FR-041**: Canonical identity continuity:
@@ -810,7 +891,8 @@ inbound connections; a Supplier Agent; new negotiation or order behaviour; WebSo
 reputation.
 Also out of scope: Google Agent Registry synchronization, Agent Gateway, Gemini reasoning, ADK
 integration, Pub/Sub and BigQuery analytics, a PostgreSQL persistence adapter for agents, full issuer
-federation by assumption, implementing Visa TAP or MPP, and all Last City features.
+federation by assumption, implementing Visa TAP or MPP, multi-seller discovery, seller comparison, automatic
+product search or selection, fallback between sellers, and all Last City features.
 
 ## Success Criteria *(mandatory)*
 
@@ -826,10 +908,15 @@ federation by assumption, implementing Visa TAP or MPP, and all Last City featur
 - **SC-003**: Every one of these is rejected by the Market Agent with no state change and an observable
   event: no credential, expired, not yet valid, wrong audience, untrusted source, bad signature, wrong
   identity binding; and a replayed request causes no second state change. (US3, FR-018)
-- **SC-004**: The Feature 003 quickstart journey (negotiate, order, status, cancel) completes across
-  separate hosts with results identical to the loopback run, and the seller's stock goes N → N−q → N. The
-  hosts share no filesystem, database, process space or loopback, each process uses its own configuration
-  and store, and the Personal Agent exposes no inbound A2A listener. (US4, FR-001, FR-002)
+- **SC-004**: In one owner-initiated LIVE demonstration run, with the Personal Agent in Google Cloud and the
+  Market Agent in an external non-Google environment and the §2 run preconditions met, the complete journey
+  succeeds in order: the Registry
+  discovery returns the external Market Agent; negotiation with at least one counteroffer ends `AGREED`; the
+  order is `PLACED`; `order status` returns it; cancellation makes it `CANCELED`. Results, errors and
+  idempotency match the loopback run, and the seller's stock goes N → N−q → N. The hosts share no
+  filesystem, database, process space or loopback, each process uses its own configuration and store, and the
+  Personal Agent exposes no inbound A2A listener. A partial journey does not meet this. (US4, US8, FR-001,
+  FR-002, FR-024, FR-040)
 - **SC-005**: With a lost answer injected after the seller processed an order, `order status` resolves the
   state with exactly one order and exactly one stock decrement. (US4, FR-025)
 - **SC-006**: The preflight gives `READY` for a complete real setup; breaking any one FR-029 check gives
@@ -839,7 +926,10 @@ federation by assumption, implementing Visa TAP or MPP, and all Last City featur
   and leaves orders and stock unchanged, with a secret-free event naming the reason class.
 - **SC-008**: A person who did not build the system, following only the runbook, their own domain and
   their own OIDC identity, reaches `ACTIVE` with a `LIVE` proof and completes one order, and the evidence
-  export contains no secret. (US7)
+  export contains no secret. This does not by itself require that person to be the external participant of
+  SC-011; one participant may meet both only if all conditions of both hold. A Market Agent run by that person
+  can receive the order only if it is the counterpart that the existing discovery selects (§2); how this
+  criterion is run alongside the demonstration's Market Agent is open under OD-5. (US7)
 - **SC-009**: No secret appears in any repository file, log, event, export or readiness report; the
   existing secret sweeps are extended to the new outputs and pass. Example configuration holds only named
   placeholders, and real files holding credentials are git-ignored with restrictive permissions. (FR-019,
@@ -847,13 +937,19 @@ federation by assumption, implementing Visa TAP or MPP, and all Last City featur
 - **SC-010**: Features 001–003 automated suites (Registry 544, agents 703 at `1a892b5`) still pass
   unchanged except for amendments recorded and approved in the plan, and their payload schemas, including
   `truthLabel` values, are unchanged.
-- **SC-011**: The Personal Agent and Market Agent artifacts built from one commit are **actually executed,
-  each in two distinct deployment environments** (different provider, or different runtime or platform;
-  two identical hosts do not count), and complete a successful A2A operation in each, with configuration
-  and hosting differences only. Validating one environment does not meet this. If OD-7 requires a
-  non-Google participant, the acceptance test includes a non-Google environment; if not, the two selected
-  environments are recorded. A dependency review shows the AEN core needs no Google-only contract,
-  protocol or SDK. (US8, FR-040)
+- **SC-011**: The evidence of the SC-004 run shows that the journey crossed providers: agent artifacts built
+  from one commit ran the Personal Agent in Google Cloud and the Market Agent in an external non-Google
+  environment independent of it (§2), with configuration and hosting differences only. All A2A requests of
+  the journey are **initiated by the buyer**: the Personal Agent in Google Cloud sends each request (quote,
+  each counteroffer or acceptance it sends, order placement, status, cancellation) to the external Market
+  Agent, which returns the response of that same operation. For **each** buyer-initiated operation there is
+  evidence from **both** agents, joined by the run's shared run ID and the operation's correlation
+  identifiers, and the status is `REMOTE_VERIFIED` (FR-038). The journey is `REMOTE_VERIFIED` only if every
+  one of those operations is. Registry discovery is evidenced by the recorded counterpart, and is not itself
+  an A2A operation. The external participant uses its own hosting and domain and holds a verified AEN
+  identity; who operates it is OD-3. A connectivity test, a single successful operation, two Google Cloud
+  environments or a documented portability claim do not meet this. A dependency review shows the AEN core
+  needs no Google-only contract, protocol or SDK. (US8, FR-038, FR-040)
 - **SC-012**: In the readiness report, evidence export, timeline, command output and runbook: fulfillment
   is `SIMULATED`, payments and settlement are `FUTURE` (`implementationStatus: NOT_IMPLEMENTED`), and no order is stated or implied to be
   paid, shipped, delivered or fulfilled. (US5, FR-028, FR-031, FR-044)
@@ -924,9 +1020,9 @@ federation by assumption, implementing Visa TAP or MPP, and all Last City featur
 
 ## Assumptions
 
-- At least two operators (which may be one person using two separate accounts, hosts and domains) are
-  available for the verification run; independence is shown by separate infrastructure, not by separate
-  legal entities.
+- The LIVE demonstration needs independent infrastructure (§2). Whether its two environments must be operated
+  by different people is not assumed either way (OD-3). SC-008 separately requires a person who did not build
+  the system.
 - Operators can obtain a DNS name they control and a publicly trusted TLS certificate for it; the
   mechanism is theirs (OD-3).
 - The Registry will be hosted somewhere reachable from the internet for the verification run (OD-3).
@@ -1005,9 +1101,9 @@ each is a **proposal**, labelled as such, and becomes a decision only when the o
 | OD-2 | Which agent-to-agent issuer and trust model? | Unresolved |
 | OD-3 | Who owns the Registry, domains, certificates and infrastructure? | Unresolved |
 | OD-4 | What is the minimum deployment model? | Unresolved (proposal) |
-| OD-5 | What is the minimum repeatable LIVE demonstration? | Unresolved (proposal) |
+| OD-5 | What is the minimum repeatable LIVE demonstration? | Unresolved (proposal; journey and placement approved, D-053) |
 | OD-6 | How does the Market Agent persist data on hosted runtimes? | Unresolved |
-| OD-7 | Must a non-Google participant take part? | Unresolved |
+| OD-7 | Must a non-Google participant take part? | **Approved: A, required** |
 | OD-8 | Are same-origin identity rebinding and caller-side endpoint identity continuity added now or deferred? | Unresolved (recommended: defer) |
 
 ### OD-1 — OIDC provider for real owner identity  `[NEEDS CLARIFICATION]`
@@ -1044,6 +1140,10 @@ Today a local issuer holds an in-memory key and the Market Agent trusts one conf
 | C | **The OIDC provider issues agent tokens** (for example client-credentials style) | Reuses a real provider and avoids a custom issuer; depends on provider features, per-agent audience and AEN Agent ID claims, and may blur owner and agent identity |
 | D | **Issuer-less: agents sign their own requests** with a key bound to the AEN Agent ID (for example published through the Registry-verified Agent Card); the Market Agent verifies it | No issuer to host or trust; adds key publication, rotation and proof-of-possession design to Features 001–002; the largest change |
 | E | **Google-native workload identity:** Google Agent Identity for Google-hosted agents | SPIFFE-based identities, 24-hour X.509 certificates with automatic rotation, documented public discovery/JWKS endpoints. Trust domains are organization/project scoped; trust between independently operated organizations is **not documented**; recreating a workload can create a new principal. Recreation is supported only where the trusted principal is preserved (FR-041). Cannot be mandatory for independent agents |
+
+*Constraint from OD-7 and D-053:* in the LIVE demonstration a caller in Google Cloud is verified by a Market
+Agent outside it, so the selected mechanism must work across that boundary. AEN contracts must not require a
+Google identity of independent agents (US8 scenario 2).
 
 Agent Identity Auth Manager (2-legged and 3-legged OAuth, API keys) is **not assumed** to solve trust
 between independent agents.
@@ -1099,6 +1199,10 @@ one Market Agent, and a Personal Agent, each with names and certificates.
 | B | The project owner hosts everything on separate accounts, hosts and domains that share no infrastructure | Fully controllable and repeatable; independence is demonstrated by separation, not by a different person |
 | C | A hybrid: owner hosts Registry, issuer and one agent; a volunteer or colleague hosts another agent | Between A and B; depends on availability |
 
+*Constraint from OD-7 and D-053:* the Market Agent runs in an external non-Google environment independently
+operated from the primary Google Cloud environment, and the Personal Agent runs in Google Cloud. Whether the
+external operator must be a different person is still part of this decision.
+
 Google Cloud hosting is a candidate under any of these options, given the Google-first objective. Also
 needed from the owner: which DNS names, who pays for any host or domain (no paid resource is
 created by this specification), and whether the Registry is to be left running after the demonstration.
@@ -1131,12 +1235,27 @@ repository was tried).
 
 *Classification: decision required to confirm; proposed default below.*
 
-*Proposal:* (1) a public HTTPS Registry in a production-like profile; (2) one Market Agent on its own
-real hostname with a real DNS TXT proof; (3) one Personal Agent on a different network; (4) a real OIDC
-owner identity for each owner; (5) the token trust of OD-2; (6) the preflight reporting `READY`; (7)
-one complete negotiate-order-status-cancel run, `REMOTE_VERIFIED`, with an exported evidence record; (8) a runbook another
-person can follow. Real-network verification is an owner-run procedure; automated tests stay offline
+**Approved (D-053), no longer part of the proposal:** one Personal Agent in Google Cloud and one Market Agent
+in an external non-Google environment complete discovery, negotiation with a counteroffer, order placement,
+status and cancellation in one run, with evidence that the operations crossed the boundary (§2, SC-004,
+SC-011).
+
+**Already binding (D-042, C-016), not reopened by this decision:** real DNS TXT ownership verification, real
+HTTPS endpoints and real owner OIDC identity (which provider is OD-1).
+
+**Still proposed, not decided as part of this definition:** (1) a public HTTPS Registry in a production-like
+profile; (2) the token trust of OD-2; (3) the preflight reporting `READY` before the run; (4) an exported
+evidence record; (5) a runbook another person can follow. Real-network verification is an owner-run procedure; automated tests stay offline
 (FR-035). Deployment scripts are **not** included unless the owner approves them for repeatability.
+
+**Still open:** how repeatability is shown (including the role of the second operator of SC-008), whether the
+database check of SC-018 belongs to this definition, and the deployment and runbook requirements.
+
+For SC-008 in a shared Registry, the §2 seller-selection behaviour means a second operator's Market Agent is
+not selected while an earlier-registered qualifying one is `ACTIVE`. Possibilities, none selected: the second
+operator takes the buyer role against the demonstration's Market Agent; runs as seller against a separate
+Registry instance (US7 currently says the shared Registry); or the earlier agent is deactivated, which is
+permanent.
 
 ### OD-6 — Market Agent persistence model for hosted runtimes  *(proposed decision, unresolved)*
 
@@ -1147,17 +1266,38 @@ person can follow. Real-network verification is an owner-run procedure; automate
 | A | **The Market Agent runs on a VM with persistent storage** (one process, one writer) | The existing SQLite model is unchanged, with D-037, D-050 and Feature 002–003 behaviour. Feature 004 can be delivered with **no persistence adapter**. The operator looks after the disk and backups; no horizontal scaling |
 | B | **Persistence abstraction and PostgreSQL adapter** | **Outside Feature 004 implementation scope.** A separate persistence feature, with equivalent transaction, concurrency and idempotency guarantees, must precede any Cloud Run deployment of the Market Agent. Until then the Market Agent must use a compatible persistent runtime (FR-043) |
 
+Under D-053 the LIVE Market Agent runs outside Google Cloud; how it persists data there is still this
+decision.
+
 Registry and Market Agent hosting are independent choices. For example, the Registry API may run on Cloud
 Run with Cloud SQL while the Market Agent runs on a VM with persistent SQLite. No option is selected.
 
-### OD-7 — Must the LIVE demonstration include a non-Google participant?  *(proposed decision, unresolved)*
+### OD-7 — Must the LIVE demonstration include a non-Google participant?  *(APPROVED / RESOLVED: option A)*
 
-*Classification: decision required (scope; affects US7, US8, SC-008, SC-011, OD-3, OD-5).*
+*Classification: owner decision (scope), approved 2026-12-22; affects FR-040, US8, SC-008, SC-011, OD-2 to
+OD-6. Recorded in D-053.*
 
-| Option | Description | Implications |
+**Decision:** a non-Google participant is **required**.
+
+- The LIVE demonstration includes at least one AEN agent in a second, external non-Google environment,
+  independently operated from the primary Google Cloud environment.
+- It proves actual remote A2A communication between an agent in the primary Google Cloud environment and an
+  agent in the external environment.
+- The external participant has its own hosting environment, domain and verified AEN identity.
+- Google Cloud remains the primary GDE environment. The AEN infrastructure is not distributed across
+  clouds; only the external participant needs to run in the second environment.
+- The OD-7 approval did not prescribe the external participant's role. The demonstration target approved
+  afterwards does: the Market Agent is external and the Personal Agent is in Google Cloud (§2, D-053).
+- This is a mandatory LIVE demonstration requirement, not only a documented portability capability.
+
+**Rationale** *(as understood from the decision; the owner may amend it):* independent, cloud-agnostic
+operation (D-004) is demonstrated rather than only documented, while Google Cloud stays the primary
+environment.
+
+| Option | Description | Outcome |
 |---|---|---|
-| A | A non-Google participant is **required** | Stronger proof of cloud-agnostic, independent operation; needs a second environment and, under Google-native trust, a way for that participant to authenticate |
-| B | **Not required**; portability is documented and checked without it | Simpler Google-first demonstration; the independence claim rests on separate operators or accounts, and runtime behaviour outside Google stays unverified |
+| A | A non-Google participant is required | **Approved** |
+| B | Not required; portability documented and checked without it | Rejected |
 
 ### OD-8 — Identity lifecycle: rebinding and endpoint continuity  *(proposed decision, unresolved)*
 

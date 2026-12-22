@@ -882,3 +882,27 @@ card. No new Registry functionality may be added.
 
 **Consequences:** one extra loopback or HTTPS GET per order message. The order extension's presence is
 verified from the card the buyer reads, not assumed.
+
+## D-053 — Feature 004 LIVE demonstration target and non-Google participant
+**Status:** Accepted (owner, 2026-12-22; Feature 004, OD-7 option A and the demonstration target)
+
+- **Environments:** Google Cloud is the primary environment and runs the Personal Agent. The seller-side
+  Market Agent runs in an external non-Google environment, independently operated from the primary one,
+  with its own hosting, domain and verified AEN identity, catalog, prices and stock.
+- **Journey:** one LIVE run covers Registry discovery, remote A2A communication, negotiation with offers and
+  counteroffers, order placement, status and cancellation, with evidence that the buyer-to-seller operations
+  crossed the two environments.
+- **Scope:** one Market Agent is sufficient. No Supplier Agent, mandatory second Personal Agent, multi-seller
+  discovery, comparison, product search or selection, or fallback. No payment, AP2, x402, USDC settlement,
+  procurement or fulfillment implementation. Feature 001–003 contracts and behaviour are unchanged.
+- **Rationale** *(summarised from the owner's direction; the owner may amend it):* the demonstration shows a
+  real economic interaction between independently hosted agents, not only connectivity or a documented
+  portability claim, while staying cloud-agnostic (D-004).
+- **Alternatives:** no non-Google participant (OD-7 option B), rejected; a single cross-environment A2A
+  operation as the whole demonstration, rejected; a multi-seller or Supplier Agent scenario, left to future
+  capabilities.
+- **Consequences:** the demonstration needs hosting with two providers, and paid resources still need
+  explicit authorisation. Because existing discovery takes the first qualifying seller, no earlier
+  registered qualifying Market Agent may be ACTIVE during the run. The trust mechanism must work across the
+  two environments. OD-1 to OD-6 and OD-8 of Feature 004 stay open; this record does not decide whether the
+  external operator must be a different person.
