@@ -17,15 +17,16 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — **3 remain by design (limit reached):**
-      FR-011 / OD-1 (OIDC provider), FR-016 / OD-2 (agent token issuer and trust),
-      OD-3 (who owns the Registry, domains, certificates and infrastructure). The owner asked that
-      these not be chosen silently.
-- [ ] All owner decisions resolved — **OD-7 is approved (A); OD-1 to OD-6 and OD-8 are not accepted**
-- [ ] Requirements are testable and unambiguous — **partial**: FR-015, FR-016 and FR-018 cannot be fully
-      specified or executed until OD-2 is decided, and the FR-041 same-origin boundary stands until OD-8 is approved or changed
-- [x] Success criteria are measurable (SC-001 to SC-026); SC-019 and SC-023 need OD-2
-      before they can be executed
+- [ ] No [NEEDS CLARIFICATION] markers remain — **2 remain by design:** FR-011 / OD-1 (OIDC provider) and
+      OD-3 (who owns the Registry, domains, certificates and infrastructure). The owner asked that these not
+      be chosen silently.
+- [ ] All owner decisions resolved — **OD-2 (D, D-054) and OD-7 (A) are approved; OD-1, OD-3, OD-4, OD-5,
+      OD-6 and OD-8 are not accepted**
+- [ ] Requirements are testable and unambiguous — **partial**: the OD-2 signature profile's parameters are
+      not specified and the prerequisite feature (D-055) is not yet created (FR-015, FR-016, FR-018), and the
+      FR-041 same-origin boundary stands until OD-8 is approved or changed
+- [x] Success criteria are measurable (SC-001 to SC-026); SC-019 and SC-023 need the D-054 mechanism to be
+      specified and built before they can be executed
 - [x] Success criteria are technology-agnostic where they describe outcomes (SC-010 cites existing
       suite counts as a regression bound, not an implementation choice)
 - [x] All acceptance scenarios are defined (8 user stories)
@@ -43,13 +44,17 @@
 
 ## Refinement checks (2026-12-19)
 
-- [x] No Feature 001–003 contract change is introduced by this text (FR-024, FR-028); OD-2 and OD-8 have
-      options that would require an approved amendment
+- [x] No Feature 001–003 contract change is introduced by this text (FR-024, FR-028); the approved OD-2
+      direction's amendments are authorized for the prerequisite feature only (D-055), and OD-8 has an option
+      that would need another
 - [x] No Preview or Limited Preview service is a mandatory dependency (FR-042)
 - [x] The provider-independent AEN core is explicit (§1, FR-040, FR-041)
 - [x] Last City constraints are recorded without adding Feature 004 scope (§14)
-- [x] OD-7 is approved; OD-1 to OD-6 and OD-8 are unresolved; OD-6 and OD-8 are marked as proposed
-      decisions; the OD-8 deferral is recorded as a proposal awaiting approval
+- [x] OD-2 and OD-7 are approved; OD-1, OD-3, OD-4, OD-5, OD-6 and OD-8 are unresolved; OD-6 and OD-8 are
+      marked as proposed decisions; the OD-8 deferral is recorded as a proposal awaiting approval
+- [x] The approved target mechanism (D-054) is distinguished from the implemented D-036 mechanism
+- [x] The dependency on the approved, not yet created prerequisite feature is stated, with its A2A gate (passed,
+      D-057) and open key-recovery decision (D-055)
 - [x] Documented findings are separated from inferences and undocumented behaviour (§6, §15)
 - [x] Existing `truthLabel` meaning is preserved and deployment evidence is a separate status (§4,
       FR-028, SC-010, SC-026)
@@ -61,9 +66,11 @@
       kept separate from operator independence (OD-3 open) (§2, SC-004, SC-011)
 - [x] `READY` and `REMOTE_VERIFIED` are distinct; a placed order implies no payment or fulfillment
       (FR-029, FR-031, FR-038, SC-006, SC-012, SC-026)
-- [x] Authentication requirements do not select or assume a mechanism (FR-015 to FR-020)
+- [x] Authentication requirements state the approved OD-2 mechanism and leave its unspecified parameters
+      visible (FR-015 to FR-020, D-054)
 - [x] Container, Dockerfile and orchestration requirements are distinguished; OD-4 stays unresolved
-- [x] FR-018 covers token-based and issuer-less mechanisms; OD-2 compares them and selects none
+- [x] FR-018 states the properties of the approved signed-request profile; A2A compatibility of the D-056
+      design is validated with the tested Python SDK only (D-057, R-17)
 - [ ] External findings independently verified — **partly**: only the two Cloud Run deployment pages cited in
       OD-4 were checked; the rest is from the owner-supplied research report and the owner's Visa TAP
       review
@@ -86,10 +93,10 @@ One item per requirement: the observable outcome that accepts it, and the succes
 - [x] **FR-012**: The mock principal cannot be enabled; a substitute shows `LOCAL_ONLY`. (SC-006, SC-013)
 - [x] **FR-013**: An expired credential gives a clear error and renewal leaks no secret. (SC-009, SC-014)
 - [x] **FR-014**: An owner credential presented as an agent credential is rejected. (SC-014)
-- [ ] **FR-015**: Only a configured, correctly addressed, unexpired caller is accepted (mechanism waits on OD-2). (SC-003, SC-023)
-- [ ] **FR-016**: The trust relationship is documented, explicit and visible in events (waits on OD-2). (SC-017, SC-023, SC-024)
+- [ ] **FR-015**: Only a configured, correctly addressed, unexpired caller is accepted (profile parameters and prerequisite feature pending, D-054, D-055). (SC-003, SC-023)
+- [ ] **FR-016**: The trust relationship is documented, explicit and visible in events (profile parameters and prerequisite feature pending, D-054, D-055). (SC-017, SC-023, SC-024)
 - [x] **FR-017**: An Agent ID in a message never changes the authenticated caller. (SC-014)
-- [ ] **FR-018**: Sender, binding, integrity, audience or context and replay protection are each shown by accept and reject cases (waits on OD-2). (SC-003, SC-007, SC-023)
+- [ ] **FR-018**: Sender, binding, integrity, audience or context and replay protection are each shown by accept and reject cases (profile parameters and prerequisite feature pending, D-054, D-055). (SC-003, SC-007, SC-023)
 - [x] **FR-019**: No private key appears in any output; rotation and remaining validity are documented. (SC-009, SC-017)
 - [x] **FR-020**: Each rejection reason produces an event without the credential. (SC-003, SC-009)
 - [x] **FR-021**: A deactivated or unknown seller receives nothing; `ACTIVE` is re-checked per message. (SC-002)
@@ -112,21 +119,22 @@ One item per requirement: the observable outcome that accepts it, and the succes
 - [x] **FR-038**: The export has every run field, including the initiating agent and each agent's declared environment, with evidence from both sides; no `REMOTE_VERIFIED` without a successful remote A2A operation. (SC-009, SC-011, SC-026)
 - [x] **FR-039**: Documentation review finds no unverified claim and lists limitations. (SC-017)
 - [x] **FR-040**: The acceptance outcome is the whole journey from one build, Personal Agent in Google Cloud and Market Agent external, every buyer-initiated A2A operation `REMOTE_VERIFIED`; no Google-only core dependency (OD-7, D-053). (SC-004, SC-011)
-- [ ] **FR-041**: Identity survives restart, principal-preserving recreation and origin change; claims and unbound replacement identities are rejected as callers; the missing endpoint identity continuity is documented (pending OD-8; mechanism waits on OD-2). (SC-017, SC-019)
+- [ ] **FR-041**: Identity survives restart, principal-preserving recreation and origin change; claims and unbound replacement identities are rejected as callers; the missing endpoint identity continuity is documented (pending OD-8; D-054 key binding not yet built). (SC-017, SC-019)
 - [x] **FR-042**: No Preview item is required or used by the run. (SC-020)
 - [x] **FR-043**: State survives restart and redeployment; Market stock and last-unit behaviour hold. (SC-021)
 - [x] **FR-044**: Report and export show fulfillment `SIMULATED` and payments `FUTURE` / `NOT_IMPLEMENTED`. (SC-012)
 - [x] **FR-045**: A database check is recorded for Cloud SQL, or `NOT APPLICABLE` plus the alternative's result. (SC-018)
 
 A checked box means the specification defines an observable acceptance outcome, not that anything was
-implemented or tested. Unchecked boxes wait on an owner decision. The mapping was reviewed by reading each
+implemented or tested. Unchecked boxes wait on an owner decision or on what follows from one. The mapping was reviewed by reading each
 criterion against its requirement; that is the author's judgement, not an independent review.
 
 ## Notes
 
 - Two further items (OD-4 minimum deployment model, OD-5 minimum LIVE demonstration requirements) are
   **proposals** awaiting owner confirmation, not unresolved markers.
-- Do not run `/speckit-plan` until OD-1, OD-2 and OD-3 are answered (`/speckit-clarify` stage). OD-6
+- Do not run `/speckit-plan` until OD-1 and OD-3 are answered (`/speckit-clarify` stage). Feature 004
+  implementation waits for the prerequisite feature (D-055). OD-6
   also shapes the plan and is proposed for the same stage, as is OD-8. OD-7 and the demonstration target
   (D-053) are approved; the rest of OD-5 stays open.
 - Nothing in this specification was verified against a real external service. All "what exists today"

@@ -4,14 +4,18 @@
 **Feature Directory:** `specs/004-independent-agent-hosting`
 **Feature Branch:** `feature/004-independent-agent-hosting`
 **Created:** 2026-12-18
-**Status:** Draft — specified and refined. One owner decision is approved (OD-7), as is the LIVE demonstration target (§2, D-053). Seven are open: OD-1,
-OD-2, OD-3 (`[NEEDS CLARIFICATION]`), OD-4, OD-5 (proposals), OD-6, OD-8 (proposed decisions). No plan,
-tasks or code exist yet.
+**Status:** Draft — specified and refined. Approved: OD-2 (D-054, signed requests; architectural direction,
+not implemented), its delivery in a prerequisite feature (D-055), OD-7 and the LIVE demonstration target (§2,
+D-053). The prerequisite's A2A v1.0.1 pre-planning gate is passed for the tested Python SDK (D-057). Six decisions are open: OD-1, OD-3
+(`[NEEDS CLARIFICATION]`), OD-4, OD-5 (proposals), OD-6, OD-8 (proposed decisions). No plan, tasks or code
+exist yet.
 **Priority:** P0 (the "independently operated infrastructure" milestone of the demonstration roadmap)
 **Depends on:**
 - Feature 001 — Agent Registration & Discovery (merged).
 - Feature 002 — A2A Agent Interaction & Negotiation (merged).
 - Feature 003 — Order Management (merged; `main` at `1a892b5`).
+- Prerequisite Identity & Security feature delivering Direct Signed Requests (D-055; approved, **not yet
+  created or numbered**). Required before Feature 004 implementation.
 
 Their capabilities are reused, not recreated.
 
@@ -62,7 +66,11 @@ same way across real network boundaries.
 
 The table shows that most security-critical logic is already production-shaped. The gaps are the
 **operational links**: something must be hosted, named, certified and connected, and the trust anchors
-(OIDC provider, token issuer) must be chosen and operated by someone.
+(an OIDC provider and an agent authentication mechanism) must be chosen and operated by someone.
+
+*Approved target versus implemented today:* the table describes the code at `1a892b5`, where agents
+authenticate with the D-036 Bearer JWT. The approved target is signed requests without a token issuer
+(OD-2, D-054). **It is not implemented**, and the Feature 002 contracts are unchanged.
 
 ### Long-term architectural objectives (owner direction, 2026-12-19)
 
@@ -90,7 +98,7 @@ do not add Google integrations or Last City features to Feature 004.
    and the Registry labels that proof `LIVE`.
 3. Owners authenticate to the Registry with a **real OIDC identity**, not a mock principal.
 4. The Market Agent accepts a remote Personal Agent only through a **documented, configured
-   authentication and identity-binding mechanism** (OD-2), and rejects every other caller.
+   authentication and identity-binding mechanism** (OD-2: signed requests, D-054), and rejects every other caller.
 5. A Personal Agent discovers a Market Agent **only through the Registry** and validates its **live,
    remotely fetched Agent Card** before sending anything.
 6. Claims are **honest and separated**: operation truth labels keep their Feature 001–003 meaning, and
@@ -184,14 +192,14 @@ qualifying interface and tries no other.
 | **Personal Agent** | Buyer client. Client-only for A2A: no inbound A2A listener; outbound HTTPS to the Registry, the token source (if any) and the Market Agent. It must be `ACTIVE` in the Registry, so its own eligible hostname must serve its Agent Card over HTTPS and carry the DNS TXT proof. |
 | **Market Agent** | Seller agent. The only agent that needs a **public inbound A2A endpoint**. |
 | **Registry** | Technical identity and discovery authority (D-003, D-011). Needs a public HTTPS API for owners and agents, and **outbound** access to fetch Agent Cards and read DNS TXT records. Never carries A2A traffic. |
-| **Token issuer** | Issues short-lived agent-to-agent tokens after the Registry confirms the caller's owner and that the agent is ACTIVE (D-036). Who hosts it, and whether it exists at all, is decision **OD-2**. |
+| **Token issuer** | Exists today (D-036): issues short-lived agent tokens after the Registry confirms the caller's owner and that the agent is ACTIVE. It is **not a component of the approved target** (OD-2, D-054). |
 | **OIDC provider** | External identity provider that authenticates owners. Which one is decision **OD-1**. |
 | **DNS and certificate authorities** | Existing internet infrastructure. Who owns the names and certificates is decision **OD-3**. |
 
-Minimum topology implied by the existing code: **Registry (public HTTPS)**, **token issuer (public
-HTTPS, if OD-2 keeps one)**, **Market Agent (public HTTPS at its own hostname)**, and a **Personal Agent
-with outbound access whose Agent Card is served over HTTPS at its own hostname**. The OIDC provider is an
-external dependency.
+Minimum topology of the approved target: **Registry (public HTTPS)**, holding the agents' public key
+bindings, **Market Agent (public HTTPS at its own hostname)**, and a **Personal Agent with outbound access
+whose Agent Card is served over HTTPS at its own hostname**. No token issuer is required (D-054). The code
+at `1a892b5` still needs the D-036 issuer. The OIDC provider is an external dependency.
 
 *Correction of an earlier draft:* Feature 002 issues a token only to a caller that is `ACTIVE`
 (D-036), and Feature 001 activates an agent only after DNS and Agent Card verification. The Personal
@@ -205,7 +213,7 @@ proposed here.
 | Human owner identity | The person who owns an agent in the Registry | OIDC `(issuer, subject)`; provider is OD-1 |
 | Workload identity | A running deployment on some infrastructure | Optional and provider-specific (for example Google Agent Identity, SPIFFE-based) |
 | Canonical AEN Agent identity | The agent in AEN's domain model | AEN Agent ID, assigned and controlled by the AEN Registry only |
-| A2A request authentication | The caller of one request | Short-lived agent token (D-036); issuer and trust are OD-2 |
+| A2A request authentication | The caller of one request | Approved: request signature under a key the Registry binds to the AEN Agent ID (OD-2, D-054). Implemented today: short-lived agent token (D-036) |
 
 None of these substitutes for another. A workload principal can change when a workload is recreated;
 the AEN Agent ID does not.
@@ -229,6 +237,9 @@ are **not** reopened:
   audience; the Market Agent trusts exactly one configured issuer URL.
 - D-043: isolated per-process configuration, `0600` files for owner credentials, no secrets in source.
 - D-052: a live Agent Card check precedes every order message.
+
+*Note (2026-12-22):* D-054 later approved signed requests as the target mechanism. D-036 and D-044 still
+describe the implemented mechanism and have not been amended.
 
 Open decisions are in §12. They are **proposals, not decisions**, until the owner answers.
 
@@ -256,6 +267,23 @@ authorization, and caller-side verification of remote endpoint identity continui
   Personal Agent in Google Cloud and the Market Agent in an external non-Google environment. This fixes the
   roles that the OD-7 approval had left open. OD-1 to OD-6 and OD-8 remain unresolved, including OD-5's
   other items and whether the external operator must be a different person (OD-3).
+- **OD-2 approved, option D (D-054):** direct signed requests under an AEN-specific RFC 9421 profile; no
+  mandatory token issuer. This approves the architectural direction only. Still open: whether a prerequisite
+  feature amends Features 001 and 002; owner-authorized key rotation and recovery (OD-8); whether the
+  Registry operator is accepted as root of trust for the LIVE demonstration; OD-1; OD-3.
+- **Prerequisite feature approved (D-055):** a separate Identity & Security feature delivers Direct Signed
+  Requests before Feature 004 implementation, with limited amendments to Features 001–003. A2A v1.0.1
+  compatibility is a mandatory pre-planning gate. One active key per agent, with proof of possession. Key
+  rotation and recovery must be decided before that feature is clarified. Root of trust, OD-1, OD-3 and OD-8
+  stay open.
+- **Discovery contract approved in principle (D-056)** for the prerequisite feature: a required versioned
+  A2A extension (authoritative) and an `AEN-Signature` HTTP authentication scheme in the card's security
+  fields; RFC 9421 for signing; -32008 then 401 with `WWW-Authenticate` and `Accept-Signature`. The A2A
+  compatibility gate had not been passed when this was approved.
+- **A2A pre-planning gate PASSED (D-057):** bidirectional interoperability of the D-056 design was demonstrated
+  with the independent Python SDK (`a2a-sdk` 1.4.1); this is not a claim about other A2A implementations.
+  Nothing is implemented. For the future implementation, `AEN-Signature` is compared case-insensitively and
+  duplicate `Authorization` headers are rejected. Whether the signature must cover `Authorization` is open.
 
 ---
 
@@ -324,7 +352,7 @@ check and reports the seller's identity, origin and proof label, without sending
 
 ### User Story 3 — Remote agents authenticate each other through an explicit trust relationship (Priority: P1)
 
-The Market Agent accepts only callers that authenticate through the **configured mechanism** (OD-2) and
+The Market Agent accepts only callers that authenticate through the **configured mechanism** (OD-2, D-054) and
 are bound to a canonical AEN Agent ID, and rejects everything else. The Registry never relays a message,
 and the way trust is established is documented and observable.
 
@@ -360,7 +388,7 @@ exactly as it did locally, and the timeline on both sides shows the interaction 
 **Why this priority**: This is the milestone's proof. It shows that nothing in Features 002–003 silently
 depended on loopback.
 
-**Independent Test**: The quickstart scenario of Feature 003 is re-run with the Registry, issuer, Market
+**Independent Test**: The quickstart scenario of Feature 003 is re-run with the Registry, Market
 Agent and Personal Agent on separate hosts; the observable results match the loopback results, and the
 seller's stock goes N → N−q → N. In the LIVE demonstration the Personal Agent is in Google Cloud and the
 Market Agent is external (§2).
@@ -438,7 +466,7 @@ unconfirmed state that reconciles later, with no state corruption.
    silently re-labelled (D-012).
 3. **Given** the Market Agent restarts mid-negotiation, **When** the buyer retries, **Then** persisted
    state and the existing replay rules apply (Feature 002/003).
-4. **Given** the token source or Registry is unreachable, **When** an interaction needs them, **Then**
+4. **Given** the Registry, or another dependency of authentication, is unreachable, **When** an interaction needs it, **Then**
    it fails closed before any business message is sent.
 
 ---
@@ -505,7 +533,8 @@ across clouds.
   owner-triggered and the existing attempt limits apply (D-012).
 - **OIDC token expiry during a long session:** CLIs holding a static owner credential stop working when
   it expires; the behaviour must be a clear authentication failure, not a silent downgrade.
-- **Token issuer key rotation or restart** while tokens are in flight (D-036 bounded window).
+- **A key binding is removed, or an agent restarts,** while signed requests are in flight (D-054). For the
+  implemented D-036 mechanism: issuer key rotation or restart while tokens are in flight (bounded window).
 - **Clock skew** between independently run hosts affecting 300-second tokens, offer expiry and the
   24-hour order window.
 - **Certificate chain, SNI or hostname mismatch** between the certificate and the verified hostname.
@@ -578,9 +607,9 @@ across clouds.
 - **FR-015**: A Market Agent MUST accept an A2A call only if it is authenticated by a trust relationship
   the Market Agent's operator has explicitly configured, is intended for that Market Agent's own AEN
   Agent ID, and is within its validity.
-- **FR-016**: The authentication trust relationship between agents
-  ([NEEDS CLARIFICATION: which mechanism, and who issues credentials if it uses an issuer — see OD-2])
-  MUST be documented, configured explicitly, and observable in events.
+- **FR-016**: The authentication trust relationship between agents is the signed-request profile approved in
+  OD-2 (D-054), with the AEN Registry as the authority that binds public keys to AEN Agent IDs. It MUST be
+  documented, configured explicitly (including which Registry the agent trusts), and observable in events.
 - **FR-017**: The caller's identity MUST come only from the authenticated binding; an AEN Agent ID in a
   message body or Agent Card is never authentication (existing rule, retained).
 - **FR-018**: A Market Agent MUST NOT act on an A2A request unless the mechanism selected in OD-2 has
@@ -595,13 +624,29 @@ across clouds.
 
   The sending agent MUST be `ACTIVE` as last confirmed by the mechanism, with any staleness window
   documented. If any of these cannot be established, including because a needed dependency is
-  unreachable, the request MUST be refused with no state change. No central token issuer is assumed:
-  - a token-based mechanism MUST validate the applicable issuer, signature, audience, subject and expiry
-    (and not-before where present), and MUST document its revocation behaviour, including its absence;
-  - an issuer-less request-signing mechanism MUST define public-key discovery, the trusted binding of a key
-    to the AEN Agent ID, signature verification (including which parts of the request are covered), replay
-    protection, and how owner-authorized key replacement and removal would work (same-origin replacement
-    is not supported in Feature 004, FR-041).
+  unreachable, the request MUST be refused with no state change.
+
+  Under the approved mechanism (OD-2, D-054), an AEN-specific HTTP Message Signatures (RFC 9421) profile:
+  - each calling agent signs its outgoing A2A requests with its own private key, whose public key its owner
+    authorized for its AEN Agent ID in the Registry;
+  - the receiver resolves that key from the Registry by the claimed AEN Agent ID and verifies the signature,
+    the Agent ID, the target and the authorization conditions itself;
+  - the signature MUST cover the HTTP method, target URI, `Content-Digest`, content type, A2A version, the
+    relevant security extension headers and the target Agent ID, and the receiver MUST check the digest
+    against the body;
+  - creation time, expiry, nonce, key identifier and replay protection are mandatory;
+  - the signature algorithm comes from the registered key's policy, never from the request;
+  - no central token issuer is a mandatory component.
+
+  The failure behaviour is approved in principle (D-056):
+  - a required extension that is not supported or activated is answered with `ExtensionSupportRequiredError`
+    (-32008);
+  - once the extension is activated, a missing or invalid signature is answered with HTTP 401 with
+    `WWW-Authenticate` and `Accept-Signature`.
+
+  Algorithms, validity window, clock tolerance, the exact header list (including whether the signature must
+  cover `Authorization`), nonce retention and the remaining error-response details, such as response bodies
+  and challenge parameters, are not yet specified.
 
   Human owner identity, workload identity, canonical AEN Agent identity and A2A request authentication
   stay separate (§3): establishing one MUST NOT by itself establish another. The selected mechanism's
@@ -612,7 +657,8 @@ across clouds.
   issued credentials, MUST be documented, and immediate revocation MUST NOT be claimed unless the selected
   mechanism provides it.
 - **FR-020**: Each rejected authentication (expired, wrong audience, untrusted source, invalid signature,
-  unknown key, wrong binding) MUST record an observable event without storing the credential or any secret.
+  unknown key, wrong binding, and for signed requests also replay, digest mismatch, a missing covered
+  component or wrong target) MUST record an observable event without storing the credential or any secret.
 
 **Discovery and card validation**
 
@@ -630,7 +676,8 @@ across clouds.
 
 - **FR-024**: Negotiation, order placement, order status and order cancellation MUST work between
   independently hosted agents with the same request, response, error and idempotency semantics defined
-  in Features 002 and 003, with no change to those contracts.
+  in Features 002 and 003, with no change to those contracts. The authentication amendments of D-055 belong
+  to the prerequisite feature, not this one, and preserve negotiation and order behaviour.
 - **FR-025**: The D-051 reconciliation rules (stored unconfirmed messages, bounded retries, resend by
   `order status`) MUST hold over real network failures, including lost answers and timeouts.
 - **FR-026**: The system MUST NOT route, proxy, store or inspect A2A message content in the Registry or
@@ -722,20 +769,20 @@ across clouds.
      controlling the same DNS hostname or holding a valid TLS certificate. Where a deployment produces a
      new identity that would need rebinding, authentication MUST fail closed until an explicit
      owner-authorized rebinding mechanism exists.
-  8. Existing trusted identities, and the expiry and revocation behaviour of their credentials, are
-     governed by the mechanism selected in OD-2. Remaining validity MUST be documented, and immediate
+  8. An agent's trusted identity, as a caller, is the key bound to its AEN Agent ID in the Registry (OD-2,
+     D-054). Signature validity and the effect of removing a key MUST be documented, and immediate
      revocation MUST NOT be claimed without evidence.
 
   Items 6 and 7 concern how an agent authenticates as a caller.
 
-  **Routine renewal is not identity replacement:** renewing an access token or owner credential for the
-  same principal, renewing a TLS certificate for the same verified hostname, and rotating a token issuer's
-  signing key. Issuer key rotation is routine **only** when the issuer identity is unchanged and the new key
-  is introduced through an already trusted key-discovery or rotation mechanism. A change of issuer or of the
-  trust relationship is identity replacement. No other key replacement is supported by this paragraph; in
-  particular, replacing an agent's own authentication key falls under item 6.
+  **Routine renewal is not identity replacement:** renewing an owner credential for the same principal and
+  renewing a TLS certificate for the same verified hostname. Replacing an agent's own signing key is not
+  routine renewal and falls under item 6. Whether owner-authorized key rotation and recovery are supported,
+  including registering a key after removal, is **open**: a separate owner decision, required before the
+  prerequisite feature is clarified (D-055), that bears on OD-8.
 
-  **Recreated workloads:** recreation is supported when the existing trusted principal is preserved. A
+  **Recreated workloads:** recreation is supported when the existing trusted principal (under D-054, the agent's
+  private key) is preserved. A
   recreation or replacement that yields a different principal needs an identity lifecycle operation that
   Feature 004 does not implement, so item 7 applies. This holds for any provider.
 
@@ -767,8 +814,10 @@ across clouds.
   an agent. Independent operators share no infrastructure.
 - **Owner identity**: the verified `(issuer, subject)` pair of an OIDC token (existing Principal).
 - **Trust configuration**: the explicit, per-agent statement of which authentication sources (for example
-  token issuers or public keys) and which Registry an agent trusts (extends the single `AEN_AGENT_TOKEN_ISSUER_URL` of D-044; shape depends on OD-2).
+  public keys) and which Registry an agent trusts. Today it is the single `AEN_AGENT_TOKEN_ISSUER_URL` of D-044; the configuration for the D-054 target is not yet specified.
 - **Agent token**: the short-lived caller credential used today (existing, D-036).
+- **Agent key binding** (approved target, D-054): the owner-authorized public key and its algorithm policy,
+  associated with one AEN Agent ID in the Registry. Not implemented.
 - **Operation truth label**: the existing `truthLabel` or proof label; unchanged by this feature.
 - **Deployment evidence status**: `LOCAL_ONLY`, `READY`, `REMOTE_VERIFIED`, `NOT_VERIFIED` or `FAILED`.
 - **Demonstration run**: one bounded execution with a unique run ID.
@@ -833,8 +882,9 @@ rows (FR-044).
 | Order extension, live card check before order messages, atomic stock, idempotency, reconciliation, cancellation | 003 | Remote order placement, status and cancellation |
 
 **Expected change surface (proposal, not a plan):** the Registry needs a production run shape (FR-006);
-the authentication model may change depending on OD-2 (the Market Agent's single-issuer trust and the
-issuer's in-memory key are today's behaviour); owner-credential handling needs an expiry story (FR-013);
+agent authentication changes to signed requests (OD-2, D-054), which needs a Registry key binding
+(Feature 001) and new authentication (Feature 002), delivered by the prerequisite feature (D-055);
+owner-credential handling needs an expiry story (FR-013);
 a readiness check and evidence export are new (FR-029, FR-038); same-origin rebinding is proposed for deferral (OD-8). Features 002–003 message contracts MUST
 NOT change (FR-024).
 
@@ -907,7 +957,8 @@ product search or selection, fallback between sellers, and all Last City feature
   every message. (US2, FR-021, FR-036)
 - **SC-003**: Every one of these is rejected by the Market Agent with no state change and an observable
   event: no credential, expired, not yet valid, wrong audience, untrusted source, bad signature, wrong
-  identity binding; and a replayed request causes no second state change. (US3, FR-018)
+  identity binding; an altered body or other covered component, or a missing required one; and a replayed request
+  causes no second state change. (US3, FR-018)
 - **SC-004**: In one owner-initiated LIVE demonstration run, with the Personal Agent in Google Cloud and the
   Market Agent in an external non-Google environment and the §2 run preconditions met, the complete journey
   succeeds in order: the Registry
@@ -936,7 +987,8 @@ product search or selection, fallback between sellers, and all Last City feature
   FR-033)
 - **SC-010**: Features 001–003 automated suites (Registry 544, agents 703 at `1a892b5`) still pass
   unchanged except for amendments recorded and approved in the plan, and their payload schemas, including
-  `truthLabel` values, are unchanged.
+  `truthLabel` values, are unchanged. The prerequisite feature's authentication amendments (D-055) are
+  recorded and verified there.
 - **SC-011**: The evidence of the SC-004 run shows that the journey crossed providers: agent artifacts built
   from one commit ran the Personal Agent in Google Cloud and the Market Agent in an external non-Google
   environment independent of it (§2), with configuration and hosting differences only. All A2A requests of
@@ -1026,8 +1078,8 @@ product search or selection, fallback between sellers, and all Last City feature
 - Operators can obtain a DNS name they control and a publicly trusted TLS certificate for it; the
   mechanism is theirs (OD-3).
 - The Registry will be hosted somewhere reachable from the internet for the verification run (OD-3).
-- The existing Registry owner-lookup and issuer-forwarding design (D-036) is sufficient for owner
-  authentication once a real OIDC provider supplies the tokens.
+- The existing Registry owner authentication (OIDC) is sufficient for the owner to authorize an agent's
+  public key once a real provider supplies the tokens (OD-1). The key binding itself does not exist yet.
 - Verifying against real services is an **owner-run** activity outside automated tests, recorded as
   evidence (FR-035).
 - Node 26.13.1 and the repository's existing build and start commands remain the runtime for agents;
@@ -1039,12 +1091,12 @@ product search or selection, fallback between sellers, and all Last City feature
 
 | ID | Risk | Mitigation direction |
 |---|---|---|
-| R-1 | Issuer trust is single-issuer and key rotates on restart; independent operators cannot coordinate a shared issuer without an agreed anchor | Decide OD-2 first; document the acceptance window; test rotation |
+| R-1 | Signed requests (D-054) do not exist yet; until the prerequisite feature (D-055) is delivered only the D-036 issuer mechanism exists | Deliver the prerequisite before Feature 004 implementation |
 | R-2 | A real OIDC provider's token lifetime and claims may not suit the Registry's one-audience, one-JWKS-URL verifier or the CLIs' static credential | Choose provider (OD-1) against these constraints; design an expiry story (FR-013) |
 | R-3 | The Registry has never run in a production-like profile with real DNS, OIDC and HTTPS; latent defects are likely | Treat FR-006 as real work; run the readiness check early |
 | R-4 | Real DNS propagation, certificate issuance and rate limits make verification slow and flaky | Owner-triggered attempts with existing limits; runbook with waits and checks |
 | R-5 | Agents behind NAT/corporate firewalls cannot take part | Out of scope; document the requirement; defer relay patterns |
-| R-6 | Clock skew between independent hosts breaks 300 s tokens and windows | Explicit tolerance, skew diagnostics, documented NTP expectation |
+| R-6 | Clock skew between independent hosts breaks signature validity windows and other timed windows | Explicit tolerance, skew diagnostics, documented NTP expectation |
 | R-7 | Presenting a local or merely configured setup as remote communication | Separate deployment statuses; `REMOTE_VERIFIED` only with run evidence; records never rewritten |
 | R-8 | Real services cannot be used in automated tests, so the headline claims rest on an owner-run procedure | Record evidence, keep the procedure repeatable, extend the secret sweep to it |
 | R-9 | Scope creep into deployment automation, orchestration or relays | §7 and §11 gates; every component justified against a named FR |
@@ -1053,6 +1105,9 @@ product search or selection, fallback between sellers, and all Last City feature
 | R-12 | SQLite state is lost or corrupted on an unsuitable hosted runtime | FR-043; decide OD-6 before planning deployment |
 | R-13 | Firebase's documented key endpoint (X.509 certificate map) may not work with the Registry's JWKS verifier | Verify compatibility before OD-1 can rely on it |
 | R-14 | Preview features or undocumented behaviour change under the demonstration | Keep them optional (FR-042); re-check sources before planning |
+| R-15 | A stolen agent private key allows impersonation until the key is effectively revoked | Protected key storage; audited removal; decide rotation and recovery (bears on OD-8) |
+| R-16 | The Registry is the key-binding authority: whoever controls it can substitute a key | Document the trust assumption; acceptance for the LIVE demonstration is open |
+| R-17 | A2A v1.0.1 compatibility of the D-056 design is validated only with the tested Python SDK (D-057, gate passed). Other A2A implementations, TLS and proxies, separate hosts and the other limitations listed in D-057 are untested, and the SDK does not implement the design without add-on code | Keep D-057's limitations visible; test them in the prerequisite feature and before relying on another implementation |
 
 ## 9. Deferred items
 
@@ -1083,7 +1138,7 @@ specification and their default status:
 | Registry production run shape and documented deployment | FR-006 | **Required** |
 | Preflight readiness check and run evidence export | FR-029, FR-038 | **Required** |
 | Owner-credential expiry handling | FR-013 | **Required** (shape open) |
-| Agent authentication and trust change (shape depends on the mechanism) | FR-015, FR-016 | **Required** (shape: OD-2) |
+| Signed-request authentication and Registry key binding (D-054) | FR-015, FR-016, FR-018 | **Required**; delivered by the prerequisite feature (D-055) |
 | TLS termination component (reverse proxy or in-process) | FR-003, FR-004 | Required capability; implementation is a plan-level choice |
 | Container images or process supervision | FR-001, FR-040 | Depends on the target (OD-4): Cloud Run needs an image (no Dockerfile required); a VM can run native processes; orchestration is not required |
 | External load balancer (where Cloud Run is selected) | FR-003, FR-004 | Conditional on the deployment model; paid, needs authorisation |
@@ -1098,7 +1153,7 @@ each is a **proposal**, labelled as such, and becomes a decision only when the o
 | Decision | Question | State |
 |---|---|---|
 | OD-1 | Which OIDC provider authenticates human owners? | Unresolved |
-| OD-2 | Which agent-to-agent issuer and trust model? | Unresolved |
+| OD-2 | Which agent-to-agent issuer and trust model? | **Approved: D, signed requests** (direction; not implemented) |
 | OD-3 | Who owns the Registry, domains, certificates and infrastructure? | Unresolved |
 | OD-4 | What is the minimum deployment model? | Unresolved (proposal) |
 | OD-5 | What is the minimum repeatable LIVE demonstration? | Unresolved (proposal; journey and placement approved, D-053) |
@@ -1126,12 +1181,27 @@ only and stays separate from agent-to-agent authentication (FR-014).
 *Proposal (not a decision):* **A or C**, whichever the owner can use without operating a new service,
 chosen after checking that it can issue tokens with a configurable audience and a stable `sub`.
 
-### OD-2 — Agent-to-agent token issuer and trust  `[NEEDS CLARIFICATION]`
+### OD-2 — Agent-to-agent token issuer and trust  *(APPROVED / RESOLVED: option D)*
 
-*Classification: decision required (security and architecture; affects FR-015, FR-016, FR-018, FR-019,
-R-1).*
+*Classification: owner decision (security and architecture), approved 2026-12-22; affects FR-015, FR-016,
+FR-018, FR-019, FR-041, SC-003, SC-019, SC-023. Recorded in D-054.*
 
-Today a local issuer holds an in-memory key and the Market Agent trusts one configured issuer URL.
+**Decision:** option D. AEN agent-to-agent authentication uses an AEN-specific HTTP Message Signatures
+(RFC 9421) profile, with owner-authorized public keys bound to AEN Agent IDs in the Registry and no mandatory
+token issuer. The required properties are listed in FR-018.
+
+- This approves the **architectural direction, not implementation**. The code still uses D-036.
+- Seller responses are **not** thereby signed. TLS remains required.
+- Endpoint identity continuity and same-origin rebinding are **not** solved (OD-8).
+- Whoever holds a private key can act as that agent until the key is effectively revoked.
+- The Registry is the authoritative identity-to-public-key binding authority. AEN is not made trustless or
+  decentralized.
+- Delivering this needs changes to Features 001 and 002, and to Feature 003 authentication documentation.
+  D-054 did not authorize them; **D-055 does, only for the separate prerequisite feature**. FR-024 and D-053
+  still apply to Feature 004.
+
+Today a local issuer holds an in-memory key and the Market Agent trusts one configured issuer URL. The options
+considered:
 
 | Option | Description | Trade-offs |
 |---|---|---|
@@ -1167,37 +1237,33 @@ for option D, supplied by the owner and **not independently verified here**. AEN
 directory as its Registry, does not assume Visa's implementation is fully decentralized, adds no Visa
 dependency, does not implement TAP in Feature 004, and does not conflate TAP with MPP, AP2 or x402.
 
-**Proposed provider-independent trust direction** (not accepted): explicit issuer configuration;
-explicit binding from token subject to AEN Agent ID; audience validation; expiry and signature
-validation; clear separation of human and machine tokens.
+**Outcome:** D is approved. A, B, C and E were not selected. Two hybrids raised in the review were also not
+selected: an issuer that authenticates agents by their registered key (F1), and the same with DPoP-bound
+tokens checked against the Registry key (F2). TAP is not adopted; using RFC 9421 does not implement it.
 
-**Contract constraint:** the Feature 002 contracts require an HTTP Bearer JWT (`aenAgentToken`) whose
-subject is the caller's identity, and D-036 makes that subject the AEN Agent ID. Options that keep this
-shape fit. Options that do not (issuer-less request signing, or a provider token whose subject is not the
-AEN Agent ID without an exchange step) would need an owner-approved amendment to Feature 002 and D-036,
-because FR-024 forbids changing those contracts. All options may still be evaluated.
+**Delivery (D-055):** a separate prerequisite Identity & Security feature, before Feature 004
+implementation, with a mandatory A2A v1.0.1 compatibility gate before its planning: the profile is declared
+through a versioned, required AEN-specific Agent Card extension if that is the compatible approach (RFC 9421
+is not a native A2A `SecurityScheme`), its interaction with card security declarations, extension negotiation
+and required-extension behaviour is confirmed, and it is tested against an independent A2A implementation.
+That gate is **passed** for the tested Python SDK (D-056 design, D-057).
 
-**Still open:** whether AEN should support an issuer-independent signed-request trust model in addition to
-issuer-based tokens; the initial identity provider; the initial agent-token issuer; whether Feature 004
-implements one external issuer or full multi-issuer federation; and issuer key rotation and durable key
-management.
-
-*Proposal (not a decision):* **A** for the minimum demonstration, with the trust configuration shaped so
-that B can follow, because it changes the least of Features 001–003 and gives independent operators a
-single documented anchor. This is a recommendation only.
+**Still open:** owner-authorized key rotation and recovery (required before the prerequisite is clarified;
+bears on OD-8); whether the Registry operator is accepted as root of trust for the LIVE demonstration; who
+operates it (OD-3); the OIDC provider (OD-1).
 
 ### OD-3 — Ownership of the Registry, domains, certificates and infrastructure  `[NEEDS CLARIFICATION]`
 
 *Classification: decision required (scope and operations; affects FR-001, FR-003, FR-006, SC-008).*
 
-Someone must host a public Registry (with its database), a token issuer (if OD-2 keeps one), at least
+Someone must host a public Registry (with its database; no token issuer is required under D-054), at least
 one Market Agent, and a Personal Agent, each with names and certificates.
 
 | Option | Description | Trade-offs |
 |---|---|---|
-| A | The project owner hosts the Registry and the issuer; a second independent party hosts the Market Agent | Most convincing independence; needs a willing second party and a coordination runbook |
+| A | The project owner hosts the Registry; a second independent party hosts the Market Agent | Most convincing independence; needs a willing second party and a coordination runbook |
 | B | The project owner hosts everything on separate accounts, hosts and domains that share no infrastructure | Fully controllable and repeatable; independence is demonstrated by separation, not by a different person |
-| C | A hybrid: owner hosts Registry, issuer and one agent; a volunteer or colleague hosts another agent | Between A and B; depends on availability |
+| C | A hybrid: owner hosts Registry and one agent; a volunteer or colleague hosts another agent | Between A and B; depends on availability |
 
 *Constraint from OD-7 and D-053:* the Market Agent runs in an external non-Google environment independently
 operated from the primary Google Cloud environment, and the Personal Agent runs in Google Cloud. Whether the
@@ -1241,11 +1307,11 @@ status and cancellation in one run, with evidence that the operations crossed th
 SC-011).
 
 **Already binding (D-042, C-016), not reopened by this decision:** real DNS TXT ownership verification, real
-HTTPS endpoints and real owner OIDC identity (which provider is OD-1).
+HTTPS endpoints and real owner OIDC identity (which provider is OD-1). The agent authentication mechanism is
+decided separately (OD-2, D-054).
 
 **Still proposed, not decided as part of this definition:** (1) a public HTTPS Registry in a production-like
-profile; (2) the token trust of OD-2; (3) the preflight reporting `READY` before the run; (4) an exported
-evidence record; (5) a runbook another person can follow. Real-network verification is an owner-run procedure; automated tests stay offline
+profile; (2) the preflight reporting `READY` before the run; (3) an exported evidence record; (4) a runbook another person can follow. Real-network verification is an owner-run procedure; automated tests stay offline
 (FR-035). Deployment scripts are **not** included unless the owner approves them for repeatability.
 
 **Still open:** how repeatability is shown (including the role of the second operator of SC-008), whether the
@@ -1305,8 +1371,10 @@ environment.
 
 **What exists:** a same-origin change returns 400 (Feature 001, C-018), an ACTIVE agent is re-verified
 only by changing its origin, and there is no workload binding record. Deactivation is permanent. An agent
-authenticates as a caller with its owner's credential (D-036), and callers recognise a Market Agent by its
-verified origin and TLS.
+authenticates as a caller with its owner's credential (D-036, implemented today), and callers recognise a Market
+Agent by its verified origin and TLS. D-054 approves a Registry-bound agent key as the target, not yet
+implemented. Whether that key can be rotated or recovered is a separate owner decision with implications for
+this one, required before the prerequisite feature is clarified (D-055).
 
 **Two concerns are covered:**
 
@@ -1320,7 +1388,8 @@ they do not independently prove that the server still represents the expected ca
 **Feature 004 does not implement cryptographic endpoint identity continuity.** A replacement server that
 controls the same verified hostname and holds a valid TLS certificate may still be accepted by callers that
 rely only on origin and TLS validation, without any Registry step. A previous workload that still holds an
-unexpired owner credential can also still obtain tokens, and the Registry cannot revoke one workload.
+unexpired owner credential can also still obtain tokens, and the Registry cannot revoke one workload. Under
+the D-054 target, any workload holding a copy of the agent's private key can act as that agent.
 
 | Option | Description | Implications |
 |---|---|---|

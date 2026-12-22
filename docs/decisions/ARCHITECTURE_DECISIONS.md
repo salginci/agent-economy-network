@@ -906,3 +906,228 @@ verified from the card the buyer reads, not assumed.
   registered qualifying Market Agent may be ACTIVE during the run. The trust mechanism must work across the
   two environments. OD-1 to OD-6 and OD-8 of Feature 004 stay open; this record does not decide whether the
   external operator must be a different person.
+
+## D-054 — Agent-to-agent authentication by signed HTTP requests
+**Status:** Accepted (owner, 2026-12-22; Feature 004, OD-2 option D). Architectural direction only; **not
+implemented**.
+
+- **Mechanism:** an AEN-specific security profile based on HTTP Message Signatures (RFC 9421).
+- **Keys:** every agent has an owner-authorized public key bound to its canonical AEN Agent ID in the AEN
+  Registry. Each calling agent signs its outgoing A2A requests with its own private key.
+- **Verification:** the receiver resolves the key from the Registry by the claimed Agent ID and itself
+  verifies the signature and the relevant Agent ID, target and authorization conditions.
+- **Signed content:** HTTP method, target URI, `Content-Digest`, content type, A2A version, relevant security
+  extension headers and target Agent ID.
+- **Mandatory:** creation time, expiry, nonce, key identifier and replay protection.
+- **Algorithm:** set by the registered key policy, never chosen by the request.
+- **No token issuer:** a central token issuer is not a mandatory component of AEN agent-to-agent
+  authentication.
+- **Rationale** *(summarised from the Feature 004 OD-2 review; the owner may amend it):* the review found three
+  distinct risks in D-036:
+  1. **Owner credential exposure.** The issuer receives the owner's Registry credential and can perform
+     Registry operations within that credential's owner-authorized scope until it expires.
+  2. **Issuer signing-key compromise or malicious issuer.** The central issuer controls the JWT signing key
+     and can mint tokens asserting arbitrary caller Agent IDs, which verifiers that trust that issuer accept
+     (the verifier still requires the asserted agent to be `ACTIVE`). This does not depend on holding any
+     owner credential.
+  3. **Missing workload identity binding.** No per-workload public key is bound to the canonical AEN Agent ID,
+     so another workload that holds an owner's credential can request tokens for that owner's `ACTIVE`
+     agents.
+
+  Separately, a bearer token does not cover the request body. Signed requests remove the issuer and the
+  credential forwarding, make the sender prove its key on every request, and let independent operators take
+  part without trusting each other's issuers.
+- **Security properties** (when implemented as stated): sender authentication by proof of key; binding to
+  the AEN Agent ID through the Registry; integrity of the covered request parts; a signed target; bounded
+  validity and replay rejection.
+- **Assumptions:** the Registry holds the correct bindings; agents protect their private keys; TLS remains
+  required; clocks agree within a tolerance still to be specified.
+- **Limitations:** responses are not thereby signed. Endpoint identity continuity and same-origin rebinding
+  are not solved. A stolen private key allows impersonation until the key is effectively revoked. Whoever
+  controls the Registry can substitute a key; AEN is not made trustless or decentralized. Compatibility with
+  the A2A v1.0.1 security declarations and extension mechanism is unverified.
+- **Alternatives** (not selected): a central or operator-hosted token issuer; agent tokens from an external
+  OIDC provider; Google workload identity (provider-specific); an issuer that authenticates agents by
+  registered key, which still lets a malicious issuer impersonate them; DPoP-bound tokens checked against the
+  Registry key, which keeps an issuer and does not cover the body.
+- **Relation to D-036 and D-044:** both still describe the implemented mechanism and are not amended or
+  superseded by this record. No Feature 001–003 contract changes with it, and D-053 is unchanged (its note
+  that OD-2 is open records the state when it was accepted).
+- **Consequences:** delivery needs a Registry key binding (Feature 001) and replaced agent authentication
+  (Feature 002); FR-024 and D-053 keep those contracts unchanged until the owner authorizes amendments.
+- **Not decided:** whether a separate prerequisite identity/security feature makes those amendments;
+  owner-authorized key rotation and recovery (bears on OD-8); whether the Registry operator is accepted as
+  root of trust for the LIVE demonstration; who operates the Registry and hosting (OD-3); the human OIDC
+  provider (OD-1).
+
+## D-055 — Prerequisite Identity & Security feature for Direct Signed Requests
+**Status:** Accepted (owner, 2026-12-22; Feature 004, follows D-054). Scope and sequencing decision only; the
+feature is **not created, numbered, planned or implemented**.
+
+**Decision:** a separate prerequisite Identity & Security feature delivers Direct Signed Requests (D-054)
+before Feature 004 implementation.
+
+- **Registry:** owner-authorized registration and removal of **one active public key per agent**, with proof of
+  possession required at registration; owner-authorized, audited removal; the key binding and `ACTIVE` status
+  readable by receiving agents; binding lifecycle and audit events. Deactivating an agent ends its binding.
+- **Authentication:** an RFC 9421 profile covering method, target URI, `Content-Digest`, content type, A2A
+  version, security extension headers and target Agent ID; mandatory `created`, `expires`, `nonce` and
+  `keyid`; algorithm from the registered key. The receiver checks signature, digest, target, time window,
+  nonce, key binding and `ACTIVE` status. Replay records are durable, survive restart and last at least as
+  long as a signature can be valid; retries are re-signed and keep their `messageId`.
+- **Also in scope:** the Agent Card declaration; private key storage outside source, logs, events and ordinary
+  records; uniform refusals, secret-free events, fail closed when the Registry is unreachable; limits on
+  unauthenticated requests; replacement of Bearer agent tokens and retirement of the token issuer.
+- **Required tests:** rejection of altered body or covered header, missing component, wrong target, expired or
+  future signature, wrong key, algorithm substitution, unbound or removed key, inactive agent and old Bearer
+  token; replay, also across restart and concurrency; published RFC 9421 examples and verification by an
+  independent implementation; TLS-terminating proxy and clock skew; unchanged negotiation and order
+  behaviour; no secret in any output. Automated tests stay offline.
+- **Contract amendments authorized**, only as far as this feature requires:
+  - Feature 001: public key binding and lifecycle (`openapi.yaml`, additive).
+  - Feature 002: direct signed request authentication and removal of the D-036 agent-token dependency
+    (`token-issuer.openapi.yaml` retired; `a2a-mapping.md`, `agent-cards.md`, `negotiation-extension.md`,
+    `cli.md`; FR-010 and FR-010b; one description line of `negotiation-v1.schema.json`).
+  - Feature 003: authentication contract documentation only (`a2a-order-mapping.md`, `order-extension.md`,
+    `spec.md`). Negotiation and order payloads and business behaviour are preserved.
+
+**Mandatory pre-planning gate — A2A v1.0.1 compatibility:**
+- If it is the compatible approach, the profile is declared through a versioned, **required** AEN-specific
+  Agent Card extension. RFC 9421 is not claimed to be a native A2A `SecurityScheme`.
+- Confirm how the extension interacts with Agent Card security declarations, extension negotiation and
+  required-extension behaviour.
+- Test against an independent A2A implementation.
+- If the approach cannot be implemented consistently with A2A v1.0.1, the issue returns to the owner before
+  planning.
+
+- **Rationale** *(summarised; the owner may amend it):* D-054 needs changes that Feature 004 may not make
+  (FR-024, D-053), and keeping a security redesign separate from hosting work lets each be specified, analyzed
+  and tested on its own.
+- **Alternatives:** fold the work into Feature 004 (contradicts FR-024 and D-053); run the Feature 004 LIVE
+  demonstration on D-036 (contradicts D-054 and exposes its risks publicly). Neither was selected.
+- **Consequences:** Feature 004 implementation and its LIVE run depend on the prerequisite. D-036 and D-044
+  stay in force until the feature amends them; this record supersedes neither. D-053 and D-054 are unchanged;
+  D-054's open question about a prerequisite feature is answered here.
+- **Registry authority:** the Registry decides which key speaks for which Agent ID. Whoever controls or
+  compromises it can substitute a key and impersonate an agent, or withhold or remove bindings. Acceptance of
+  the Registry operator as root of trust is **not** decided.
+- **Not decided:** owner-authorized key rotation and recovery, including whether a key can be registered after
+  removal (a separate decision, **required before the feature is clarified**; bears on OD-8); the root of
+  trust; OD-1; OD-3; OD-8; the feature's number and branch.
+
+## D-056 — Discovery contract for Direct Signed Requests
+**Status:** Accepted in principle (owner, 2026-12-22; follows D-054 and D-055). Approved direction for the
+prerequisite Identity & Security feature; **not implemented**, and **the A2A v1.0.1 pre-planning gate of D-055
+is not passed by this record**.
+
+**Declaration — both are used:**
+- A mandatory, versioned A2A extension (`required: true`) is the **authoritative** description of the AEN
+  Direct Signed Requests requirements.
+- An AEN-specific HTTP authentication scheme, **`AEN-Signature`**, is exposed in the Agent Card's standard
+  `securitySchemes` and `securityRequirements` fields.
+
+**`AEN-Signature` is not RFC 9421.** `AEN-Signature` is AEN's own HTTP authentication scheme: the name a
+client sees in the card, in `Authorization` and in `WWW-Authenticate`, carrying no secret. RFC 9421 HTTP
+Message Signatures is the standard used for the actual signing and verification. RFC 9421 is not a native A2A
+`SecurityScheme`. The scheme name is not in the IANA HTTP authentication scheme registry, although the A2A
+v1.0.1 protocol definition says it should be.
+
+**Two-stage failure:**
+1. A required extension is not supported or activated: `ExtensionSupportRequiredError` (-32008).
+2. The extension is activated but the signature is missing or invalid: HTTP 401 with `WWW-Authenticate` and
+   `Accept-Signature`.
+
+**Security rules:**
+- Agent Cards describe authentication requirements; they do not make trust decisions.
+- Owner credentials are never sent to an address obtained from an Agent Card.
+- A client never downgrades to weaker authentication automatically.
+
+**Security implications of checking the extension before authentication:**
+- The server reads an unauthenticated request body, to obtain the JSON-RPC `id` for the error. That parsing
+  **MUST NOT trigger any application action or side effect**: no method dispatch, no change of negotiation,
+  order, stock or idempotency state.
+- The input is untrusted: size-bounded, used for nothing but the `id`, which is type-checked before it is
+  echoed. A parser exposed to anonymous callers is an attack surface, so request limits apply and rejected
+  requests must not grow stored records without bound.
+- The response reveals only what the public card already states.
+- It departs from Feature 002's current rule that an authentication failure is HTTP 401 with no JSON-RPC
+  processing. The change belongs to the prerequisite feature, under D-055's authorization.
+
+**The prerequisite feature must define** how a client discovers and validates the live Agent Card before its
+first authenticated negotiation request. Today the Registry's card copy omits extensions and security fields
+(D-039), and the buyer reads the live card only before order messages (D-052). Registry data must not
+automatically become a trust anchor; this record does not decide the root of trust, and D-054's key-binding
+role of the Registry is unchanged.
+
+**Limitations with generic A2A clients:** discovery does not imply signing support. A generic client still
+needs AEN signing code and a registered key obtained out of band. In the experiment the unmodified
+`a2a-sdk` 1.4.1 client sent its request in every variant: a server can refuse predictably, but cannot force a
+client to check the card before sending.
+
+- **Rationale** *(summarised; the owner may amend it):* the extension carries the detail, and the scheme makes
+  the authentication requirement visible where A2A clients are told to look, without changing core A2A data
+  structures.
+- **Alternatives** (not selected): the extension alone (card appears unauthenticated); new top-level card
+  fields (extensions may not add core fields); a separate bootstrap document as the discovery mechanism
+  (unknown to generic clients); a custom protocol binding (would exclude generic clients; untested).
+- **Evidence:** `experiments/a2a-signed-requests/` (throwaway; not production code or a contract). Its URI,
+  header names, `keyid` format and validity window are placeholders, not decisions.
+- **Consequences:** D-055's authentication scope now includes the `AEN-Signature` declaration and this failure
+  model. No contract or service code changes with this record.
+- **Not decided:** the A2A pre-planning gate; the extension URI and parameters; key rotation and recovery;
+  root of trust; OD-1; OD-3; OD-8.
+
+## D-057 — A2A v1.0.1 pre-planning compatibility gate: PASSED
+**Status:** Accepted (owner, 2026-12-22). Records the result of the gate set by D-055, for the design approved
+in D-056. It supersedes only the "gate not passed" statements in D-055 and D-056. **Nothing is implemented**,
+and the prerequisite feature is still not created.
+
+**Result: PASSED**, based on the tested D-056 design.
+
+- Bidirectional interoperability with the independent Python A2A SDK was demonstrated: SDK client and signing
+  library to the AEN verifier, and AEN client to the SDK server.
+- The D-056 discovery and authentication behaviour passed the experimental tests: card declaration,
+  `AEN-Signature`, `-32008` before authentication, and HTTP 401 with `WWW-Authenticate` and
+  `Accept-Signature`.
+- `./run.sh` reported **99 `PASS` results, no `FAIL`, exit code 0**. The D-056 suites were 40 of 40 and 34 of
+  34; the rest are the original comparison cases.
+- **Scope of the gate:** interoperability with the tested SDK version only, **not** universal compatibility with
+  all A2A implementations.
+
+**Tested with:** A2A v1.0.1; `a2a-sdk` 1.4.1; `http-message-signatures` 3.1.0; Node 26.13.1; Python 3.13.18;
+macOS arm64; loopback HTTP. Evidence: `experiments/a2a-signed-requests/` (not yet committed; SHA-256 over the
+`shasum` list of its source files in byte order: `be05550aad6a5cd01e21648ce5b0445e333e308959fc36d1dacb3400a1527627`).
+
+**What the SDK did and did not do:** it supplied card parsing, transport, JSON-RPC and dispatch. It implements
+none of D-056 by itself. Signing was a client add-on; extension-first ordering, the `Authorization` check,
+replay rejection and both challenge headers on the SDK server were experiment code. The unmodified SDK client
+sends its request before learning that it cannot authenticate.
+
+**Requirements for future implementation (owner):**
+- The `AEN-Signature` scheme name is compared **case-insensitively**, as HTTP authentication schemes are
+  (RFC 9110 §11.1). Case-sensitive matching must not be required.
+- A request with duplicate `Authorization` headers is **rejected explicitly**. An implementation must not rely
+  on Node's default header handling, which silently keeps only the first.
+
+**Divergence in the evidence:** the experiment matched the value case-sensitively and rejected `aen-signature`.
+Its case-change cases altered the header after signing. **A validly signed request with a differently cased
+scheme name has not been tested** and must be accepted by an implementation.
+
+**Remaining limitations and untested areas:**
+- Other SDKs, languages and A2A implementations.
+- TLS, proxies (including TLS termination and target URI reconstruction), separate hosts and clock skew
+  between hosts.
+- Durable replay protection, replay across restart and concurrent replay.
+- Real `GetTask` and `CancelTask` calls from the SDK; the order extension; signed responses.
+- Registry key lookup, key binding lifecycle and root of trust.
+- Rate limiting; duplicate headers other than `Authorization`; custom protocol bindings.
+- Live card discovery and validation by a client was only minimal (interface URL equal to the configured
+  address); D-056 leaves its definition to the prerequisite feature.
+- On the SDK server the library reports many failures as one `InvalidSignature`, so those cases show rejection
+  but not always which check caused it.
+- The experiment's header parsing and in-memory replay set are not fit for reuse.
+
+**Not decided by this record:** whether `Authorization` must be covered by the signature (tested as an
+experimental condition only); the extension URI and parameters and other profile values; key rotation and
+recovery; root of trust; the conflict between Feature 004 FR-022 and Feature 002 FR-003 on fetching the live
+card during negotiation; OD-1; OD-3; OD-8.

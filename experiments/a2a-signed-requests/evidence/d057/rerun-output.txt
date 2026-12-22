@@ -1,0 +1,142 @@
+grep: .run/CJ54vk/aen-ext-first.out: No such file or directory
+node v26.13.1, python 3.13.18, uv 0.13.13 (f213d1e48 2026-12-04 aarch64-apple-darwin)
+== original: SDK client -> AEN (signed)
+      card parsed by SDK: extension required=True, params keys=['agentId', 'algorithm', 'coveredComponents', 'maxAgeSeconds', 'tag'], securitySchemes=0
+      response: ok-from-aen
+PASS  SDK client (signed) succeeded
+== original: SDK client -> AEN (no-activation)
+      card parsed by SDK: extension required=True, params keys=['agentId', 'algorithm', 'coveredComponents', 'maxAgeSeconds', 'tag'], securitySchemes=0
+PASS  SDK client (no-activation) refused: ExtensionSupportRequiredError: Required extensions not requested: https://example.invalid/aen-experiment/signed-requests/v1
+== original: SDK client -> AEN (vanilla)
+      card parsed by SDK: extension required=True, params keys=['agentId', 'algorithm', 'coveredComponents', 'maxAgeSeconds', 'tag'], securitySchemes=0
+PASS  SDK client (vanilla) refused: A2AClientError: HTTP Error 401: Client error '401 Unauthorized' for url 'http://127.0.0.1:52729/a2a/jsonrpc'
+== original: library signer negatives -> AEN
+PASS  library-signed request: 200
+PASS  exact replay: 401
+PASS  same messageId, re-signed (retry): 200
+PASS  GetTask-shaped request signed: 200
+PASS  altered body with recomputed digest: 401
+PASS  altered a2a-version: 401
+PASS  altered target header: 401
+== original: AEN signer -> SDK server
+PASS  signed, extension activated: ok (A2A-Extensions echo: no)
+PASS  exact replay: 401
+PASS  unsigned: 401
+PASS  bearer token only: 401
+PASS  altered body: 401
+PASS  altered body with bad digest: 401
+PASS  altered a2a-extensions header: 401
+PASS  wrong target agent: 401
+PASS  expired: 401
+PASS  future-dated: 401
+PASS  wrong private key: 401
+PASS  unknown keyid: 401
+PASS  algorithm substitution: 401
+PASS  digest not covered: 401
+PASS  signed, extension NOT activated: rpc -32008
+== discovery A: extension only, authentication first
+  card (fetched unauthenticated): required extensions=['signed-requests'], schemes=[], requirements=0
+  unmodified SDK client: sent=1 authorization=None
+      -> A2AClientError: HTTP Error 401: Client error '401 Unauthorized' for url 'http://127.0.0.1:52732/a2a/jsonrpc'
+  add-on client, parameters read from the card: sent=1 authorization=None
+      -> response ok-from-aen
+  activated but unsigned: 401 WWW-Authenticate='AEN-Signature'; Accept-Signature parses (RFC 8941), covers ['@method', '@target-uri', 'content-digest', 'content-type', 'a2a-version', 'a2a-extensions', 'aen-target-agent-id']
+== discovery B: extension only, extension first
+  card (fetched unauthenticated): required extensions=['signed-requests'], schemes=[], requirements=0
+  unmodified SDK client: sent=1 authorization=None
+      -> ExtensionSupportRequiredError: Required extensions not requested: https://example.invalid/aen-experiment/signed-requests/v1
+  add-on client, parameters read from the card: sent=1 authorization=None
+      -> response ok-from-aen
+  activated but unsigned: 401 WWW-Authenticate='AEN-Signature'; Accept-Signature parses (RFC 8941), covers ['@method', '@target-uri', 'content-digest', 'content-type', 'a2a-version', 'a2a-extensions', 'aen-target-agent-id']
+== discovery C: extension + scheme, extension first
+  card (fetched unauthenticated): required extensions=['signed-requests'], schemes=['AEN-Signature'], requirements=1
+  unmodified SDK client: sent=1 authorization=None
+      -> ExtensionSupportRequiredError: Required extensions not requested: https://example.invalid/aen-experiment/signed-requests/v1
+  unmodified SDK client + AuthInterceptor with a credential: sent=1 authorization=None
+      -> ExtensionSupportRequiredError: Required extensions not requested: https://example.invalid/aen-experiment/signed-requests/v1
+  add-on client, parameters read from the card: sent=1 authorization='AEN-Signature'
+      -> response ok-from-aen
+  activated but unsigned: 401 WWW-Authenticate='AEN-Signature'; Accept-Signature parses (RFC 8941), covers ['@method', '@target-uri', 'content-digest', 'content-type', 'a2a-version', 'a2a-extensions', 'aen-target-agent-id', 'authorization']
+== card schema (AEN_SCHEME=0)
+pinned A2A v1.0.1 schema errors for the experimental card: 0 []
+== card schema (AEN_SCHEME=1)
+pinned A2A v1.0.1 schema errors for the experimental card: 0 []
+== D-056: SDK client and library -> AEN verifier
+PASS  card matches the pinned A2A v1.0.1 schema
+PASS  SDK reads required extension
+PASS  SDK reads AEN-Signature as a required scheme
+PASS  card lists authorization as covered
+PASS  SDK client, activated and signed: accepted: response ok-from-aen
+PASS  SDK request carries exactly Authorization: AEN-Signature
+PASS  SDK request signature covers authorization
+PASS  replay of the SDK request: 401: REPLAY
+PASS  vanilla SDK client: ExtensionSupportRequiredError: ExtensionSupportRequiredError: Required extensions not requested: https://example.invalid/aen-experiment/signed
+PASS  signed but not activated: ExtensionSupportRequiredError: ExtensionSupportRequiredError: Required extensions not requested: https://example.invalid/aen-experiment/signed
+PASS  SDK client, activated but unsigned: refused: A2AClientError: HTTP Error 401: Client error '401 Unauthorized' for url 'http://127.0.0.1:52759/
+PASS  activated, unsigned, no Authorization: 401 BAD_SCHEME: 401 BAD_SCHEME
+PASS  Accept-Signature parses and lists the card components
+PASS  unsigned with correct Authorization: 401 NO_SIGNATURE: 401 NO_SIGNATURE
+PASS  Authorization changed to Bearer after signing: 401 BAD_SCHEME: 401 BAD_SCHEME
+PASS  Authorization changed case after signing: 401 BAD_SCHEME: 401 BAD_SCHEME
+PASS  Authorization with a parameter appended after signing: 401 BAD_SCHEME: 401 BAD_SCHEME
+PASS  Authorization removed after signing: 401 BAD_SCHEME: 401 BAD_SCHEME
+PASS  wrong Authorization value, validly signed: 401 BAD_SCHEME: 401 BAD_SCHEME
+PASS  second Authorization field added: 401 BAD_SCHEME: 401 BAD_SCHEME
+PASS  header present but not covered: 401 MISSING_COMPONENT: 401 MISSING_COMPONENT
+PASS  signed over another value, then corrected (proves coverage): 401 BAD_SIGNATURE: 401 BAD_SIGNATURE
+PASS  body and digest replaced: 401 BAD_SIGNATURE: 401 BAD_SIGNATURE
+PASS  body replaced, old digest: 401 DIGEST_MISMATCH: 401 DIGEST_MISMATCH
+PASS  a2a-version changed: 401 BAD_SIGNATURE: 401 BAD_SIGNATURE
+PASS  a2a-extensions changed: 401 BAD_SIGNATURE: 401 BAD_SIGNATURE
+PASS  target Agent ID changed: 401 WRONG_TARGET: 401 WRONG_TARGET
+PASS  signature bytes changed: 401 BAD_SIGNATURE: 401 BAD_SIGNATURE
+PASS  expired: 401 EXPIRED_OR_FUTURE: 401 EXPIRED_OR_FUTURE
+PASS  future-dated: 401 EXPIRED_OR_FUTURE: 401 EXPIRED_OR_FUTURE
+PASS  unknown keyid: 401 UNKNOWN_KEY: 401 UNKNOWN_KEY
+PASS  wrong private key: 401 BAD_SIGNATURE: 401 BAD_SIGNATURE
+PASS  digest not covered: 401 MISSING_COMPONENT: 401 MISSING_COMPONENT
+PASS  not activated, unsigned: -32008 before authentication: 200 id=1
+PASS  not activated, wrong Authorization: -32008 before authentication: 200 id=1
+PASS  not activated, broken signature: -32008 before authentication: 200 id=1
+PASS  unsupported extension version: -32008 before authentication: 200 id=1
+PASS  non-scalar id is not echoed: -32008 before authentication: 200 id=None
+PASS  oversized unauthenticated body: 413: 413
+PASS  no rejected request was dispatched: 1 -> 1
+40/40 checks passed
+== D-056: AEN client -> SDK server
+PASS  AEN client reads required extension
+PASS  AEN client reads AEN-Signature as a required scheme
+PASS  card interface equals the configured address
+PASS  card lists authorization as covered
+PASS  activated and signed: accepted: 200
+PASS  replay: 401 REPLAY: 401 ValueError: REPLAY
+PASS  activated, unsigned, no Authorization: 401 BAD_SCHEME: 401 ValueError: BAD_SCHEME
+PASS  unsigned with correct Authorization: 401 InvalidSignature: 401 InvalidSignature: Expected "Signature-Input" header field to be presen
+PASS  Authorization changed to Bearer after signing: 401 BAD_SCHEME: 401 ValueError: BAD_SCHEME
+PASS  Authorization changed case after signing: 401 BAD_SCHEME: 401 ValueError: BAD_SCHEME
+PASS  Authorization with a parameter appended after signing: 401 BAD_SCHEME: 401 ValueError: BAD_SCHEME
+PASS  Authorization removed after signing: 401 BAD_SCHEME: 401 ValueError: BAD_SCHEME
+PASS  wrong Authorization value, validly signed: 401 BAD_SCHEME: 401 ValueError: BAD_SCHEME
+PASS  second Authorization field added: 401 BAD_SCHEME: 401 ValueError: BAD_SCHEME
+PASS  header present but not covered: 401 InvalidSignature: 401 InvalidSignature: Required component "authorization" was not covered b
+PASS  signed over another value, then corrected (proves coverage): 401 InvalidSignature: 401 InvalidSignature:
+PASS  body and digest replaced: 401 InvalidSignature: 401 InvalidSignature:
+PASS  body replaced, old digest: 401 InvalidSignature: 401 InvalidSignature: Content-Digest does not match the message body
+PASS  a2a-version changed: 401 InvalidSignature: 401 InvalidSignature:
+PASS  a2a-extensions changed: 401 InvalidSignature: 401 InvalidSignature:
+PASS  target Agent ID changed: 401 InvalidSignature: 401 InvalidSignature:
+PASS  signature bytes changed: 401 InvalidSignature: 401 InvalidSignature:
+PASS  expired: 401 InvalidSignature: 401 InvalidSignature: Signature "expires" parameter is set to a time in th
+PASS  future-dated: 401 InvalidSignature: 401 InvalidSignature: Signature "created" parameter is set to a time in th
+PASS  unknown keyid: 401 01900000-0000-7000-8000-00000000000b: 401 InvalidSignature: '01900000-0000-7000-8000-00000000000b'
+PASS  wrong private key: 401 InvalidSignature: 401 InvalidSignature:
+PASS  digest not covered: 401 InvalidSignature: 401 InvalidSignature: Required component "content-digest" was not covered 
+PASS  not activated, unsigned: -32008 before authentication: 200 id=1
+PASS  not activated, wrong Authorization: -32008 before authentication: 200 id=1
+PASS  not activated, broken signature: -32008 before authentication: 200 id=1
+PASS  unsupported extension version: -32008 before authentication: 200 id=1
+PASS  non-scalar id is not echoed: -32008 before authentication: 200 id=null
+PASS  oversized unauthenticated body: 413: 413
+PASS  no rejected request was dispatched: 1 -> 1
+34/34 checks passed
+ALL SUITES PASSED
