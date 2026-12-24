@@ -200,7 +200,9 @@ HTTP signature replay protection and A2A business idempotency solve different pr
 ### 7.1 Invariants
 
 - Exactly one key may be ACTIVE for an Agent ID.
+- Initial registration is permitted only when the Agent ID has never had a signing-key record. If any key record exists, a replacement must use normal rotation or lost-key recovery; revocation must never reopen the first-registration path.
 - A key belongs to exactly one Agent ID.
+- A public-key thumbprint is globally unique across all current and historical key records; a revoked or compromised public key cannot be re-registered under another key ID or Agent ID.
 - A key ID is immutable and never reassigned.
 - Private key material is never sent to or stored by the Registry.
 - Only an authenticated owner of the agent may initiate key lifecycle operations.
@@ -240,7 +242,7 @@ Proposed flow:
 4. Owner generates the key pair locally and retains the private key.
 5. Owner submits the public key and a PoP signed by the candidate private key over the challenge and registration request.
 6. Registry validates owner ownership, challenge freshness/one-time use, allowed algorithm and PoP.
-7. Registry atomically creates the ACTIVE key binding, provided the agent is eligible and no active key already exists.
+7. Registry atomically creates the ACTIVE key binding only if the Agent ID has no current or historical signing-key record and the agent is eligible. Existing revoked-key history makes this initial-registration operation ineligible; use the recovery operation instead.
 8. Registry returns the key ID and public metadata. The private key remains with the owner.
 
 **OPEN:** Challenge lifetime, challenge encoding and exact PoP signature-base construction must be specified in the API contract. The challenge must be domain-separated by operation and Agent ID to prevent cross-agent or cross-operation reuse.
@@ -266,7 +268,7 @@ A compare-and-swap precondition prevents concurrent rotations from silently repl
 
 ### 7.5 Lost-key recovery
 
-Recovery is used when the owner cannot prove possession of the current private key.
+Recovery is used when the owner cannot safely use or prove possession of the current private key, including a lost, destroyed or suspected-compromised key. A suspected-compromised key MUST NOT use normal rotation merely because the owner still has a copy; the owner must revoke it and use the DNS-protected recovery path.
 
 Required proofs:
 1. Valid owner authentication for the existing owner principal.
