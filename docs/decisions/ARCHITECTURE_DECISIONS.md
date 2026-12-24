@@ -1033,3 +1033,43 @@ separately authorized (D-060-C).
 
 **Not decided by this record:** eligibility by agent lifecycle status; recovery when a key is lost after an
 authorized origin change and before the new origin is verified; error codes and refusal behaviour.
+
+## D-062 — Signing-key recovery eligibility and agent lifecycle
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Context:** the D-055 specification proposed that recovery be available only while an agent is `ACTIVE`. The
+approved recovery rule has no such condition, and D-061 left eligibility by lifecycle status undecided.
+
+**Decision:** the proposed `ACTIVE`-only restriction is removed. Recovery eligibility is based on signing-key
+history and the availability of a verified origin, not solely on the current lifecycle status.
+
+1. The agent MUST have signing-key history.
+2. A verified origin MUST be available as the DNS recovery anchor.
+3. All three recovery proofs MUST validate: owner authentication; a fresh DNS TXT proof at the applicable
+   verified origin; and replacement-key proof of possession.
+4. An existing `ACTIVE` key does not prevent recovery.
+5. A revoked key does not remove signing-key history.
+6. A keyless agent remains ineligible regardless of lifecycle status.
+
+A `PENDING_VERIFICATION` agent may therefore be eligible if it retains an applicable previously verified origin
+and all proofs validate. One without any verified origin available as an anchor is ineligible until that
+condition is established. No blanket `ACTIVE` requirement applies to recovery.
+
+**Relation to earlier records** (their text is not edited):
+- D-059: unchanged. An origin change needs the `ACTIVE` key; a lost key is first recovered at the existing
+  verified origin.
+- D-060: unchanged. A never-verified agent has a key but no anchor until its origin is verified.
+- D-061: unchanged, and its open question on lifecycle status is answered. A verified origin is required in
+  addition to key history.
+- D-010: deactivation stays permanent, so a deactivated agent cannot recover.
+
+**Current-system note (fact, not part of the decision):** an origin change overwrites the stored origin and is
+the only way an agent returns to `PENDING_VERIFICATION`. No previously verified origin is kept for that agent
+today.
+
+**Open for D-063 — not decided or implied here:** the pending-origin data model; how long the old origin is
+retained; how an origin transition commits or rolls back; recovery behaviour during an in-progress transition;
+and which origin is authoritative in each phase.
+
+**Also not decided:** eligibility of rotation by lifecycle status; error codes; whether recovery changes
+lifecycle status.
