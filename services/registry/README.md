@@ -239,8 +239,9 @@ process with Ctrl+C. The worker removes its seeding socket on shutdown.
 
 ## 10. Production use
 
-There is no production start command or build artefact in Feature 001. In `production` or
+Container images and a local production-profile setup are in [`hosting/local`](../../hosting/local/README.md);
+that is not a deployment to any environment. In `production` or
 `staging` the processes need the real OIDC configuration (issuer allowlist, audience, JWKS URL), the
 replay-secret keys, the cursor signing key and a database URL. The startup guard refuses every
 local-only switch there (section 4). The `start:*` scripts and the tools in `tools/` are not a
-production deployment method. Packaging and deployment are out of scope for this feature.
+production deployment method.
