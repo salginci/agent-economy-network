@@ -996,3 +996,40 @@ an agent with no key history.
 
 **Technical proposals, not approved:** the registration protocol in §7.4 of the D-055 specification, and the
 recommendations in its §17.
+
+## D-061 — Keyless agents are not eligible for signing-key recovery
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Context:** the approved recovery rule accepts recovery whenever owner authentication, a fresh DNS TXT proof at
+the existing verified origin and replacement-key proof of possession all validate. D-060-C says keyless agents
+are retired and registered again. Read alone, "whenever" would let a keyless agent obtain its first key through
+recovery. D-060 left that question undecided.
+
+**Decision:**
+- An agent that has **never had signing-key history is not eligible** for signing-key recovery.
+- Such an agent follows retirement and re-registration under the new registration contract, receiving a new
+  Agent ID and a new signing key.
+- The test is whether signing-key history has ever existed, not whether a key is currently `ACTIVE`.
+
+**Unchanged:** for an agent with signing-key history, recovery is accepted whenever the three proofs validate.
+An existing `ACTIVE` key does not prevent it, and the Registry does not require proof that the current key is
+unavailable. A revoked key does not remove history.
+
+**Operations are distinct:** registration creates an agent with its first key; rotation replaces an `ACTIVE`
+key with that key's signature; recovery replaces the key of an agent that has history; retirement and
+re-registration ends one agent and creates another.
+
+**Relation to earlier records** (their text is not edited):
+- Answers D-060's open question on recovery without key history, and completes D-060-C: there is no enrolment
+  path for a keyless agent.
+- D-059: its migration note that no existing agent is protected "until it registers one" no longer describes
+  the target, since an existing keyless agent has no way to register one.
+- D-055: recovery, one of the matters its direction left open, applies only to agents with key history.
+
+**Consequences:** a keyless agent cannot keep its Agent ID. If key history were lost, for example by restoring
+an old Registry backup, affected agents would be refused recovery rather than admitted. No existing agent is
+retired, deactivated or migrated until its deployment and environment status is verified and the action is
+separately authorized (D-060-C).
+
+**Not decided by this record:** eligibility by agent lifecycle status; recovery when a key is lost after an
+authorized origin change and before the new origin is verified; error codes and refusal behaviour.

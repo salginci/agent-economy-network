@@ -1,7 +1,7 @@
 # D-055 Technical Specification — Direct Signed A2A Requests
 
 **Status:** Third revision — complete proposal, **not yet an implementation baseline** (see §19)  
-**Decision basis:** D-053 to D-060; D-055 direction; owner-approved Signing Key Lifecycle v1; owner decisions H-05 and H-07  
+**Decision basis:** D-053 to D-061; D-055 direction; owner-approved Signing Key Lifecycle v1; owner decisions H-05 and H-07  
 **Scope:** AEN direct agent-to-agent HTTP request authentication  
 **Implementation status:** Nothing here is implemented  
 **Last updated:** 2026-12-24
@@ -50,7 +50,7 @@ SHA-256 of the local files read:
 9. Exactly one key is ACTIVE per Agent ID.
 10. Initial registration requires owner authentication and proof of possession (PoP) of the new key.
 11. Normal rotation requires owner authentication, a signature by the current ACTIVE key, and PoP of the replacement.
-12. **H-05:** recovery is accepted whenever owner authentication, a fresh DNS TXT proof at the existing verified origin, and replacement-key PoP all validate. An existing ACTIVE key does not prevent it.
+12. **H-05:** recovery is accepted whenever owner authentication, a fresh DNS TXT proof at the existing verified origin, and replacement-key PoP all validate. An existing ACTIVE key does not prevent it. Qualified by item 23: it applies to agents that have signing-key history.
 13. Emergency revocation requires owner authentication and has no grace period.
 14. Rotation and recovery revoke the old key and activate the new one atomically, without overlap.
 15. Private keys stay under owner control and are never stored by the Registry.
@@ -61,6 +61,7 @@ SHA-256 of the local files read:
 20. **D-060-A:** every new agent registration includes a public signing key and a valid proof of possession; the agent and its first ACTIVE key are created atomically, and nothing is committed if any step fails. No new keyless agent is permitted.
 21. **D-060-B:** every origin change is authorized by the current ACTIVE key, including while `PENDING_VERIFICATION` and before first activation. Owner authentication alone is insufficient.
 22. **D-060-C:** existing keyless agents are not enrolled and no key is generated for them; they are retired and registered again. No existing agent is changed until the environment inventory and deployment status are verified and the action is separately authorized.
+23. **D-061:** an agent that has never had signing-key history is not eligible for signing-key recovery. It is retired and registered again under the registration contract, with a new Agent ID and a new signing key. The test is whether history has ever existed, not whether a key is ACTIVE now.
 
 **Not approved**, although earlier drafts treated some as settled: the registration proof protocol (§7.4); the algorithm; coverage of `Authorization` (D-057 and D-058 leave it open); the extension URI, header names, label, tag and `keyid` format (D-056); validity window and clock tolerance.
 
@@ -411,7 +412,7 @@ The public route is keyed by **Agent ID** (approved lookup direction). There is 
 
 with `Cache-Control: no-store`. An unknown agent, a non-ACTIVE agent and an agent without an ACTIVE key give the **same** 404 `NOT_FOUND`.
 
-Owner routes follow Feature 001: ownership from the validated principal, the same 404 for non-owners, `Idempotency-Key` required on every POST. New problem codes (additive): `SIGNING_KEY_NOT_ACTIVE`, `KEY_PROOF_INVALID`, `PUBLIC_KEY_REJECTED`, `PUBLIC_KEY_ALREADY_USED`, `DNS_PROOF_NOT_FOUND`, `KEY_AUTHORIZATION_REQUIRED`; existing challenge codes are reused. On `PATCH`, the key-related refusals are 409, so that 422 keeps meaning an invalid origin.
+Owner routes follow Feature 001: ownership from the validated principal, the same 404 for non-owners, `Idempotency-Key` required on every POST. New problem codes (additive): `SIGNING_KEY_NOT_ACTIVE`, `KEY_PROOF_INVALID`, `PUBLIC_KEY_REJECTED`, `PUBLIC_KEY_ALREADY_USED`, `DNS_PROOF_NOT_FOUND`, `KEY_AUTHORIZATION_REQUIRED`, `SIGNING_KEY_HISTORY_REQUIRED`; existing challenge codes are reused. On `PATCH`, the key-related refusals are 409, so that 422 keeps meaning an invalid origin.
 
 ### 8.3 Transaction rules
 
@@ -420,9 +421,20 @@ Every key mutation and agent deactivation MUST, in one transaction: lock the age
 - **Eligibility:** rotation and recovery require an `ACTIVE` agent [OPEN 6]. Revocation requires ownership of a non-deactivated agent.
 - **Agent registration (D-060-A):** one transaction validates the challenge and proof, creates the agent, inserts its first `ACTIVE` key and history record, issues the DNS challenge and consumes the registration challenge. Any failure commits nothing: no agent and no key. There is no separate first-registration route. A database constraint SHOULD also prevent a live agent from being committed without key history.
 - **Rotation** requires that the current ACTIVE key equals the one bound to the challenge (compare-and-swap).
-- **Recovery** eligibility depends on the three proofs only (approved H-05). An existing ACTIVE key does not prevent it; it revokes that key if there is one, and also applies after revocation. Whether it applies to an agent with no key history is OPEN 19. The new key must still satisfy the uniqueness rule.
+- **Recovery** is available only to an agent with signing-key history (D-061). For such an agent, eligibility depends on the three proofs only (approved H-05): an existing ACTIVE key does not prevent it, it revokes that key if there is one, and it also applies after revocation. The new key must still satisfy the uniqueness rule. For an agent that never had a key, **[PROPOSED]** both the recovery-challenge and recovery routes refuse with 409 `SIGNING_KEY_HISTORY_REQUIRED` to the owner, and non-owners get the usual 404.
 - **Revocation** of the ACTIVE key revokes it. Repeating it for an already revoked key while no key is ACTIVE succeeds without change. Naming an old key while another is ACTIVE gives 409 `SIGNING_KEY_NOT_ACTIVE`, never a silent success.
 - **Deactivation** revokes the ACTIVE key and invalidates open challenges in the same transaction.
+
+The four ways an agent's key or identity changes are separate:
+
+| Operation | Applies to | Requires | Agent ID |
+|---|---|---|---|
+| Registration (D-060-A) | A new agent | Owner authentication and proof for the first key | New |
+| Rotation | An agent with an ACTIVE key | Owner authentication, current-key signature, new-key proof | Unchanged |
+| Recovery | An agent with signing-key history (D-061) | Owner authentication, DNS TXT proof at the verified origin, new-key proof | Unchanged |
+| Retirement and re-registration | A keyless agent (D-060-C, D-061) | Owner deactivation, then registration | New |
+
+Retirement is permanent deactivation (D-010). No key is generated for, or enrolled on, the retired agent, and no agent is retired until the inventory is verified and the action authorized.
 
 ### 8.4 Recovery DNS proof
 
@@ -450,7 +462,7 @@ Every key mutation and agent deactivation MUST, in one transaction: lock the age
 - The key is retained while the agent is `PENDING_VERIFICATION` and does not resolve until it is `ACTIVE`.
 - Deactivation is unchanged and needs no key.
 
-**Keyless agents (D-060-C).** An agent created before D-060 has no ACTIVE key, so the rule refuses its origin changes. It is retired and registered again. **[OPEN 19]** Whether the approved recovery procedure may be invoked for an agent with no key history is not decided. An earlier revision said recovery accepts "no key"; that was this document's proposal, not part of H-05, and it would enroll a keyless agent, against D-060-C. Recommendation: recovery replaces a key and does not apply where there has never been one.
+**Keyless agents (D-060-C, D-061).** An agent created before D-060 has no ACTIVE key, so the rule refuses its origin changes. It is not eligible for key recovery. It is retired and registered again, receiving a new Agent ID.
 
 **Residual risk.** A thief who holds both the owner credential and DNS control of the origin can recover. The owner credential alone can still revoke the key or deactivate the agent, which disrupts or destroys but does not impersonate.
 
@@ -536,7 +548,7 @@ To meet it:
 
 A request whose lookup read the old state started before the revocation, so it commits within 10 s of it or not at all.
 
-**Limits.** The guarantee does not hold if the Registry loses committed revocations through asynchronous failover or a restore from backup. After either, the Registry MUST NOT serve key resolution or accept first registrations until an operator has reconciled signing keys [OPEN 9].
+**Limits.** The guarantee does not hold if the Registry loses committed revocations through asynchronous failover or a restore from backup. After either, the Registry MUST NOT serve key resolution or accept registrations or key operations until an operator has reconciled signing keys [OPEN 9].
 
 ## 10. Abuse limits (H-07)
 
@@ -644,8 +656,8 @@ This changes F-5.
 | Feature 001 origin change | D-059 and D-060-B: every change needs a key authorization. **Not** additive. `spec.md`, `data-model.md` and `openapi.yaml` descriptions are amended; schemas change with implementation |
 | Feature 002 | `token-issuer.openapi.yaml` retired; `a2a-mapping.md` §2 and §5, `agent-cards.md`, `negotiation-extension.md` §5, `cli.md`, `data-model.md`; FR-003, FR-005, FR-010, FR-010b, C-003; one description line in `negotiation-v1.schema.json` (D-055, D-058) |
 | Feature 003 | `a2a-order-mapping.md` §1a, §2, §5; `order-extension.md`; `spec.md`, FR-003a. Payloads, states, idempotency and D-047 to D-051 unchanged |
-| Feature 004 | FR-007 and User Story 1 need the key and proof at registration (D-060-A); FR-041 item 5 needs D-059 and D-060-B; FR-037 runbook needs key generation; FR-041 items 6 and 7 and the "open" rotation paragraph conflict with the approved lifecycle and must be amended; FR-018 gains §5 and §9 |
-| Decision log | **D-059** and **D-060** record the origin and registration rules. Lifecycle v1, H-05, H-07, permanent key history next to D-010 and the answers to §17 are **not yet recorded** |
+| Feature 004 | FR-007 and User Story 1 need the key and proof at registration (D-060-A); FR-041 item 5 needs D-059 and D-060-B; FR-037 runbook needs key generation; FR-041 items 6 and 7 and the "open" rotation paragraph conflict with the approved lifecycle and must be amended; FR-018 gains §5 and §9; the key-lifecycle text there must also state D-061 |
+| Decision log | **D-059**, **D-060** and **D-061** record the origin, registration and keyless-recovery rules. Lifecycle v1, H-05, H-07, permanent key history next to D-010 and the answers to §17 are **not yet recorded** |
 | D-036, D-044 | Superseded when the feature is delivered |
 
 Replacing Bearer authentication is a **breaking** change. Each receiver has one authentication mode; production-like profiles allow only signed mode; there is no per-request selection or fallback. Sellers and buyers are cut over together. Stored unconfirmed messages keep their `messageId` and body and are resent signed; the caller ID is unchanged, so idempotency records still match (F-9). The token issuer is then removed [OPEN 12].
@@ -663,7 +675,7 @@ Replacing Bearer authentication is a **breaking** change. Each receiver has one 
 - **AC-11:** recovery succeeds with an ACTIVE key and after revocation; fails without any one of the three proofs.
 - **AC-12:** revoking a stale key ID is not a silent success; revocation racing rotation or recovery leaves a consistent single state.
 - **AC-13:** a proof for one operation, agent or Registry fails for any other and as a request signature.
-- **AC-14:** revoked public keys cannot be re-registered anywhere; no registration or rotation path adds a first key to an existing agent (recovery: OPEN 19).
+- **AC-14:** revoked public keys cannot be re-registered anywhere; no registration, rotation or recovery path adds a first key to an existing agent.
 - **AC-15:** deactivation racing rotation or recovery leaves no ACTIVE key or open challenge.
 - **AC-16:** a commit later than `T0 + 10 s` is rolled back.
 - **AC-17:** Registry outage, 429 and malformed answers give 503 and no state change.
@@ -696,6 +708,9 @@ Replacing Bearer authentication is a **breaking** change. Each receiver has one 
 - **AC-44 (D-060-B):** with a stolen owner credential only, moving the origin and then recovering fails at every lifecycle stage, and no first key can be added to an existing agent.
 - **AC-45 (D-060):** no request creates a keyless agent, and a keyless agent cannot change origin and is not enrolled automatically.
 - **AC-46 (D-060):** a never-verified agent whose key is lost can be verified at its registered origin and then recovered; a stolen credential cannot do either step's DNS proof.
+- **AC-47 (D-061):** for an agent that never had a key, a recovery challenge and a recovery are refused even with owner authentication, a valid DNS TXT record and a valid new-key proof; no key, challenge or event is created.
+- **AC-48 (D-061):** an agent with signing-key history recovers with the three proofs both while a key is ACTIVE and after its key is revoked.
+- **AC-49 (D-061):** re-registering a retired keyless agent produces a different Agent ID and the owner's new key; the retired agent stays deactivated and gains no key.
 
 Automated tests stay offline.
 
@@ -721,7 +736,7 @@ The vectors were produced by throwaway review scripts that are not committed. Th
 | 3 | Cover `Authorization` | Yes | Yes |
 | 4 | Wire identifiers (§5.1) | As proposed | Interoperability |
 | 5 | Lifetime 60 s, skew 5 s, revocation window 10 s, challenge lifetimes, limit values | As proposed | Yes |
-| 6 | Rotation and recovery only for `ACTIVE` agents | Yes | Yes |
+| 6 | Rotation and recovery only for `ACTIVE` agents. For recovery this adds a condition beyond the three proofs, so it needs your explicit approval | Yes | Yes |
 | 7 | 401 instead of 403 for non-ACTIVE callers | 401 | No |
 | 8 | One receiver instance per Agent ID; 8a: rejection-only public-key retention (§10.2) | Accept both | Yes |
 | 9 | Recovery procedure after Registry restore or failover | For the demo: revoke all keys, owners recover | Yes |
@@ -734,7 +749,7 @@ The vectors were produced by throwaway review scripts that are not committed. Th
 | 16 | Registration challenge lifetime and rate limits | 10 minutes; 30 per hour, 10 open per owner | Yes |
 | 17 | API versioning and `/v1` compatibility | Change `/v1` in place only if no other instance exists | Operational |
 | 18 | Do external or production-like Registry instances exist? | Owner to confirm | Migration |
-| 19 | May recovery apply to an agent with no key history (§8.5) | No | Consistency |
+| 19 | **Resolved by D-061** (§8.3): no recovery without signing-key history | — | — |
 
 Also open and unaffected by this document: Registry root of trust, Registry operator (OD-3), OIDC provider (OD-1), endpoint identity continuity (OD-8).
 
@@ -750,7 +765,7 @@ Also open and unaffected by this document: Registry root of trust, Registry oper
 **Not yet a baseline.** The protocol text is complete enough to implement and compare, but:
 
 1. The algorithm, `Authorization` coverage, identifiers, timing and the registration proof format are proposals (§17).
-2. The origin-transition case (OPEN 13), API versioning, the instance inventory and keyless recovery (OPEN 17–19) are unanswered.
+2. The origin-transition case (OPEN 13), API versioning and the instance inventory (OPEN 17–18) are unanswered.
 3. The decision records and Feature 004 it was reconciled against are unpublished (§1.1).
 
 D-059 and D-060 close the origin-takeover paths on paper; neither is implemented. After the items above: publish Feature 004, rebase or merge this branch, re-check, then continue with Spec Kit clarify, plan and analyze. Implementation, migration, retirement of agents and deployment each need separate approval.
