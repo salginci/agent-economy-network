@@ -1,0 +1,35 @@
+{
+  "name": "@aen/example-seller-agent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example seller agent built on the AEN SDK.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": "26.13.1"
+  },
+  "scripts": {
+    "register": "tsx agent.ts register",
+    "verify": "tsx agent.ts verify",
+    "status": "tsx agent.ts status",
+    "deactivate": "tsx agent.ts deactivate",
+    "serve": "tsx agent.ts serve",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aen/agent-sdk": "0.0.0",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}

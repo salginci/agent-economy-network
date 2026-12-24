@@ -3,6 +3,10 @@
 //   npm run local:register -- seller|buyer  create a key, register, write that agent's config
 //   npm run local:verify -- seller|buyer    prove the origin and wait until the agent is ACTIVE
 //   npm run local:reset                     delete the local database and configs (keys are kept)
+//   npm run local:owner -- <name>           print a SIMULATED owner credential for your own agent
+//   npm run local:dns -- <file.json>        publish an agent's record in the Simulated DNS
+//   npm run local:status -- seller|buyer
+//   npm run local:deactivate -- seller|buyer --yes
 //
 // DEVELOPMENT ONLY. Owner sign-in (mock principal) and DNS ownership proof (Simulated DNS) are
 // SIMULATED. Everything listens on loopback. State is in .aen-local/ (git-ignored, owner-only).
@@ -23,6 +27,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
+import { createEgress } from '@aen/agent-sdk/egress';
+import { Secret } from '@aen/agent-sdk/errors';
+import { agentStatus, deactivate } from '@aen/agent-sdk/identity';
 import { seedSimulatedDns } from '@aen/registry/tools/seedSimulatedDns';
 import { processIo, runCli } from '../src/cli/io.js';
 import { registerWithKey } from '../src/cli/registerCommand.js';
@@ -45,7 +52,7 @@ const state = (name: string) => path.join(STATE, name);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The mock principal's token: unsigned, accepted only by a local or test Registry. SIMULATED. */
-const ownerToken = (role: Role) =>
+const ownerToken = (role: string) =>
   `mock.${Buffer.from(JSON.stringify({ iss: 'https://local-dev.invalid', sub: `${role}-owner` })).toString('base64url')}`;
 
 function writeSecretFile(name: string, entries: Record<string, string>): void {
@@ -308,11 +315,70 @@ async function reset(): Promise<void> {
   say('Local database and configuration deleted. Private keys in .aen-local/keys/ were kept.');
 }
 
+function owner(args: readonly string[]): void {
+  const [name] = args;
+  if (args.length !== 1 || name === undefined || !/^[a-z0-9-]{1,40}$/.test(name))
+    throw new UsageError('give a name of lower-case letters, digits and hyphens');
+  processIo.stderr('SIMULATED owner sign-in: accepted only by a local development Registry.');
+  say(`AEN_OWNER_CREDENTIAL=${ownerToken(name)}`);
+}
+
+/** `file` is an agent's registration.json: { recordName, recordValue }. */
+async function dns(args: readonly string[]): Promise<void> {
+  await requireNetwork();
+  const [file] = args;
+  if (args.length !== 1 || file === undefined)
+    throw new UsageError('give a registration.json file');
+  // npm runs root scripts from the root: resolve against where the command was typed.
+  const target = path.resolve(process.env['INIT_CWD'] ?? process.cwd(), file);
+  if (!existsSync(target))
+    throw new CommandFailure(`No such file: ${file}. Register the agent first`);
+  const { recordName, recordValue } = JSON.parse(readFileSync(target, 'utf8')) as {
+    recordName: string;
+    recordValue: string;
+  };
+  const seeded = await seedSimulatedDns(path.join(SOCKET_DIR, 'simulated-dns.sock'), {
+    op: 'add',
+    name: recordName,
+    value: recordValue,
+  });
+  if (!seeded.ok) throw new CommandFailure('The Simulated DNS record was refused');
+  say(`SIMULATED DNS: published ${recordName}`);
+}
+
+async function lifecycle(verb: 'status' | 'deactivate', args: readonly string[]): Promise<void> {
+  await requireNetwork();
+  const confirmed = args.includes('--yes');
+  const role = roleArgument(args.filter((a) => a !== '--yes'));
+  if (!existsSync(state(`${role}.registration.json`)))
+    throw new CommandFailure(`The ${role} is not registered`);
+  const { agentId } = JSON.parse(readFileSync(state(`${role}.registration.json`), 'utf8')) as {
+    agentId: string;
+  };
+  const network = { profile: 'local', localDevelopmentEnabled: true } as const;
+  const access = {
+    registryUrl: REGISTRY_URL,
+    egress: createEgress(network),
+    ownerCredential: new Secret(ownerToken(role)),
+  };
+  if (verb === 'status')
+    return say(JSON.stringify(await agentStatus({ ...network, ...access }, agentId), null, 2));
+  if (!confirmed)
+    throw new UsageError(
+      `deactivation is permanent and revokes the key. Confirm: npm run local:deactivate -- ${role} --yes`,
+    );
+  await deactivate(access, agentId);
+  say(`Deactivated the ${role} (${agentId}); its signing key is revoked.`);
+}
+
 process.exitCode = await runCli('local', processIo, async () => {
   const [verb, ...args] = process.argv.slice(2);
   if (verb === 'up') return up();
   if (verb === 'register') return register(roleArgument(args));
   if (verb === 'verify') return verify(roleArgument(args));
   if (verb === 'reset') return reset();
-  throw new UsageError('use up, register, verify or reset');
+  if (verb === 'owner') return owner(args);
+  if (verb === 'dns') return dns(args);
+  if (verb === 'status' || verb === 'deactivate') return lifecycle(verb, args);
+  throw new UsageError('use up, register, verify, reset, owner, dns, status or deactivate');
 });

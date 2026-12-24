@@ -1,0 +1,3 @@
+# Settings hold a credential; data/ holds the private key.
+.env
+data/

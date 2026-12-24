@@ -24,6 +24,10 @@
     "buyer:limits": "tsx services/agents/src/cli/limits.ts --config .aen-local/buyer.env",
     "buyer:negotiate": "tsx services/agents/src/cli/negotiate.ts --config .aen-local/buyer.env",
     "buyer:order": "tsx services/agents/src/cli/order.ts --config .aen-local/buyer.env",
+    "local:owner": "node --import tsx services/agents/demo/localNetwork.ts owner",
+    "local:dns": "node --import tsx services/agents/demo/localNetwork.ts dns",
+    "local:status": "node --import tsx services/agents/demo/localNetwork.ts status",
+    "local:deactivate": "node --import tsx services/agents/demo/localNetwork.ts deactivate",
     "build:sdk": "node scripts/build-sdk.mjs"
   }
 }
