@@ -4,7 +4,7 @@ Runs the Registry, its worker and database, the Market Agent and the Personal
 Agent as separate containers in the **production** application profile, on one machine.
 
 **This is packaging, not a working network.** The containers start and are healthy, but a buyer-to-seller
-journey cannot run in these containers. Use `npm run demo:local -w services/agents` for that (see [Limitations](#limitations-before-cloud-deployment)).
+journey cannot run in these containers. Use the local demonstration in `services/agents/README.md` §3 for that (see [Limitations](#limitations-before-cloud-deployment)).
 
 ## Commands
 

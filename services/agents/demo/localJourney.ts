@@ -1,5 +1,9 @@
 // Local buyer-to-seller demonstration with direct signed A2A requests (D-064).
-//   npm run demo:local            (needs Docker, for a throwaway PostgreSQL)
+//   npm run demo:local -- --product <id> --name <text> --unit <text> --list-price <usd>
+//     --floor-price <usd> --stock <n> --target <usd> --max <usd> --quantity <n>
+// Needs Docker, for a throwaway PostgreSQL. Nothing is preset: the seller's product and the buyer's
+// limits are the owners' own entries (C-011). Choose a target at or above the floor price so that the
+// negotiation can end in an agreement, and a stock of at least the quantity.
 // Real processes over loopback HTTP: Registry API, Registry worker, Market Agent, Personal Agent and
 // every command. SIMULATED for the demonstration only: owner sign-in (a test OIDC issuer started by
 // this script) and DNS ownership proof (the worker's Simulated DNS zone). Nothing is paid or delivered.
@@ -10,6 +14,7 @@ import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 import { createTestIssuer } from '@aen/registry/test-support/auth';
 import { startPostgres, type TestDatabase } from '@aen/registry/test-support/postgres';
 import { NEGOTIATION_EXTENSION_URI } from '../src/shared/negotiation/contract.js';
@@ -80,7 +85,29 @@ async function pace(): Promise<void> {
   await new Promise((r) => setTimeout(r, 11_000));
 }
 
+const OPTIONS = [
+  'product',
+  'name',
+  'unit',
+  'list-price',
+  'floor-price',
+  'stock',
+  'target',
+  'max',
+  'quantity',
+] as const;
+
+function ownerEntries(): Record<(typeof OPTIONS)[number], string> {
+  const { values } = parseArgs({
+    options: Object.fromEntries(OPTIONS.map((o) => [o, { type: 'string' as const }])),
+  });
+  const missing = OPTIONS.filter((o) => typeof values[o] !== 'string');
+  if (missing.length > 0) fail(`missing: ${missing.map((o) => `--${o}`).join(' ')}`);
+  return values as Record<(typeof OPTIONS)[number], string>;
+}
+
 async function main(): Promise<void> {
+  const entry = ownerEntries();
   step('Registry: PostgreSQL, API and worker (keys required)');
   db = await startPostgres();
   const issuer = await createTestIssuer();
@@ -197,16 +224,20 @@ async function main(): Promise<void> {
 
   step('Seller adds a product (owner sign-in, not an agent signature)');
   await command('catalog', [
-    ...['--config', marketOwner, 'put', 'demo-apples', '--name', 'Apples', '--unit', 'kg'],
-    ...['--list-price', '10', '--floor-price', '8', '--stock', '5'],
+    ...['--config', marketOwner, 'put', entry.product, '--name', entry.name, '--unit', entry.unit],
+    ...['--list-price', entry['list-price'], '--floor-price', entry['floor-price']],
+    ...['--stock', entry.stock],
   ]);
 
   await pace();
   step('Buyer negotiates: discovery, live card check, signed requests');
-  await command('limits', [...personal, 'set', 'demo-apples', '--target', '8', '--max', '9']);
+  await command('limits', [
+    ...personal,
+    ...['set', entry.product, '--target', entry.target, '--max', entry.max],
+  ]);
   const negotiated = await command('negotiate', [
     ...personal,
-    ...['--product', 'demo-apples', '--quantity', '2'],
+    ...['--product', entry.product, '--quantity', entry.quantity],
   ]);
   const nid =
     /negotiation ([0-9a-f-]{36})/.exec(negotiated)?.[1] ?? fail('no negotiation', negotiated);
@@ -284,7 +315,7 @@ async function main(): Promise<void> {
   await owner('personal-owner', 'DELETE', `/v1/agents/${buyer.id}`);
   const refused = await command(
     'negotiate',
-    [...personal, '--product', 'demo-apples', '--quantity', '1'],
+    [...personal, '--product', entry.product, '--quantity', entry.quantity],
     1,
   );
   if (!/SIGNING_KEY_NOT_ACTIVE/.test(refused)) fail('expected SIGNING_KEY_NOT_ACTIVE', refused);

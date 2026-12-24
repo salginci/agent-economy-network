@@ -81,10 +81,11 @@ values. Rules the processes enforce:
 To run the whole journey in one command (needs Docker):
 
 ```sh
-npm run demo:local -w services/agents
+npm run demo:local -w services/agents -- --product demo-apples --name "Demo apples" --unit kg \
+  --list-price 10 --floor-price 8 --stock 5 --target 8 --max 9 --quantity 2
 ```
 
-It starts the Registry, its worker, both agents and every command as separate processes with a
+The product and the limits are your own entries (nothing is preset). It starts the Registry, its worker, both agents and every command as separate processes with a
 throwaway database, and removes everything afterwards. Owner sign-in (a test OIDC issuer) and DNS
 proof are `SIMULATED`.
 
@@ -103,7 +104,7 @@ to 4 have since changed and have not been repeated by hand.
    owner's Registry credential in `config/personal.env` and the seller owner's in `config/catalog.env`,
    put the buyer's `AEN_AGENT_SIGNING_KEY_PATH` and
    `AEN_AGENT_SIGNING_KEY_ID` in `config/personal.env`, then `chmod 600 config/personal.env
-   config/catalog.env`. (The Registry URL may be written
+config/catalog.env`. (The Registry URL may be written
    `http://127.0.0.1:8080`.)
 4. **Start the two agents**, one terminal each, from the repository root:
 
