@@ -89,8 +89,8 @@ The product and the limits are your own entries (nothing is preset). It starts t
 throwaway database, and removes everything afterwards. Owner sign-in (a test OIDC issuer) and DNS
 proof are `SIMULATED`.
 
-The manual sequence below was last executed by hand on 2026-12-10, before signed requests. Steps 2
-to 4 have since changed and have not been repeated by hand.
+For a network that stays running, follow the [Quickstart](../../QUICKSTART.md). The sequence below is the
+same journey with each process started by hand (owner sign-in and DNS proof are **SIMULATED**).
 
 1. **Start the Registry** (Feature 001, `services/registry/README.md` §2 and §9): its local PostgreSQL
    with `docker compose -f docker-compose.local.yml up -d` and `npm run db:migrate`, then
@@ -98,14 +98,14 @@ to 4 have since changed and have not been repeated by hand.
 2. **Register both agents** with their signing keys: copy `config/register.env.example`, then run
    `npm run register -w services/agents -- --config config/register.env` once per agent, with the
    origins `http://localhost:8081` (Market Agent) and `http://localhost:8082` (Personal Agent).
-   Use a separate key file for each. Note each printed Agent ID, key ID
-   and DNS record.
+   Use a separate key file for each (its directory is created for you).
+   The Registry needs `AEN_REGISTRY_PUBLIC_URL`, and `AEN_REGISTRY_URL` must be that same origin. Note each
+   printed Agent ID, key ID and DNS record.
 3. **Create the config files** from the examples: put each `agentId` in `AEN_AGENT_ID`, the buyer
    owner's Registry credential in `config/personal.env` and the seller owner's in `config/catalog.env`,
    put the buyer's `AEN_AGENT_SIGNING_KEY_PATH` and
    `AEN_AGENT_SIGNING_KEY_ID` in `config/personal.env`, then `chmod 600 config/personal.env
-config/catalog.env`. (The Registry URL may be written
-   `http://127.0.0.1:8080`.)
+config/catalog.env`.
 4. **Start the two agents**, one terminal each, from the repository root:
 
    ```sh

@@ -227,6 +227,15 @@ class Reader {
   ) {}
 
   public value(key: string): string | undefined {
+    const value = this.lookup(key);
+    if (value !== undefined && /^<.*>$/.test(value.trim()))
+      throw new ConfigError(
+        `${key} still holds the <placeholder> from the example file; replace it`,
+      );
+    return value;
+  }
+
+  private lookup(key: string): string | undefined {
     const isShared = SHARED_KEYS[this.kind].includes(key);
     const fromFile = this.file[key];
     if (!isShared) return fromFile;

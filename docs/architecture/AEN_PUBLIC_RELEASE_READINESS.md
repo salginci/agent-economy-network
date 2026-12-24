@@ -3,6 +3,11 @@
 **Date:** 2026-12-24. **Audited:** `integration/demo-first-baseline` at `89c992e`.
 **Status:** audit and proposals. No application code or specification changed. The backlog awaits approval.
 
+> **Update, 2026-12-24 (M1, approved by the owner):** SEC-1, ONB-1 to ONB-6 and REL-5 are addressed by the
+> M1 commit; see [QUICKSTART.md](../../QUICKSTART.md). REL-5's workflow has not yet run on GitHub. ONB-5 covers
+> register and verify only (no status or deactivate command). The rest of this audit describes `89c992e`, before
+> those changes. SEC-2 and REL-1 remain release blockers.
+
 ## 1. Executive summary
 
 **AEN is a working, well-tested reference implementation that a new developer cannot yet join by following the

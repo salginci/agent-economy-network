@@ -1,0 +1,51 @@
+# Checks only: no deployment, no publishing, no secrets. Actions are pinned to commit SHAs.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Static checks and OpenAPI
+            run: |
+              for service in services/registry services/agents; do
+                npm run typecheck -w "$service"
+                npm run lint -w "$service"
+                npm run format:check -w "$service"
+              done
+              npm run lint:openapi -w services/registry
+          - name: Registry tests
+            run: npm test -w services/registry
+          - name: Agent tests
+            run: npm test -w services/agents
+          - name: Quickstart and end-to-end demo
+            run: |
+              ./scripts/quickstart-check.sh
+              npm run demo:local -w services/agents -- --product demo-apples --name "Demo apples" --unit kg \
+                --list-price 10 --floor-price 8 --stock 5 --target 8 --max 9 --quantity 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: ${{ matrix.run }}

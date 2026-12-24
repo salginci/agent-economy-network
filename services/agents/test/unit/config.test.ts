@@ -367,3 +367,15 @@ describe('config examples (T006)', () => {
     }
   });
 });
+
+describe('example placeholders (ONB-6)', () => {
+  it.each(['AEN_AGENT_NAME', 'AEN_AGENT_DESCRIPTION', 'AEN_AGENT_ID'])(
+    'refuses an unedited %s, naming the key and not the value',
+    (key) => {
+      const f = writeConfig({ ...marketEntries, [key]: '<replace-me>' });
+      const e = refusal(() => loadConfig('market', { argv: ['--config', f], shellEnv: {} }));
+      expect(e.message).toContain(`${key} still holds the <placeholder>`);
+      expect(e.message).not.toContain('replace-me');
+    },
+  );
+});

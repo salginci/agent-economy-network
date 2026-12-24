@@ -36,6 +36,9 @@ services/registry`).
 
 ## 2. Local setup
 
+For a ready local network, use the [Quickstart](../../QUICKSTART.md) (`npm run local:up`). The steps below
+run the Registry by hand; [`.env.example`](.env.example) lists the settings.
+
 A local-only PostgreSQL 18 is defined in `docker-compose.local.yml`. It binds to `127.0.0.1:55432`
 only, and its credentials are local placeholders. It is not for production.
 
@@ -207,6 +210,7 @@ export AEN_ENVIRONMENT_PROFILE=local
 export AEN_LOCAL_DEVELOPMENT_ENABLED=true
 export AEN_AUTH_MOCK_PRINCIPAL_ENABLED=true
 export AEN_DNS_SIMULATED_ENABLED=true
+export AEN_REGISTRY_PUBLIC_URL=http://localhost:8080          # required to register agent signing keys
 export DATABASE_URL='postgres://aen_dev:aen_dev_local_only@127.0.0.1:55432/aen_registry_dev'
 export AEN_REPLAY_SECRET_KEYS='local1:<base64 32-byte key>'      # placeholder: generate locally
 export AEN_REPLAY_SECRET_ACTIVE_KEY_ID=local1

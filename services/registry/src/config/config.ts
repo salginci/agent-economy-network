@@ -102,18 +102,23 @@ function parseSigningKeys(env: Env): 'optional' | 'required' {
   return value;
 }
 
-/** https, or http to loopback for local development; an origin only. */
-function parsePublicOrigin(env: Env): string | undefined {
+/** An origin only: https, or (local and test profiles only) http to loopback. */
+function parsePublicOrigin(env: Env, profile: EnvironmentProfile): string | undefined {
   const raw = env['AEN_REGISTRY_PUBLIC_URL']?.trim();
   if (raw === undefined || raw === '') return undefined;
   const url = URL.canParse(raw) ? new URL(raw) : undefined;
-  const loopback = url !== undefined && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const loopback =
+    !isProductionLike(profile) &&
+    url !== undefined &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (
     url === undefined ||
     !(url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) ||
     url.href !== `${url.origin}/`
   )
-    throw new ConfigError('AEN_REGISTRY_PUBLIC_URL must be an https origin');
+    throw new ConfigError(
+      'AEN_REGISTRY_PUBLIC_URL must be an https origin (http://localhost is allowed only in the local and test profiles)',
+    );
   return url.origin;
 }
 
@@ -137,13 +142,14 @@ export function loadConfig(env: Env): RegistryConfig {
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   const agentSigningKeys = parseSigningKeys(env);
-  const publicOrigin = parsePublicOrigin(env);
+  const profile = resolveProfile(env['AEN_ENVIRONMENT_PROFILE']);
+  const publicOrigin = parsePublicOrigin(env, profile);
   if (agentSigningKeys === 'required' && publicOrigin === undefined)
     throw new ConfigError('AEN_REGISTRY_PUBLIC_URL is required when signing keys are required');
   return {
     agentSigningKeys,
     publicOrigin,
-    profile: resolveProfile(env['AEN_ENVIRONMENT_PROFILE']),
+    profile,
     localDevelopmentEnabled: parseBoolean(env, 'AEN_LOCAL_DEVELOPMENT_ENABLED'),
     mockPrincipalEnabled: parseBoolean(env, 'AEN_AUTH_MOCK_PRINCIPAL_ENABLED'),
     simulatedDnsEnabled: parseBoolean(env, 'AEN_DNS_SIMULATED_ENABLED'),

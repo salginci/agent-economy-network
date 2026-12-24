@@ -55,6 +55,16 @@ export async function registerWithKey(argv: readonly string[], io: CliIo): Promi
     const parsed = jsonBody(response);
     if (response.statusCode !== 201) {
       const code = (parsed as { code?: unknown } | undefined)?.code;
+      // The challenge route exists only when the Registry knows its own public URL (D-064).
+      if (response.statusCode === 404 && path === '/v1/agents/registration-challenges')
+        throw new CommandFailure(
+          'Registration refused: the Registry does not accept signing keys. Set AEN_REGISTRY_PUBLIC_URL ' +
+            'on the Registry API to the same origin as AEN_REGISTRY_URL and restart it',
+        );
+      if (response.statusCode === 401)
+        throw new CommandFailure(
+          'Registration refused: HTTP 401. The Registry did not accept AEN_OWNER_CREDENTIAL',
+        );
       throw new CommandFailure(
         `Registration refused: HTTP ${response.statusCode}${typeof code === 'string' ? ` ${code}` : ''}`,
       );
@@ -68,11 +78,12 @@ export async function registerWithKey(argv: readonly string[], io: CliIo): Promi
   })) as unknown as Challenge;
   // Sign only a proof for this origin, this Registry and this key.
   const thumbprint = thumbprintOf(publicKey);
-  if (
-    challenge.origin !== config.agentOrigin ||
-    challenge.registry !== new URL(config.registryUrl).origin ||
-    challenge.thumbprint !== thumbprint
-  )
+  if (challenge.registry !== new URL(config.registryUrl).origin)
+    throw new CommandFailure(
+      'Registration refused: AEN_REGISTRY_URL is not the origin the Registry names itself ' +
+        "(its AEN_REGISTRY_PUBLIC_URL). Use the same scheme, host and port; 'localhost' and '127.0.0.1' differ",
+    );
+  if (challenge.origin !== config.agentOrigin || challenge.thumbprint !== thumbprint)
     throw new CommandFailure('Registration refused: the challenge does not match this request');
 
   const proof = signRegistrationProof(privateKey, {

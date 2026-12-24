@@ -5,7 +5,7 @@ import { createRemoteJWKSet } from 'jose';
 import { createMockPrincipalVerifier } from './auth/mockPrincipal.js';
 import { createJwtPrincipalVerifier, type PrincipalVerifier } from './auth/principal.js';
 import { loadConfig, type Env, type RegistryConfig } from './config/config.js';
-import { assertStartupAllowed } from './config/startupGuard.js';
+import { assertStartupAllowed, simulationNotices } from './config/startupGuard.js';
 import { IdempotencyService } from './api/idempotency.js';
 import { RateLimiter } from './api/rateLimit.js';
 import { registerFeatureRoutes } from './api/routes/index.js';
@@ -51,6 +51,11 @@ export async function createApiServer(
   if (config.replaySecret === undefined) throw new Error('Replay-secret keys are required');
   if (config.cursorSigningKey === undefined) throw new Error('AEN_CURSOR_SIGNING_KEY is required');
   const logger = options.logger ?? createLogger({ level: config.logLevel });
+  for (const notice of simulationNotices(config)) logger.warn(notice);
+  if (config.publicOrigin === undefined)
+    logger.warn(
+      'AEN_REGISTRY_PUBLIC_URL is not set: agents cannot register signing keys until it is',
+    );
   // Fails fast if the vendored IANA snapshot was modified (FR-023).
   const specialUseRegistry = loadSpecialUseRegistry();
   const pool = createApiPool(config.databaseUrl, logger);

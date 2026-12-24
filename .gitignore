@@ -3,3 +3,14 @@
 node_modules/
 *.log
 .DS_Store
+
+# Private keys and local secrets are never committed (SEC-1). Public keys may be: *.pub.pem.
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+!*.pub.pem
+# Local network state from `npm run local:up`, and the default key directory of the register template.
+.aen-local/
+/services/agents/data/

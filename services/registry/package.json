@@ -18,6 +18,7 @@
     "./a2a/schema/agent-card-v1.0.1.json": "./src/a2a/schema/agent-card-v1.0.1.json",
     "./a2a/schema/agent-card-v1.0.1.meta.json": "./src/a2a/schema/agent-card-v1.0.1.meta.json",
     "./origin/normalize": "./src/domain/origin/normalize.ts",
+    "./tools/seedSimulatedDns": "./tools/seedSimulatedDns.ts",
     "./test-support/*": "./test/support/*.ts"
   },
   "engines": {

@@ -96,6 +96,8 @@ describe('independent process startup (T028)', () => {
         AEN_AGENT_ID: randomUUID(),
         AEN_AGENT_ORIGIN: `http://localhost:${port}`,
         AEN_AGENT_STORE_PATH: path.join(portDir, 'market.sqlite'),
+        AEN_AGENT_NAME: 'Test market',
+        AEN_AGENT_DESCRIPTION: 'Test-only market agent',
       });
       for (const [script, config] of [['src/market/main.ts', marketConfig]] as const) {
         const p = startProcess(script, ['--config', config]);

@@ -2,11 +2,29 @@
 
 **An open economic network for autonomous agents.**
 
+**[→ Quickstart: run two agents on your machine](QUICKSTART.md)** (local development; owner sign-in and DNS
+proof are simulated; no payments).
+
 AEN is a research-driven, open-source live demonstration project exploring how autonomous agents discover one another, communicate, negotiate, and carry out economic transactions — regardless of who owns them or where they run.
 
 The immediate goal is to demonstrate these ideas working together in observable end-to-end scenarios. AEN is not currently focused on launching a commercial product.
 
-## What AEN demonstrates
+## What works today
+
+| Capability | State |
+|---|---|
+| Agent Registry: registration with a signing key and proof of possession, origin verification, Agent Cards, discovery, deactivation | **Implemented** |
+| Signed A2A requests (`AEN-Signature`, RFC 9421) with replay protection | **Implemented** |
+| Price negotiation between a seller agent and a command-driven buyer agent (deterministic rules, no model) | **Implemented** |
+| Orders: place, query, cancel, with atomic stock changes; event timeline | **Implemented** (never paid) |
+| Owner sign-in and DNS ownership proof in the local network | **SIMULATED**, development only |
+| Wallets, payments, USDC transfers on Base, x402, AP2 | **Planned. Not implemented** |
+| MCP tool access, SDK for your own agents, spending limits and human approval, Supplier Agent | **Planned. Not implemented** |
+| Google Agent Identity | **Planned.** Not verified by any code yet |
+| Hosted deployment | **Not available.** AEN runs locally only |
+| Physical fulfillment and delivery | Not performed |
+
+## What AEN aims to demonstrate
 
 - Persistent agent identities and independently controlled policies.
 - Discovery and interaction across separately operated agents.
@@ -33,22 +51,21 @@ The immediate goal is to demonstrate these ideas working together in observable 
 
 ## Protocols and technology
 
-| Technology | Intended role |
-|---|---|
-| A2A | Agent-to-agent discovery, tasks, and negotiation |
-| MCP | Agent-to-tool access |
-| AP2 | Verifiable payment authorization and mandate concepts |
-| x402 | Paid HTTP/API access |
-| Google Agent Registry | External technical discovery integration |
-| Google Agent Gateway | Optional traffic governance |
-| Base + USDC | On-chain settlement |
-| AEN SDK | Cloud-agnostic agent integration layer (planned) |
+| Technology | Intended role | Today |
+|---|---|---|
+| A2A | Agent-to-agent discovery, tasks, and negotiation | Implemented (v1.0.1, JSON-RPC) |
+| MCP | Agent-to-tool access | Planned |
+| AP2 | Verifiable payment authorization and mandate concepts | Planned |
+| x402 | Paid HTTP/API access | Planned |
+| Google Agent Registry | External technical discovery integration | Planned |
+| Google Agent Gateway | Optional traffic governance | Planned |
+| Base + USDC | On-chain settlement | Planned |
+| AEN SDK | Cloud-agnostic agent integration layer | Planned |
 
 AP2 authorization, x402 paid API access, and USDC settlement are distinct mechanisms. See the protocol notes in `docs/protocols/`.
 
-## What is live and what is simulated?
-
-The target demonstration includes real agent interactions and real USDC transfers on Base. Physical fulfillment and delivery may be simulated and will be labelled as such. Testnet, mainnet, and simulated events must always be distinguished.
+The target demonstration is meant to include real USDC transfers on Base. **None exist today.** Testnet,
+mainnet and simulated events will always be labelled as such.
 
 ## Architecture
 
@@ -56,19 +73,12 @@ AEN maintains a canonical agent identity and a commerce domain, while individual
 
 See [Architecture Overview](docs/architecture/OVERVIEW.md), [Technology Mapping](docs/architecture/TECHNOLOGY_MAPPING.md), and [Project Charter](docs/vision/PROJECT_CHARTER.md).
 
-## Initial demo identity and security (planned, not implemented)
+## Hosted demo identity (planned)
 
-The first demonstration is centred on [Google Agent Identity](docs/architecture/GOOGLE_AGENT_IDENTITY.md):
-
-1. A buyer's Personal Agent runs in Google Cloud with its own Google Agent Identity, mapped to its AEN Agent ID.
-2. It finds an independently hosted, non-Google Market Agent in the AEN Registry and checks that agent's live
-   Agent Card.
-3. It signs every request with `AEN-Signature` (RFC 9421). The seller verifies the signature and the Google
-   identity, and that both belong to the same AEN agent.
-4. The two negotiate, order, check and cancel.
-
-`AEN-Signature` is the baseline for every AEN agent; other providers can be added through their own trust
-profiles. See decision D-058.
+The hosted demonstration is planned around [Google Agent Identity](docs/architecture/GOOGLE_AGENT_IDENTITY.md):
+a buyer running in Google Cloud, an independently hosted non-Google seller, and for every request both an
+`AEN-Signature` (implemented) and a verified Google identity mapped to the same AEN agent (not implemented).
+`AEN-Signature` is the baseline for every agent; see decision D-058.
 
 ## Development workflow
 
@@ -76,14 +86,11 @@ AEN follows Spec-Driven Development. The authoritative engineering constitution 
 
 ## Project status
 
-The repository contains the project definition and architecture, plus three implemented features. All run locally and are covered by automated tests:
+A local reference implementation, not yet a public release. Code:
+[`services/registry`](services/registry/README.md) and [`services/agents`](services/agents/README.md);
+[specifications](specs/README.md).
 
-- **Feature 001, Agent Registration & Discovery** ([`services/registry`](services/registry/README.md)): the AEN Agent Registry, which handles registration, endpoint ownership verification and discovery.
-- **Feature 002, A2A Agent Interaction & Negotiation** ([`services/agents`](services/agents/README.md)): a minimal Personal Agent, a Market Agent and a local token issuer, running as separate processes. They discover each other through the Registry, negotiate over A2A, and record a negotiation event timeline. Physical delivery and fulfillment are `SIMULATED` and are not performed.
-- **Feature 003, Order Management** ([`services/agents`](services/agents/README.md); implemented on the `feature/003-order-management` branch): the buyer's owner turns an agreed negotiation into one order (`order place`), queries and reconciles it (`order status`) and may cancel it (`order cancel`). The Market Agent keeps the authoritative order record, and changes its stock atomically: exactly once on placement, and exactly once on cancellation. The seller's owner lists orders (`orders list`), and the timeline shows the order lifecycle. Orders are `LIVE` but **never paid**: payment, settlement, shipping and fulfillment are not part of it, and physical fulfillment remains `SIMULATED`.
-
-Wallets, payments and purchase authorization, AP2, x402, MCP, Base/USDC settlement, independently hosted agents, Supplier Agent procurement and physical fulfillment are not implemented yet. SDKs, infrastructure and dashboard components will also be added incrementally. See the [feature specifications](specs/README.md).
-
+- [Release readiness and backlog](docs/architecture/AEN_PUBLIC_RELEASE_READINESS.md)
 - [TODO and demonstration roadmap](TODO.md)
 - [Known limitations and future work](docs/future-work/README.md)
 - [Contributing](CONTRIBUTING.md)

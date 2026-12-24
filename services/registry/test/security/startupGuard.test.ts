@@ -5,7 +5,11 @@ import { randomBytes } from 'node:crypto';
 import net from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, type Env } from '../../src/config/config.js';
-import { StartupRefusedError, startupRefusalReasons } from '../../src/config/startupGuard.js';
+import {
+  StartupRefusedError,
+  simulationNotices,
+  startupRefusalReasons,
+} from '../../src/config/startupGuard.js';
 import { main as apiMain } from '../../src/main.js';
 import { main as workerMain } from '../../src/worker/main.js';
 
@@ -99,5 +103,32 @@ describe('the guard decision itself', () => {
   it('accepts a complete production or staging configuration with every switch off', () => {
     expect(startupRefusalReasons(loadConfig(completeEnv('production')))).toEqual([]);
     expect(startupRefusalReasons(loadConfig(completeEnv('staging')))).toEqual([]);
+  });
+});
+
+describe('simulation boundaries (M1)', () => {
+  it('refuses a production key set served over plain http, as a local test issuer would be', () => {
+    for (const profile of PRODUCTION_LIKE) {
+      const env = completeEnv(profile, { AEN_AUTH_JWKS_URL: 'http://127.0.0.1:9999/jwks' });
+      expect(startupRefusalReasons(loadConfig(env))).toEqual(['the JWKS URL does not use https']);
+    }
+  });
+
+  it('refuses an http public URL in production, and allows it on loopback in local and test', () => {
+    const url = { AEN_REGISTRY_PUBLIC_URL: 'http://localhost:8080' };
+    for (const profile of PRODUCTION_LIKE) {
+      expect(() => loadConfig(completeEnv(profile, url))).toThrow(/https origin/);
+    }
+    for (const profile of ['local', 'test']) {
+      expect(loadConfig(completeEnv(profile, url)).publicOrigin).toBe('http://localhost:8080');
+    }
+  });
+
+  it('announces every active simulation and nothing in production', () => {
+    const all = Object.fromEntries(SWITCHES.map(([v]) => [v, 'true']));
+    const notices = simulationNotices(loadConfig(completeEnv('local', all)));
+    expect(notices).toHaveLength(2);
+    expect(notices.join(' ')).toMatch(/sign-in is SIMULATED.*DNS ownership proof is SIMULATED/);
+    expect(simulationNotices(loadConfig(completeEnv('production')))).toEqual([]);
   });
 });
