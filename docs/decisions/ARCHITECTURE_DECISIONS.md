@@ -1398,6 +1398,7 @@ lifecycle status.
 
 ## D-064 — Minimum signed A2A contract for the first demo (M2)
 **Status:** Accepted (owner, 2026-12-24). **D-063 stays reserved** for the two-phase origin transition and is not decided.
+**Amended by D-065:** item 5's key retention clause and the limitation on receiver limits and key pre-check.
 
 **Approved** (section numbers are those of the D-055 specification):
 
@@ -1431,3 +1432,92 @@ default (keyless registration still works, and a key with proof is also accepted
 D-060-A. The local demo uses `required`. Until a deployment uses `required`, D-060-A is not enforced there.
 
 **Google Agent Identity** remains mandatory for the hosted demo (D-058) and is not part of this milestone.
+
+## D-065 — Receiver abuse limits, seller selection and Bring Your Own Agent (M2)
+**Status:** Accepted (owner, 2026-12-24). Specified in `specs/006-bring-your-own-agent/spec.md`.
+
+**Context.** SEC-2 was reproduced on 2026-12-24: 300 unsigned requests used a seller's whole
+`key_resolution_ip` allowance and the next legitimate, signed request got 503.
+
+**Approved:**
+
+1. **Adopt the receiver protections of D-055 §10** (pre-verification, four budgets, in-flight caps).
+   **This amends D-064:** item 5's "no public key is kept between requests (so §10.2 is not used)" and the
+   temporary limitation "no four-bucket receiver limits or key pre-check". The rest of D-064 is unchanged,
+   including one receiver per Agent ID and durable replay nonces.
+2. **Accept the first-contact limitation** (below) for this release.
+3. **Persisted refusal events are capped** at 60 per receiving agent per minute. Further refusals are only
+   counted, and written as one summary event per minute. "Per agent" means the receiver: a claimed caller ID
+   is unauthenticated and must not be a counter key. This settles D-055 open decision 11 for M2.
+4. **Default seller selection is the lowest Agent ID** among the qualifying candidates checked (at most 10);
+   the others are reported. An explicit choice is never replaced.
+5. **The examples are a buyer and a seller** that use only the SDK `packages/agent-sdk`.
+
+**Security requirements** (owner):
+
+- A cached key is never an authentication authority: every accepted request needs a fresh Registry lookup.
+- The cache is bounded, expires entries, and is empty after a restart. Registry status and key state decide.
+- Forwarded source addresses are read only from configured trusted proxies.
+- Refusal counters are bounded in cardinality and memory, and logging must not be a second way to fill storage.
+
+**Refinement of D-055 §10.2.** "Evicted when a lookup returns a different key ID" means: evict a held key
+whose key ID differs from the one the Registry returns. A request that names a random key ID therefore
+cannot evict a caller's correct entry.
+
+**Values chosen in implementation** (not fixed by the owner; configurable in code): cache 1000 callers,
+15 minutes after the last accepted request; 10,000 source-address buckets; 120 HTTP request log records per
+minute. Budgets are D-055 §10.3's.
+
+**Known limitation — first contact under a distributed flood.** A caller whose key the receiver does not
+hold (never seen, idle for over 15 minutes, or any caller after a restart) shares the unverified budget of
+4 per second with attackers. One source address can take at most half of it. Two or more addresses can take
+all of it and keep such a caller out for as long as the flood lasts. Callers behind the attacker's own
+address (NAT, an untrusted proxy, or one local machine) share that address's budget even with one source.
+This release does not protect first contact against that.
+
+**Unchanged:** the `AEN-Signature` wire profile, D-058, D-059 to D-063, the Registry's limits and its
+refusal to read forwarding headers. No token issuer is introduced.
+
+## D-066 — M2 hardening: limits, preview scope and SDK independence
+**Status:** Accepted (owner, 2026-12-24). Amends D-065 only in how its values are set.
+
+**Approved:**
+
+1. D-065 and its five decisions remain authoritative.
+2. SEC-2 is mitigated. The first-contact distributed-flood limitation stays open: acceptable for a controlled
+   developer preview, and SEC-2 **remains a public-release blocker**.
+3. Limits: 1000 cached callers, 15 minutes idle expiry, 10,000 source addresses, 120 HTTP log records per
+   minute. They must be configurable, documented and bounded.
+4. The SDK must be independently installable and must not depend on the Registry implementation.
+5. The four-commit structure is approved in principle.
+
+**Implementation details** (chosen while implementing; approved by the owner, 2026-12-24):
+
+- Accepted ranges: cached callers 1–10,000; idle expiry 60–3600 s; source addresses 1–100,000; log records
+  1–6000 per minute. A value outside its range stops the process at startup.
+- Protocol code used by both the Registry and the SDK moves to `packages/protocol` (`@aen/protocol`).
+- The SDK is distributed for now as two locally built tarballs. Nothing is published.
+
+## D-067 — SDK persistence and the `KeyStore` boundary
+**Status:** Accepted (owner, 2026-12-24, M2 pre-commit reconciliation), details included. File key storage is
+accepted for a local developer preview, not as production-grade key management.
+
+**Context.** Feature 006 SDK-07 said the SDK's only stored state is replay nonces. The implementation also
+wrote the private key and a registration record, and could create a key implicitly.
+
+**Direction (owner):** a `KeyStore` abstraction; private-key persistence under explicit developer control; a
+protected local filesystem implementation; an interface that can take KMS and other providers later;
+registration metadata apart from key material and without secrets.
+
+**Proposed:**
+
+1. `KeyStore` returns an `AgentSigner` (public key and `sign`), never a private key, so that a KMS fits.
+2. `fileKeyStore` is the only implementation: an unencrypted PKCS#8 file, owner-only. `loadAgentHome` has no
+   default; the application passes the store.
+3. A key is created only by `register`, never replaced, and never re-created when missing.
+4. The behaviour of every write is in
+   [the persistence contract](../../specs/006-bring-your-own-agent/contracts/persistence.md).
+
+**Unchanged:** D-055 §12 for the AEN agents (key file, mode 0600, never in environment, logs, events or a
+database), D-060 and the key lifecycle: no rotation, recovery or migration. A store whose key is not a file
+is an extension point only; using one for the AEN agents would need a decision amending §12.

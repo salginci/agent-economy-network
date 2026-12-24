@@ -21,6 +21,7 @@ This directory contains feature-level specifications and their implementation ar
 | 003 | [Order Management](003-order-management/spec.md) | Implemented and verified locally on branch `feature/003-order-management` (T001–T075; decisions D-047–D-052 and OD-9 accepted); not yet merged |
 | 004 | [Independent Agent Hosting](004-independent-agent-hosting/spec.md) | Draft; not implemented |
 | 005 | [Direct Signed Requests](005-direct-signed-requests/spec.md) | Implemented and tested locally; not yet merged to `main` |
+| 006 | [Bring Your Own Agent](006-bring-your-own-agent/spec.md) | Implemented (D-065 to D-067); awaiting review |
 
 ## Lifecycle
 
