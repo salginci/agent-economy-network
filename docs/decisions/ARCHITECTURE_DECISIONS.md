@@ -1395,3 +1395,39 @@ and which origin is authoritative in each phase.
 
 **Also not decided:** eligibility of rotation by lifecycle status; error codes; whether recovery changes
 lifecycle status.
+
+## D-064 — Minimum signed A2A contract for the first demo (M2)
+**Status:** Accepted (owner, 2026-12-24). **D-063 stays reserved** for the two-phase origin transition and is not decided.
+
+**Approved** (section numbers are those of the D-055 specification):
+
+1. `ecdsa-p256-sha256`; 64-byte `r||s` signatures; public keys as P-256 JWK.
+2. `Authorization` is covered by the signature. Its value is `AEN-Signature`.
+3. The identifiers and header names of §5.1.
+4. Signature lifetime 60 s, clock skew 5 s, revocation window 10 s.
+5. One receiver per Agent ID; replay nonces durable in the receiver's SQLite store; no public key is kept
+   between requests (so §10.2 is not used).
+6. An inactive caller gets 401, not 403.
+7. Registration is challenge-first with the §7.4 payload: 10-minute challenges, 30 per hour and 10 open per owner.
+8. A2A requests use `AEN-Signature` only, with no Bearer fallback. Owner authentication through OIDC is separate
+   and unchanged. The token issuer is removed if it has no other legitimate use.
+9. `/v1` is not changed incompatibly until it is established that no Registry exists outside local development.
+
+**Temporary demo limitations** (approved; they do not reverse any decision):
+
+- No signing-key rotation, recovery or emergency replacement. A lost or compromised key means deactivating the
+  agent, which revokes the key, and registering again.
+- Any origin change is refused for an agent with signing-key history. This meets D-059 and D-060-B by refusing;
+  the signed change they permit is not implemented yet.
+- No four-bucket receiver limits or key pre-check (§10.2, §10.3), no restore procedure (§9.5, open item 9) and
+  no detailed refusal events.
+- Not deferred: the separate Registry rate limit for key lookups (H-07), permanent key history and unique
+  thumbprints.
+
+**How decision 9 was applied (2026-12-24).** The repository defines no Registry deployment on any branch, the GKE
+experiment is marked prepared and not applied, and no Terraform state exists. That does not prove that no
+instance exists. Compatibility is therefore kept: the Registry setting `AEN_AGENT_SIGNING_KEYS` is `optional` by
+default (keyless registration still works, and a key with proof is also accepted) and `required` enforces
+D-060-A. The local demo uses `required`. Until a deployment uses `required`, D-060-A is not enforced there.
+
+**Google Agent Identity** remains mandatory for the hosted demo (D-058) and is not part of this milestone.
