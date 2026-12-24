@@ -77,6 +77,12 @@ export async function createApiServer(
 export async function main(env: Env = process.env): Promise<void> {
   const { server, config } = await createApiServer(env);
   await server.listen({ host: config.http.host, port: config.http.port });
+  // A container runtime stops the process with SIGTERM: finish open requests, then close the pool.
+  const shutdown = (): void => {
+    void server.close();
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
 
 const entry = process.argv[1];
