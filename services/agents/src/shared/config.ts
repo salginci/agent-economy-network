@@ -11,52 +11,26 @@
 //   to loopback hosts, and only in an enabled local or test profile.
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { inspect, parseEnv } from 'node:util';
+import { parseEnv } from 'node:util';
 import {
   isProductionLike,
   resolveProfile,
   type EnvironmentProfile,
 } from '@aen/registry/config/config';
 import { normalizeOrigin } from '@aen/registry/origin/normalize';
+import { ConfigError, Secret } from '@aen/agent-sdk/errors';
+import {
+  LIMITS,
+  parseLimit,
+  receiverLimitsFrom,
+  type ReceiverLimits,
+} from '@aen/agent-sdk/receiver/limits';
+import { createSourceResolver } from '@aen/agent-sdk/receiver/sourceAddress';
+
+export { ConfigError, Secret };
 
 export type ProcessKind = 'market' | 'personal' | 'catalog' | 'register';
 export type Env = Readonly<Record<string, string | undefined>>;
-
-export class ConfigError extends Error {
-  /** 1: refused (invalid configuration); 2: usage error (contracts/cli.md exit codes). */
-  public readonly exitCode: 1 | 2;
-
-  public constructor(message: string, exitCode: 1 | 2 = 1) {
-    super(message);
-    this.name = 'ConfigError';
-    this.exitCode = exitCode;
-  }
-}
-
-/** Holds a secret value; every conversion except reveal() yields a redaction marker. */
-export class Secret {
-  readonly #value: string;
-
-  public constructor(value: string) {
-    this.#value = value;
-  }
-
-  public reveal(): string {
-    return this.#value;
-  }
-
-  public toString(): string {
-    return '[REDACTED]';
-  }
-
-  public toJSON(): string {
-    return '[REDACTED]';
-  }
-
-  public [inspect.custom](): string {
-    return '[REDACTED]';
-  }
-}
 
 const S_COMMON = [
   'AEN_ENVIRONMENT_PROFILE',
@@ -87,9 +61,18 @@ export const SHARED_KEYS: Readonly<Record<ProcessKind, readonly string[]>> = {
 
 /** Process-specific (P) keys per process (plan.md §5). */
 export const PROCESS_KEYS: Readonly<Record<ProcessKind, readonly string[]>> = {
-  market: [...P_AGENT, 'AEN_EXPIRY_SWEEP_INTERVAL_SECONDS'],
+  market: [
+    ...P_AGENT,
+    'AEN_EXPIRY_SWEEP_INTERVAL_SECONDS',
+    'AEN_TRUSTED_PROXIES',
+    LIMITS.maxCachedCallers.env,
+    LIMITS.cacheIdleSeconds.env,
+    LIMITS.maxSourceAddresses.env,
+    LIMITS.logRecordsPerMinute.env,
+  ],
   personal: [
     ...P_AGENT,
+    LIMITS.logRecordsPerMinute.env,
     'AEN_OWNER_CREDENTIAL',
     'AEN_AGENT_SIGNING_KEY_PATH',
     'AEN_AGENT_SIGNING_KEY_ID',
@@ -140,6 +123,8 @@ export interface AgentIdentityConfig extends BaseConfig, ServiceUrls, Listener {
   /** Senders only: the private key file and the key ID the Registry assigned. */
   readonly signingKeyPath?: string;
   readonly signingKeyId?: string;
+  /** HTTP request log records per minute (D-066). */
+  readonly httpLogRecordsPerMinute?: number;
 }
 
 export interface RegisterConfig extends BaseConfig, ServiceUrls {
@@ -148,6 +133,10 @@ export interface RegisterConfig extends BaseConfig, ServiceUrls {
   readonly ownerCredential: Secret;
 }
 export interface MarketConfig extends AgentIdentityConfig {
+  /** CIDR ranges whose X-Forwarded-For is believed (D-065). Empty: the socket address is used. */
+  readonly trustedProxies?: readonly string[];
+  /** Receiver resource limits (D-066). */
+  readonly receiverLimits?: ReceiverLimits;
   readonly expirySweepIntervalSeconds: number;
 }
 export interface PersonalConfig extends AgentIdentityConfig {
@@ -357,6 +346,16 @@ function canonicalOrigin(base: BaseConfig, r: Reader): string {
 const filePath = (base: BaseConfig, value: string): string =>
   path.resolve(path.dirname(path.resolve(base.configPath)), value);
 
+/** Comma-separated; validated at start-up, so a typing mistake never widens what is trusted. */
+function parseTrustedProxies(value: string | undefined): readonly string[] {
+  const list = (value ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s !== '');
+  createSourceResolver(list);
+  return list;
+}
+
 function agentIdentity(kind: ProcessKind, base: BaseConfig, r: Reader): AgentIdentityConfig {
   const agentId = r.required('AEN_AGENT_ID');
   if (!UUID.test(agentId))
@@ -376,6 +375,10 @@ function agentIdentity(kind: ProcessKind, base: BaseConfig, r: Reader): AgentIde
       1000,
     ),
     agentVersion: boundedText('AEN_AGENT_VERSION', r.required('AEN_AGENT_VERSION'), 64),
+    httpLogRecordsPerMinute: parseLimit(
+      'logRecordsPerMinute',
+      r.value(LIMITS.logRecordsPerMinute.env),
+    ),
   };
 }
 
@@ -409,6 +412,8 @@ export function loadConfig<K extends ProcessKind>(kind: K, options: LoadOptions)
     case 'market': {
       const c: MarketConfig = {
         ...agentIdentity(kind, base, r),
+        trustedProxies: parseTrustedProxies(r.value('AEN_TRUSTED_PROXIES')),
+        receiverLimits: receiverLimitsFrom((key) => r.value(key)),
         expirySweepIntervalSeconds: parseInteger(
           'AEN_EXPIRY_SWEEP_INTERVAL_SECONDS',
           r.value('AEN_EXPIRY_SWEEP_INTERVAL_SECONDS'),

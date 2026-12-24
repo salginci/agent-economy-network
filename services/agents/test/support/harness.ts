@@ -54,7 +54,22 @@ export interface HarnessOptions {
    * (T059) sets this to true to run against the unchanged default policies.
    */
   readonly registryDefaultLimits?: boolean;
+  /**
+   * D-065: functional tests send far more than one caller may in real use, so the receiver budgets are
+   * relaxed, as the Registry limits are (D-041). Abuse tests set this to keep the approved budgets.
+   */
+  readonly receiverDefaultLimits?: boolean;
 }
+
+const UNLIMITED_RATE = { capacity: 1_000_000, perSecond: 1_000_000 };
+export const RELAXED_ADMISSION = {
+  unverifiedPerSource: UNLIMITED_RATE,
+  unverifiedTotal: UNLIMITED_RATE,
+  establishedPerCaller: UNLIMITED_RATE,
+  establishedTotal: UNLIMITED_RATE,
+  maxUnverifiedInFlight: 1000,
+  maxInFlight: 1000,
+};
 
 export interface AgentHandle<C> {
   readonly agentId: string;
@@ -237,6 +252,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     };
     const marketStoreRef: { store?: { db: { isTransaction: boolean } } } = {};
     const marketRuntime = await createMarketRuntime(marketConfig, {
+      ...(options.receiverDefaultLimits === true ? {} : { admissionLimits: RELAXED_ADMISSION }),
       now: () => new Date(Date.now() + marketClock.offsetMs),
       logger: marketLogs.logger,
       onEgress: (method, url) =>

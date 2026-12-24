@@ -27,7 +27,10 @@ describe('pinned IANA special-purpose registries', () => {
   });
 
   it('refuse a modified registry file', () => {
-    const src = path.resolve(import.meta.dirname, '../../../src/egress/data');
+    const src = path.resolve(
+      import.meta.dirname,
+      '../../../../../packages/protocol/src/egress/data',
+    );
     const dir = mkdtempSync(path.join(tmpdir(), 'aen-ipreg-'));
     for (const f of ['iana-special-registries.meta.json', 'iana-ipv6-special-registry.csv'])
       copyFileSync(path.join(src, f), path.join(dir, f));

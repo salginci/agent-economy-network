@@ -15,7 +15,7 @@ export interface PersonalServerDeps {
 }
 
 export async function buildPersonalServer(deps: PersonalServerDeps): Promise<FastifyInstance> {
-  const app = createHttpServer(deps.logger);
+  const app = createHttpServer(deps.logger, undefined, deps.config.httpLogRecordsPerMinute);
   // Any body type is accepted as an opaque buffer and never parsed.
   app.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, _body, done) =>
     done(null, undefined),

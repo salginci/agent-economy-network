@@ -23,7 +23,7 @@
     "demo/**/*.ts",
     "test/**/*.ts",
     "*.config.ts",
-    "../registry/src/types/*.d.ts"
+    "../../packages/protocol/src/types/*.d.ts"
   ],
   "exclude": ["node_modules", "dist"]
 }

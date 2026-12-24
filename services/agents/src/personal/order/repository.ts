@@ -112,7 +112,7 @@ export function recordRefused(store: AgentStore, negotiationId: string, reason: 
 }
 
 /**
- * A received definitive technical or protocol error (HTTP 401/403/503, a JSON-RPC error other than the
+ * A received definitive technical or protocol error (HTTP 401/403/429/503, a JSON-RPC error other than the
  * uniform NEGOTIATION_NOT_FOUND refusal): not a seller refusal, no order exists, the agreement stays
  * orderable by an explicit new attempt (a new messageId).
  */

@@ -14,7 +14,7 @@ const contractPath = path.resolve(
 );
 const vendoredPath = path.resolve(
   import.meta.dirname,
-  '../../src/shared/negotiation/negotiation-v1.schema.json',
+  '../../../../packages/agent-sdk/src/negotiation/negotiation-v1.schema.json',
 );
 
 const nid = '0193f4e0-0000-7000-8000-000000000001';

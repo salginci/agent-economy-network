@@ -68,13 +68,25 @@ export interface NegotiationResult {
 }
 
 export type RunResult =
-  | ({ readonly ok: true } & NegotiationResult)
+  | ({
+      readonly ok: true;
+      readonly sellerAgentId: string;
+      /** Other sellers that qualified (SEL-03). */
+      readonly otherSellerAgentIds: readonly string[];
+    } & NegotiationResult)
   | {
       readonly ok: false;
       readonly negotiationId: string;
       readonly kind: 'NO_LIMITS' | 'NO_COUNTERPART';
       readonly reason: string;
     };
+
+export interface NegotiationRequest {
+  readonly productId: string;
+  readonly quantity: number;
+  /** Explicit seller (SEL-04): no other seller is ever used instead. */
+  readonly sellerAgentId?: string;
+}
 
 export type QuoteResult =
   | { readonly ok: true; readonly negotiationId: string; readonly offer: OfferPayload }
@@ -285,7 +297,8 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
     }
     if (response.statusCode === 401 || response.statusCode === 403)
       throw new Failed('SELLER_AUTH_REJECTED');
-    if (response.statusCode === 503) throw new Failed('SELLER_UNAVAILABLE');
+    if (response.statusCode === 429 || response.statusCode === 503)
+      throw new Failed('SELLER_UNAVAILABLE');
     if (response.statusCode !== 200) throw new Failed('INVALID_SELLER_RESPONSE');
     const json = jsonBody(response) as Record<string, unknown> | undefined;
     if (json === undefined) throw new Failed('INVALID_SELLER_RESPONSE');
@@ -470,8 +483,15 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
     productId: string,
     quantity: number,
     requireLimit: boolean,
+    sellerAgentId?: string,
   ): Promise<
-    | { ok: true; negotiationId: string; counterpart: Counterpart; limit: BuyerLimit | undefined }
+    | {
+        ok: true;
+        negotiationId: string;
+        counterpart: Counterpart;
+        others: readonly string[];
+        limit: BuyerLimit | undefined;
+      }
     | { ok: false; negotiationId: string; kind: 'NO_LIMITS' | 'NO_COUNTERPART'; reason: string }
   > {
     const negotiationId = newId();
@@ -480,13 +500,14 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
       return { ok: false, negotiationId, kind: 'NO_LIMITS', reason: 'NO_BUYER_LIMIT' };
     const discovered = await discoverCounterpart(
       {
+        egress,
         registry,
         store,
         selfAgentId: config.agentId,
         profile: config.profile,
         localDevelopmentEnabled: config.localDevelopmentEnabled,
       },
-      { negotiationId },
+      { negotiationId, ...(sellerAgentId !== undefined ? { sellerAgentId } : {}) },
     );
     if (!discovered.ok)
       return { ok: false, negotiationId, kind: 'NO_COUNTERPART', reason: discovered.reason };
@@ -504,7 +525,13 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
         store.nowIso(),
       ),
     );
-    return { ok: true, negotiationId, counterpart: discovered.counterpart, limit };
+    return {
+      ok: true,
+      negotiationId,
+      counterpart: discovered.counterpart,
+      others: discovered.others ?? [],
+      limit,
+    };
   }
 
   const quotePayload = (
@@ -600,7 +627,8 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
     }
     if (response.statusCode === 401 || response.statusCode === 403)
       return refuse('SELLER_AUTH_REJECTED');
-    if (response.statusCode === 503) return refuse('SELLER_UNAVAILABLE');
+    if (response.statusCode === 429 || response.statusCode === 503)
+      return refuse('SELLER_UNAVAILABLE');
     const json =
       response.statusCode === 200
         ? (jsonBody(response) as Record<string, unknown> | undefined)
@@ -679,8 +707,8 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
   return {
     cancel,
     /** Discovery, authentication and the quote request only (the MVP step). */
-    async requestQuote(input: { productId: string; quantity: number }): Promise<QuoteResult> {
-      const s = await start(input.productId, input.quantity, false);
+    async requestQuote(input: NegotiationRequest): Promise<QuoteResult> {
+      const s = await start(input.productId, input.quantity, false, input.sellerAgentId);
       if (!s.ok) return { ok: false, negotiationId: s.negotiationId, reason: s.reason };
       try {
         const offer = await handleResponse(
@@ -713,10 +741,11 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
     },
 
     /** A whole negotiation under the approved rules, to a final outcome. */
-    async negotiate(input: { productId: string; quantity: number }): Promise<RunResult> {
-      const s = await start(input.productId, input.quantity, true);
+    async negotiate(input: NegotiationRequest): Promise<RunResult> {
+      const s = await start(input.productId, input.quantity, true, input.sellerAgentId);
       if (!s.ok) return s;
       const { negotiationId } = s;
+      const chosen = { sellerAgentId: s.counterpart.agentId, otherSellerAgentIds: s.others };
       const limit = s.limit as BuyerLimit;
       try {
         let offer = await handleResponse(
@@ -839,8 +868,9 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
           );
         }
       } catch (error) {
-        if (error instanceof Finished) return { ok: true, ...error.result };
-        if (error instanceof Failed) return { ok: true, ...failNow(negotiationId, error.reason) };
+        if (error instanceof Finished) return { ok: true, ...error.result, ...chosen };
+        if (error instanceof Failed)
+          return { ok: true, ...failNow(negotiationId, error.reason), ...chosen };
         throw error;
       }
     },

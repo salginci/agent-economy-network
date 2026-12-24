@@ -18,15 +18,16 @@ let store: AgentStore;
 const requests: string[] = [];
 const fixtures: http.Server[] = [];
 
-function personalRegistry(): RegistryClient {
-  return new RegistryClient({
-    baseUrl: h.personal.config.registryUrl,
-    egress: createEgress({
-      profile: h.personal.config.profile,
-      localDevelopmentEnabled: h.personal.config.localDevelopmentEnabled,
-      onRequest: (_m, url) => requests.push(url),
-    }),
+function personalEgress() {
+  return createEgress({
+    profile: h.personal.config.profile,
+    localDevelopmentEnabled: h.personal.config.localDevelopmentEnabled,
+    onRequest: (_m, url) => requests.push(url),
   });
+}
+
+function personalRegistry(): RegistryClient {
+  return new RegistryClient({ baseUrl: h.personal.config.registryUrl, egress: personalEgress() });
 }
 
 /** Serves a card for an extra agent on a loopback port, then activates it through the Registry. */
@@ -62,6 +63,7 @@ afterAll(async () => {
 
 const deps = () => ({
   registry: personalRegistry(),
+  egress: personalEgress(),
   store,
   selfAgentId: h.personal.agentId,
   localDevelopmentEnabled: h.personal.config.localDevelopmentEnabled,

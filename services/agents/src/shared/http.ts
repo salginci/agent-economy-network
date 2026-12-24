@@ -1,5 +1,5 @@
 // Shared Fastify setup for the agent processes (Feature 002 T028).
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 
 declare module 'fastify' {
@@ -27,11 +27,43 @@ export interface HttpResponseObservation {
 }
 export type HttpObserver = (observation: HttpResponseObservation) => void;
 
-export function createHttpServer(logger: Logger, observer?: HttpObserver): FastifyInstance {
+/** Request log records per minute; the rest are counted and reported once. */
+export const REQUEST_LOG_RECORDS_PER_MINUTE = 120;
+
+/** True for request log records over this minute's budget; reports how many were dropped. */
+function requestLogBudget(logger: Logger, perMinute: number): () => boolean {
+  let minute = -1;
+  let written = 0;
+  let suppressed = 0;
+  return () => {
+    const current = Math.floor(Date.now() / 60_000);
+    if (current !== minute) {
+      if (suppressed > 0) logger.info({ suppressed }, 'request log records suppressed');
+      minute = current;
+      written = 0;
+      suppressed = 0;
+    }
+    if (written < perMinute) {
+      written++;
+      return false;
+    }
+    suppressed++;
+    return true;
+  };
+}
+
+export function createHttpServer(
+  logger: Logger,
+  observer?: HttpObserver,
+  logRecordsPerMinute: number = REQUEST_LOG_RECORDS_PER_MINUTE,
+): FastifyInstance {
   const app = Fastify({
     loggerInstance: logger,
     bodyLimit: MAX_BODY_BYTES,
-    disableRequestLogging: false,
+    // One line per request would let anonymous traffic fill the log storage (D-065).
+    logController: new LogController({
+      disableRequestLogging: requestLogBudget(logger, logRecordsPerMinute),
+    }),
     trustProxy: false,
   });
   app.removeContentTypeParser(['application/json']);

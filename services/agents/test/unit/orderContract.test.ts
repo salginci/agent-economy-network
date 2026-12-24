@@ -17,7 +17,7 @@ const contractPath = path.resolve(
 );
 const vendoredPath = path.resolve(
   import.meta.dirname,
-  '../../src/shared/order/order-v1.schema.json',
+  '../../../../packages/agent-sdk/src/order/order-v1.schema.json',
 );
 const srcDir = path.resolve(import.meta.dirname, '../../src');
 
@@ -72,18 +72,19 @@ describe('D-047: vendored schema and constants', () => {
     expect(ORDER_NOTICE).toBe(schema.$defs.OrderResponse.properties.notice.const);
   });
 
-  it('writes the extension identifier in src/ only in shared/order/contract.ts', () => {
+  it('writes the extension identifier only in the SDK order/contract.ts', () => {
     const hits: string[] = [];
     const walk = (dir: string): void => {
       for (const name of readdirSync(dir)) {
         const p = path.join(dir, name);
         if (statSync(p).isDirectory()) walk(p);
         else if (/\.ts$/.test(name) && readFileSync(p, 'utf8').includes(ORDER_EXTENSION_URI))
-          hits.push(path.relative(srcDir, p));
+          hits.push(path.relative(path.resolve(srcDir, '../../..'), p));
       }
     };
     walk(srcDir);
-    expect(hits).toEqual([path.join('shared', 'order', 'contract.ts')]);
+    walk(path.resolve(srcDir, '../../../packages/agent-sdk/src'));
+    expect(hits).toEqual([path.join('packages', 'agent-sdk', 'src', 'order', 'contract.ts')]);
   });
 });
 

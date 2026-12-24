@@ -249,6 +249,7 @@ describe('order message builders', () => {
 describe('source scan', () => {
   it('-32008 (rpcErrors.extensionRequired) is raised only by checkA2AHeaders', () => {
     const src = path.resolve(import.meta.dirname, '../../src');
+    const sdk = path.resolve(import.meta.dirname, '../../../../packages/agent-sdk/src');
     const hits: string[] = [];
     const walk = (dir: string): void => {
       for (const name of readdirSync(dir)) {
@@ -265,9 +266,10 @@ describe('source scan', () => {
       }
     };
     walk(src);
+    walk(sdk);
     expect(hits).toHaveLength(1);
-    expect(hits[0]).toMatch(/^shared\/a2a\/envelope\.ts:/);
-    const envelope = readFileSync(path.join(src, 'shared/a2a/envelope.ts'), 'utf8');
+    expect(hits[0]).toMatch(/packages\/agent-sdk\/src\/a2a\/envelope\.ts:/);
+    const envelope = readFileSync(path.join(sdk, 'a2a/envelope.ts'), 'utf8');
     const fn = envelope.slice(envelope.indexOf('export function checkA2AHeaders'));
     expect(fn.slice(0, fn.indexOf('\n}\n'))).toContain('extensionRequired()');
   });

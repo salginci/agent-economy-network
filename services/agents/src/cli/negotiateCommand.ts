@@ -12,7 +12,7 @@ import { CommandFailure, UsageError } from '../shared/process.js';
 import { parseArgs, requireFlag, runCli, type CliIo } from './io.js';
 
 const USAGE =
-  'usage: negotiate --config <personal file> --product <productId> --quantity <integer> | negotiate --config <personal file> cancel <negotiationId>';
+  'usage: negotiate --config <personal file> --product <productId> --quantity <integer> [--seller <agentId>] | negotiate --config <personal file> cancel <negotiationId>';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export async function runNegotiateCommand(argv: readonly string[], io: CliIo): Promise<number> {
@@ -24,7 +24,7 @@ export async function runNegotiateCommand(argv: readonly string[], io: CliIo): P
     const rest = argv.filter(
       (a, i) => a !== '--config' && argv[i - 1] !== '--config' && !a.startsWith('--config='),
     );
-    const parsed = parseArgs(rest, ['product', 'quantity']);
+    const parsed = parseArgs(rest, ['product', 'quantity', 'seller']);
     if (parsed.positional[0] === 'cancel') {
       const negotiationId = parsed.positional[1];
       if (
@@ -50,11 +50,18 @@ export async function runNegotiateCommand(argv: readonly string[], io: CliIo): P
     ) {
       throw new UsageError('--quantity must be an integer from 1 to 10000');
     }
+    const sellerAgentId = parsed.flags.get('seller');
+    if (
+      sellerAgentId !== undefined &&
+      (typeof sellerAgentId !== 'string' || !UUID.test(sellerAgentId))
+    )
+      throw new UsageError('--seller must be an AEN Agent ID');
     const store = openPersonalStore(config);
     try {
       const result = await createPersonalNegotiator({ config, store }).negotiate({
         productId,
         quantity: Number(quantityText),
+        ...(sellerAgentId !== undefined ? { sellerAgentId } : {}),
       });
       if (!result.ok) {
         throw new CommandFailure(
@@ -75,6 +82,10 @@ export async function runNegotiateCommand(argv: readonly string[], io: CliIo): P
         );
       }
       io.stdout(parts.join('\t'));
+      if (result.otherSellerAgentIds.length > 0)
+        io.stdout(
+          `seller ${result.sellerAgentId}\talso qualified: ${result.otherSellerAgentIds.join(', ')} (choose one with --seller)`,
+        );
       if (result.outcome === 'FAILED')
         throw new CommandFailure(`negotiation failed: ${result.reason ?? 'FAILED'}`);
     } finally {

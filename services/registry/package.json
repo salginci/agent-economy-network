@@ -15,8 +15,6 @@
     "./egress/productionFetcher": "./src/egress/productionFetcher.ts",
     "./a2a/validateCard": "./src/a2a/validateCard.ts",
     "./a2a/interfacePolicy": "./src/a2a/interfacePolicy.ts",
-    "./a2a/schema/agent-card-v1.0.1.json": "./src/a2a/schema/agent-card-v1.0.1.json",
-    "./a2a/schema/agent-card-v1.0.1.meta.json": "./src/a2a/schema/agent-card-v1.0.1.meta.json",
     "./origin/normalize": "./src/domain/origin/normalize.ts",
     "./tools/seedSimulatedDns": "./tools/seedSimulatedDns.ts",
     "./test-support/*": "./test/support/*.ts"
@@ -40,6 +38,7 @@
     "lint:openapi": "REDOCLY_TELEMETRY=off REDOCLY_SUPPRESS_UPDATE_NOTICE=true redocly lint ../../specs/001-agent-registration-discovery/contracts/openapi.yaml"
   },
   "dependencies": {
+    "@aen/protocol": "0.0.0",
     "ajv": "8.20.0",
     "fastify": "5.12.8",
     "ipaddr.js": "2.5.0",

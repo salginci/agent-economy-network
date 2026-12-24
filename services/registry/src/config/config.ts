@@ -3,26 +3,18 @@
 // defaults to disabled. Secrets (replay-secret keys, cursor key) come from the environment or a
 // secret store, never from the database or source control.
 
-export const ENVIRONMENT_PROFILES = ['production', 'staging', 'local', 'test'] as const;
-export type EnvironmentProfile = (typeof ENVIRONMENT_PROFILES)[number];
-
+import {
+  ENVIRONMENT_PROFILES,
+  isProductionLike,
+  resolveProfile,
+  type EnvironmentProfile,
+} from '@aen/protocol/profile';
+export { ENVIRONMENT_PROFILES, isProductionLike, resolveProfile, type EnvironmentProfile };
 export class ConfigError extends Error {
   public constructor(message: string) {
     super(message);
     this.name = 'ConfigError';
   }
-}
-
-/** A missing or unknown profile resolves to `production` (fail safe, R-12). */
-export function resolveProfile(raw: string | undefined): EnvironmentProfile {
-  const value = raw?.trim().toLowerCase();
-  return (ENVIRONMENT_PROFILES as readonly string[]).includes(value ?? '')
-    ? (value as EnvironmentProfile)
-    : 'production';
-}
-
-export function isProductionLike(profile: EnvironmentProfile): boolean {
-  return profile === 'production' || profile === 'staging';
 }
 
 export interface AuthConfig {

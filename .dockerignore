@@ -3,6 +3,10 @@
 !package.json
 !package-lock.json
 !.npmrc
+!packages/protocol/package.json
+!packages/protocol/src
+!packages/agent-sdk/package.json
+!packages/agent-sdk/src
 !services/registry/package.json
 !services/registry/src
 !services/registry/db

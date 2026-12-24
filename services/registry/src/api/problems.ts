@@ -2,6 +2,7 @@
 // The catalogue mirrors contracts/openapi.yaml `Problem.code` and `Problem.reason`. Titles are fixed
 // strings, so a response never carries internal detail; any `detail` text must be safe for clients.
 
+import { ORIGIN_INVALID_REASONS, type OriginInvalidReason } from '@aen/protocol/origin/reasons';
 export const PROBLEM_CODES = [
   'VALIDATION_FAILED',
   'UNKNOWN_FIELD',
@@ -25,19 +26,7 @@ export const PROBLEM_CODES = [
 ] as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
-export const ORIGIN_INVALID_REASONS = [
-  'SCHEME_NOT_ALLOWED',
-  'IP_LITERAL',
-  'PORT_NOT_ALLOWED',
-  'PATH_NOT_ALLOWED',
-  'QUERY_OR_FRAGMENT',
-  'USERINFO',
-  'IDNA_INVALID',
-  'HOSTNAME_RESERVED',
-  'MALFORMED',
-  'LOCALHOST_NOT_ENABLED',
-] as const;
-export type OriginInvalidReason = (typeof ORIGIN_INVALID_REASONS)[number];
+export { ORIGIN_INVALID_REASONS, type OriginInvalidReason };
 
 interface CatalogueEntry {
   readonly status: number;

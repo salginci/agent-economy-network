@@ -1,6 +1,7 @@
 // Market Agent runtime: wires the store, egress, Registry client and HTTP server from one config.
 // Used by the process entry point (main.ts) and by in-process tests, so both wire the same
 // components (Feature 002 T028, T029).
+import type { AdmissionLimits } from '@aen/agent-sdk/receiver/admission';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import type { MarketConfig } from '../shared/config.js';
@@ -15,6 +16,8 @@ import { startExpirySweep } from './expiry.js';
 import { MARKET_MIGRATIONS } from './store/schema.js';
 
 export interface RuntimeOptions {
+  /** Test seam: the receiver budgets (D-065). The approved defaults apply when absent. */
+  readonly admissionLimits?: Partial<AdmissionLimits>;
   readonly logger?: Logger;
   /** Observation only (logs, test spies) of every outbound request. */
   readonly onEgress?: (method: string, url: string) => void;
@@ -57,6 +60,9 @@ export async function createMarketRuntime(
       store,
       agentId: config.agentId,
       agentOrigin: config.agentOrigin,
+      trustedProxies: config.trustedProxies ?? [],
+      ...(config.receiverLimits !== undefined ? { receiverLimits: config.receiverLimits } : {}),
+      ...(options.admissionLimits !== undefined ? { limits: options.admissionLimits } : {}),
     });
     const app = await buildMarketServer({
       config,
@@ -81,6 +87,7 @@ export async function createMarketRuntime(
       async close() {
         sweep.stop();
         await app.close();
+        authenticator.close?.();
         store.close();
       },
     };

@@ -27,7 +27,7 @@ export interface MarketServerDeps {
 }
 
 export async function buildMarketServer(deps: MarketServerDeps): Promise<FastifyInstance> {
-  const app = createHttpServer(deps.logger, deps.onResponse);
+  const app = createHttpServer(deps.logger, deps.onResponse, deps.config.httpLogRecordsPerMinute);
   const card = JSON.stringify(buildMarketCard(deps.config));
   const a2a = createA2AHandler({ store: deps.store, logger: deps.logger });
   app.get(AGENT_CARD_PATH, (_req, reply) => reply.type('application/json').send(card));
@@ -39,9 +39,11 @@ export async function buildMarketServer(deps: MarketServerDeps): Promise<Fastify
       target: request.raw.url ?? '',
       rawHeaders: request.raw.rawHeaders,
       body: rawBody,
+      remoteAddress: request.raw.socket.remoteAddress,
     });
     if (!auth.ok) {
-      if (auth.kind === 'REFUSED') return sendAuthFailure(reply, auth.status);
+      if (auth.kind === 'REFUSED')
+        return sendAuthFailure(reply, auth.status, auth.retryAfterSeconds);
       // D-056: the extension error comes first and carries no authentication headers.
       return reply
         .type('application/json')

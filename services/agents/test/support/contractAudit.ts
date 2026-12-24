@@ -47,7 +47,7 @@ function json(payload: unknown): unknown {
 }
 
 function auditJsonRpc(o: HttpResponseObservation, body: Record<string, unknown>): string | null {
-  if (o.statusCode === 401 || o.statusCode === 403 || o.statusCode === 503) {
+  if ([401, 403, 429, 503].includes(o.statusCode)) {
     return Object.keys(body).length === 1 && typeof body['error'] === 'string'
       ? null
       : 'auth failure body is not the fixed body';

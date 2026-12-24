@@ -2,7 +2,7 @@
 // address policy, system trust store, URL port. It accepts NO address-policy, CA or port override:
 // those exist only in the test-support factory (test/support/testFetchers.ts), which no production
 // code imports.
-import dns from 'node:dns';
+import { systemResolver } from '@aen/protocol/egress/resolver';
 import { createProductionAddressPolicy } from './addressPolicy.js';
 import {
   DEFAULT_FETCH_LIMITS,
@@ -17,11 +17,7 @@ export interface AgentCardFetcher {
   fetch(target: FetchTarget): Promise<FetchedCard>;
 }
 
-/** System resolution of every A/AAAA address for a host (used once per fetch). */
-export const systemResolver: AddressResolver = async (hostname) => {
-  const results = await dns.promises.lookup(hostname, { all: true, verbatim: true });
-  return results.map((r) => ({ address: r.address, family: r.family === 6 ? 6 : 4 }));
-};
+export { systemResolver };
 
 export interface ProductionFetcherOptions {
   /** Address resolution. Every returned address is still validated by the strict policy. */

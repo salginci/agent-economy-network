@@ -117,7 +117,7 @@ export type PlaceResult =
     }
   /** A confirmed seller refusal: a business reason, or -32001 NEGOTIATION_NOT_FOUND (T040). */
   | { readonly status: 'REFUSED'; readonly reason: string }
-  /** A definitive seller error that is not a refusal (contract, correlation, HTTP 401/403/503). */
+  /** A definitive seller error that is not a refusal (contract, correlation, HTTP 401/403/429/503). */
   | { readonly status: 'FAILED'; readonly reason: string }
   /** The request may have been processed; nothing is reported until reconciled (`order status`). */
   | {
@@ -155,7 +155,7 @@ export type CancelResult =
     }
   /** A confirmed seller refusal: -32001 ORDER_NOT_FOUND. */
   | { readonly status: 'REFUSED'; readonly reason: string }
-  /** A definitive seller error that is not a refusal (contract, correlation, HTTP 401/403/503). */
+  /** A definitive seller error that is not a refusal (contract, correlation, HTTP 401/403/429/503). */
   | { readonly status: 'FAILED'; readonly reason: string }
   /** The request may have been processed; nothing is reported until reconciled (`order status`). */
   | {
@@ -211,7 +211,7 @@ export type StatusResult =
       readonly pending: boolean;
       readonly reconciled?: Reconciled;
     }
-  /** A definitive seller error (JSON-RPC error, HTTP 401/403/503). */
+  /** A definitive seller error (JSON-RPC error, HTTP 401/403/429/503). */
   | {
       readonly status: 'FAILED';
       readonly reason: string;
@@ -498,7 +498,7 @@ export function createOrderClient(options: OrderClientOptions) {
         return { status: 'UNCONFIRMED', reason: sent.reason, messageId: sent.messageId };
       // A definitive answer without processing: nothing was recorded by the seller. -32001 is the
       // uniform NEGOTIATION_NOT_FOUND refusal (T040) → REFUSED; any other received error (HTTP
-      // 401/403/503, other JSON-RPC errors) is a technical FAILED observation. Either way the copy
+      // 401/403/429/503, other JSON-RPC errors) is a technical FAILED observation. Either way the copy
       // stays orderable (a later attempt uses a new messageId); neither is resent automatically.
       const reason = sent.rpcError?.reason ?? sent.reason;
       const refusal = sent.rpcError?.code === -32001 && reason === 'NEGOTIATION_NOT_FOUND';
@@ -615,7 +615,7 @@ export function createOrderClient(options: OrderClientOptions) {
       // A definitive answer without processing (JSON-RPC errors and HTTP refusals are not stored).
       const reason = sent.rpcError?.reason ?? sent.reason;
       // Only the seller's own -32001 ORDER_NOT_FOUND is a refusal; every other received definitive
-      // error (HTTP 401/403/503, other JSON-RPC errors) is a buyer-side FAILED observation (OD-6).
+      // error (HTTP 401/403/429/503, other JSON-RPC errors) is a buyer-side FAILED observation (OD-6).
       // Neither is auto-resent; the owner may retry with a new messageId.
       const refusal = sent.rpcError?.code === -32001 && reason === 'ORDER_NOT_FOUND';
       store.transaction(() => {

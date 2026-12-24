@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { createMarketRuntime, type MarketRuntime } from '../../src/market/runtime.js';
 import { loadConfig } from '../../src/shared/config.js';
-import type { Harness } from './harness.js';
+import { RELAXED_ADMISSION, type Harness } from './harness.js';
 import { freePort } from './processes.js';
 import { captureLogger, type CapturedLogger } from './logCapture.js';
 
@@ -18,6 +18,13 @@ export async function startControlledMarket(
   h: Harness,
   name: string,
   registryUrl: string = h.registryUrl,
+  options: {
+    /** Extra configuration entries. */
+    env?: Record<string, string>;
+    /** Keep the approved receiver budgets (abuse tests). */
+    defaultAdmission?: boolean;
+    onEgress?: (method: string, url: string) => void;
+  } = {},
 ): Promise<ControlledMarket> {
   const port = await freePort();
   const url = `http://localhost:${port}`;
@@ -35,13 +42,18 @@ export async function startControlledMarket(
         AEN_AGENT_NAME: 'Controlled market',
         AEN_AGENT_DESCRIPTION: 'Test-only',
         AEN_AGENT_VERSION: '0.1.0',
+        ...options.env,
       }),
     ],
     shellEnv: {},
   });
   const logs = captureLogger();
   const start = async () => {
-    const rt = await createMarketRuntime(config, { logger: logs.logger });
+    const rt = await createMarketRuntime(config, {
+      logger: logs.logger,
+      ...(options.defaultAdmission === true ? {} : { admissionLimits: RELAXED_ADMISSION }),
+      ...(options.onEgress !== undefined ? { onEgress: options.onEgress } : {}),
+    });
     await rt.listen();
     return rt;
   };

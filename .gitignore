@@ -14,3 +14,5 @@ node_modules/
 # Local network state from `npm run local:up`, and the default key directory of the register template.
 .aen-local/
 /services/agents/data/
+# Locally built SDK tarballs (npm run build:sdk).
+dist-packages/

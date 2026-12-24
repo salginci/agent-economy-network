@@ -7,6 +7,8 @@ WORKDIR /app
 
 FROM base AS manifests
 COPY package.json package-lock.json .npmrc ./
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/agent-sdk/package.json packages/agent-sdk/
 COPY services/registry/package.json services/registry/
 COPY services/agents/package.json services/agents/
 
@@ -21,6 +23,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund --workspace @aen/age
 # --- Registry ---------------------------------------------------------------------------------
 FROM base AS registry
 COPY --from=registry-deps /app ./
+COPY packages/protocol/src packages/protocol/src
 COPY services/registry/src services/registry/src
 COPY services/registry/db services/registry/db
 USER node
@@ -32,7 +35,9 @@ CMD ["node", "--import", "tsx", "src/main.ts"]
 # Each process reads its own configuration file, mounted at /config (D-043).
 FROM base AS agent-base
 COPY --from=agents-deps /app ./
+COPY packages/protocol/src packages/protocol/src
 COPY services/registry/src services/registry/src
+COPY packages/agent-sdk/src packages/agent-sdk/src
 COPY services/agents/src services/agents/src
 RUN mkdir /data && chown node:node /data
 USER node

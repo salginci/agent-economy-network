@@ -1,0 +1,34 @@
+{
+  "name": "@aen/agent-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AEN SDK for independent agents (Feature 006, D-065, D-066). Local/test-only at this stage.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": "26.13.1"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@aen/protocol": "0.0.0",
+    "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}
