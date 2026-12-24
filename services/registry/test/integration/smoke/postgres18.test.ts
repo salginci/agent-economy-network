@@ -61,6 +61,7 @@ describe('PostgreSQL 18 smoke test', () => {
       '005_lifecycle_event',
       '006_idempotency',
       '007_rate_limit_bucket',
+      '008_agent_signing_key',
     ];
     expect(await migrate(db.connectionUri, 'up')).toEqual(expected);
     for (const table of ['agent', 'lifecycle_event', 'rate_limit_bucket']) {

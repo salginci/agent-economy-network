@@ -47,6 +47,10 @@ export interface RegistryConfig {
   readonly auth: AuthConfig;
   readonly replaySecret: ReplaySecretKeyConfig | undefined;
   readonly cursorSigningKey: Buffer | undefined;
+  /** AEN_AGENT_SIGNING_KEYS (D-064). */
+  readonly agentSigningKeys: 'optional' | 'required';
+  /** AEN_REGISTRY_PUBLIC_URL: this Registry's own origin, named in key proofs. */
+  readonly publicOrigin: string | undefined;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -91,6 +95,28 @@ function parseReplaySecretKeys(env: Env): ReplaySecretKeyConfig | undefined {
   return { activeKeyId, keys };
 }
 
+function parseSigningKeys(env: Env): 'optional' | 'required' {
+  const value = env['AEN_AGENT_SIGNING_KEYS']?.trim() || 'optional';
+  if (value !== 'optional' && value !== 'required')
+    throw new ConfigError('AEN_AGENT_SIGNING_KEYS must be "optional" or "required"');
+  return value;
+}
+
+/** https, or http to loopback for local development; an origin only. */
+function parsePublicOrigin(env: Env): string | undefined {
+  const raw = env['AEN_REGISTRY_PUBLIC_URL']?.trim();
+  if (raw === undefined || raw === '') return undefined;
+  const url = URL.canParse(raw) ? new URL(raw) : undefined;
+  const loopback = url !== undefined && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (
+    url === undefined ||
+    !(url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) ||
+    url.href !== `${url.origin}/`
+  )
+    throw new ConfigError('AEN_REGISTRY_PUBLIC_URL must be an https origin');
+  return url.origin;
+}
+
 function parsePort(env: Env): number {
   const raw = env['AEN_HTTP_PORT'] ?? '8080';
   const port = Number(raw);
@@ -110,7 +136,13 @@ export function loadConfig(env: Env): RegistryConfig {
     .split(',')
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
+  const agentSigningKeys = parseSigningKeys(env);
+  const publicOrigin = parsePublicOrigin(env);
+  if (agentSigningKeys === 'required' && publicOrigin === undefined)
+    throw new ConfigError('AEN_REGISTRY_PUBLIC_URL is required when signing keys are required');
   return {
+    agentSigningKeys,
+    publicOrigin,
     profile: resolveProfile(env['AEN_ENVIRONMENT_PROFILE']),
     localDevelopmentEnabled: parseBoolean(env, 'AEN_LOCAL_DEVELOPMENT_ENABLED'),
     mockPrincipalEnabled: parseBoolean(env, 'AEN_AUTH_MOCK_PRINCIPAL_ENABLED'),

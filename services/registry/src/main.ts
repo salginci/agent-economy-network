@@ -64,6 +64,8 @@ export async function createApiServer(
     simulatedDnsEnabled: config.simulatedDnsEnabled,
     cursorSigningKey: config.cursorSigningKey,
     metrics,
+    signingKeys: config.agentSigningKeys,
+    ...(config.publicOrigin !== undefined ? { registryOrigin: config.publicOrigin } : {}),
   };
   const server = await buildServer({
     logger,

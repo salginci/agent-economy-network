@@ -21,6 +21,7 @@ import {
 } from '../../observability/lifecycleEvents.js';
 import { withTransaction } from '../../persistence/db.js';
 import type { OwnerOperationObservation } from '../../observability/ownerOperations.js';
+import { revokeKeysOfDeactivatedAgent } from '../keys/signingKeys.js';
 import { findOwnedAgent } from './ownedAgent.js';
 
 export async function deactivateAgent(
@@ -61,6 +62,7 @@ export async function deactivateAgent(
         WHERE agent_id = $1`,
       [agent.agent_id, at],
     );
+    await revokeKeysOfDeactivatedAgent(client, agent.agent_id, at);
     await client.query(`DELETE FROM agent_skill WHERE agent_id = $1`, [agent.agent_id]);
     await client.query(`DELETE FROM idempotency_replay_secret WHERE agent_id = $1`, [
       agent.agent_id,

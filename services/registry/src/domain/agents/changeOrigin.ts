@@ -26,6 +26,7 @@ import { agentCardUrlFor, normalizeOrigin } from '../origin/normalize.js';
 import type { SpecialUseRegistry } from '../origin/specialUseRegistry.js';
 import type { Metrics } from '../../observability/metrics.js';
 import type { OwnerOperationObservation } from '../../observability/ownerOperations.js';
+import { hasKeyHistory } from '../keys/signingKeys.js';
 import { findOwnedAgent } from './ownedAgent.js';
 import {
   replayOrUnavailable,
@@ -88,6 +89,10 @@ export async function changeAgentOrigin(
       return replayed;
     }
     if (locked.status === 'DEACTIVATED') throw new ProblemError('AGENT_DEACTIVATED');
+    // D-059 and D-060-B need the current key's signature. That proof is not implemented yet, so an
+    // agent with key history cannot change origin at all (D-064).
+    if (await hasKeyHistory(client, owned.agent_id))
+      throw new ProblemError('KEY_AUTHORIZATION_REQUIRED');
 
     const normalized = normalizeOrigin(input.body.origin, {
       localDevelopmentEnabled: deps.localDevelopmentEnabled,

@@ -32,6 +32,8 @@ export interface RegistryTestAppOptions {
   readonly cursorSigningKey?: Buffer;
   /** Clock for the rate limiter (tests that cross fixed windows deterministically). */
   readonly rateLimiterNow?: () => Date;
+  readonly signingKeys?: 'optional' | 'required';
+  readonly registryOrigin?: string;
 }
 
 export async function buildRegistryTestApp(
@@ -68,6 +70,8 @@ export async function buildRegistryTestApp(
     metrics,
     localDevelopmentEnabled: options.localDevelopmentEnabled ?? false,
     simulatedDnsEnabled: options.simulatedDnsEnabled ?? false,
+    signingKeys: options.signingKeys ?? 'optional',
+    registryOrigin: options.registryOrigin ?? 'https://registry.aen-demo.net',
   };
   const app = await buildServer({
     logger,

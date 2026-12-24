@@ -26,6 +26,12 @@ export const DEFAULT_RATE_POLICIES = {
   ],
   challenge_issuance_owner: [{ limit: 30, windowSeconds: 3600 }],
   verification_requests_owner: [{ limit: 60, windowSeconds: 3600 }],
+  key_challenge_owner: [{ limit: 30, windowSeconds: 3600 }],
+  // Separate from discovery (H-07; D-055 specification §10.4).
+  key_resolution_ip: [
+    { limit: 300, windowSeconds: 10 },
+    { limit: 1800, windowSeconds: 60 },
+  ],
   public_read_ip: [
     { limit: 20, windowSeconds: 10 },
     { limit: 60, windowSeconds: 60 },

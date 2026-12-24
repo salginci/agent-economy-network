@@ -62,9 +62,10 @@ paths:
         60-minute DNS TXT challenge. The raw challenge value is returned only in this response (and
         in an exact idempotent replay). No verification attempt is started.
 
-        Approved, not implemented (D-060-A): registration also requires a public signing key and a
-        proof of possession, and creates the agent and its first ACTIVE key atomically. The request
-        and error schemas below do not yet describe it.
+        With `publicKey`, `registrationChallengeId`, `challenge` and `proof` (all four together) the
+        agent and its first ACTIVE signing key are created atomically (D-060-A). A Registry
+        configured to require signing keys refuses a request without them; otherwise (the default,
+        D-064) keyless registration still works.
       security:
         - bearerAuth: []
       parameters:
@@ -148,6 +149,71 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /v1/agents/registration-challenges:
+    post:
+      tags: [Owner]
+      operationId: createRegistrationChallenge
+      summary: Challenge for registering a signing key
+      description: |
+        Returns a single-use challenge, valid 10 minutes, for a proof of possession bound to the
+        owner, origin, Registry and key thumbprint. At most 30 per hour and 10 open per owner.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [origin, publicKey]
+              properties:
+                origin: { type: string, maxLength: 2048 }
+                publicKey: { $ref: '#/components/schemas/PublicJwk' }
+      responses:
+        '201':
+          description: Challenge issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationChallenge'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/OriginInvalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/agents/{agentId}/signing-key:
+    get:
+      tags: [Discovery]
+      operationId: getAgentSigningKey
+      summary: Current signing key of an ACTIVE agent
+      description: |
+        Read by receivers to verify a signed request; never cached. Unknown agents, agents that are
+        not ACTIVE and agents without an ACTIVE key give the same 404. Rate limited separately from
+        discovery (H-07).
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      responses:
+        '200':
+          description: The ACTIVE key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSigningKey'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /v1/agents/{agentId}:
     parameters:
       - $ref: '#/components/parameters/AgentId'
@@ -462,6 +528,55 @@ components:
             *.local, *.internal are rejected). http://localhost[:port] is accepted only where FR-022 is
             enabled.
           examples: ['https://market.shop-demo.net']
+        publicKey:
+          $ref: '#/components/schemas/PublicJwk'
+        registrationChallengeId:
+          type: string
+          maxLength: 36
+        challenge:
+          type: string
+          maxLength: 64
+        proof:
+          type: string
+          maxLength: 128
+          description: Base64url ECDSA P-256 signature (r||s) over the registration proof payload.
+
+    PublicJwk:
+      type: object
+      additionalProperties: false
+      required: [kty, crv, x, y]
+      properties:
+        kty: { type: string, enum: [EC] }
+        crv: { type: string, enum: [P-256] }
+        x: { type: string }
+        y: { type: string }
+
+    RegistrationChallenge:
+      type: object
+      additionalProperties: false
+      required: [challengeId, challenge, expiresAt, algorithm, registry, ownerIssuer, ownerSubject, origin, thumbprint]
+      properties:
+        challengeId: { type: string, format: uuid }
+        challenge: { type: string }
+        expiresAt: { type: string, format: date-time }
+        algorithm: { type: string, enum: [ecdsa-p256-sha256] }
+        registry: { type: string }
+        ownerIssuer: { type: string }
+        ownerSubject: { type: string }
+        origin: { type: string }
+        thumbprint: { type: string }
+
+    AgentSigningKey:
+      type: object
+      additionalProperties: false
+      required: [agentId, keyId, algorithm, publicKey, status]
+      properties:
+        agentId: { type: string, format: uuid }
+        keyId: { type: string, format: uuid }
+        algorithm: { type: string, enum: [ecdsa-p256-sha256] }
+        publicKey:
+          $ref: '#/components/schemas/PublicJwk'
+        status: { type: string, enum: [ACTIVE] }
 
     ChangeOriginRequest:
       type: object
@@ -602,6 +717,14 @@ components:
           $ref: '#/components/schemas/AgentOwnerView'
         challenge:
           $ref: '#/components/schemas/DnsChallenge'
+        signingKey:
+          type: object
+          description: Present when the agent was registered with a signing key.
+          required: [keyId, algorithm, status]
+          properties:
+            keyId: { type: string, format: uuid }
+            algorithm: { type: string, enum: [ecdsa-p256-sha256] }
+            status: { type: string, enum: [ACTIVE] }
 
     VerificationAttempt:
       type: object
@@ -784,6 +907,10 @@ components:
             - CHALLENGE_EXPIRED
             - CHALLENGE_ATTEMPTS_EXHAUSTED
             - CHALLENGE_STILL_VALID
+            - KEY_PROOF_INVALID
+            - PUBLIC_KEY_REJECTED
+            - PUBLIC_KEY_ALREADY_USED
+            - KEY_AUTHORIZATION_REQUIRED
             - IDEMPOTENCY_KEY_REUSED
             - IDEMPOTENCY_REPLAY_UNAVAILABLE
             - RATE_LIMITED

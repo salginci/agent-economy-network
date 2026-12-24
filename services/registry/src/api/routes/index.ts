@@ -6,6 +6,7 @@ import { registerDiscoverRoute } from './discover.js';
 import { registerOwnerRoutes } from './ownerAgents.js';
 import { registerPublicProfileRoute } from './publicProfile.js';
 import { registerRegisterAgentRoute } from './registerAgent.js';
+import { registerRegistrationChallengeRoute, registerSigningKeyRoute } from './signingKeys.js';
 import { registerVerificationRoutes } from './verification.js';
 
 export type RouteDependencies = RegistrationDependencies & {
@@ -15,6 +16,10 @@ export type RouteDependencies = RegistrationDependencies & {
 
 export function registerFeatureRoutes(app: FastifyInstance, deps: RouteDependencies): void {
   registerRegisterAgentRoute(app, deps);
+  registerSigningKeyRoute(app, deps);
+  if (deps.registryOrigin !== undefined) {
+    registerRegistrationChallengeRoute(app, { ...deps, registryOrigin: deps.registryOrigin });
+  }
   registerVerificationRoutes(app, deps);
   registerPublicProfileRoute(app, deps);
   registerDiscoverRoute(app, deps);

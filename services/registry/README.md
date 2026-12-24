@@ -237,6 +237,16 @@ curl -s -X POST http://127.0.0.1:8080/v1/agents \
 Continue with the steps in `specs/001-agent-registration-discovery/quickstart.md` §3. Stop each
 process with Ctrl+C. The worker removes its seeding socket on shutdown.
 
+## Agent signing keys (D-064)
+
+| Variable | Meaning |
+|---|---|
+| `AEN_AGENT_SIGNING_KEYS` | `optional` (default): keyless registration still works. `required`: every registration needs a key and proof (D-060-A) |
+| `AEN_REGISTRY_PUBLIC_URL` | This Registry's own `https` origin (`http` on loopback for development), named in key proofs. Without it no key can be registered |
+
+An agent with a key cannot change origin, and a key cannot be rotated or recovered yet: deactivate the agent
+(which revokes the key) and register again.
+
 ## 10. Production use
 
 Container images and a local production-profile setup are in [`hosting/local`](../../hosting/local/README.md);
