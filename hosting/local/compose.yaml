@@ -13,6 +13,9 @@ x-registry-env: &registry-env
   AEN_REPLAY_SECRET_KEYS: ${AEN_REPLAY_SECRET_KEYS:?run ./init.sh}
   AEN_REPLAY_SECRET_ACTIVE_KEY_ID: ${AEN_REPLAY_SECRET_ACTIVE_KEY_ID:?run ./init.sh}
   AEN_CURSOR_SIGNING_KEY: ${AEN_CURSOR_SIGNING_KEY:?run ./init.sh}
+  # Registration needs a signing key and proof of possession (D-064).
+  AEN_AGENT_SIGNING_KEYS: required
+  AEN_REGISTRY_PUBLIC_URL: ${AEN_REGISTRY_PUBLIC_URL:-https://registry.invalid}
 
 x-registry: &registry
   image: aen/registry:local
@@ -82,13 +85,6 @@ services:
       start_interval: 2s
       retries: 3
     networks: [database, frontend]
-
-  issuer:
-    <<: *agent
-    image: aen/issuer:local
-    build: { context: ../.., dockerfile: hosting/Dockerfile, target: issuer }
-    volumes: [./config/issuer.env:/config/issuer.env:ro]
-    ports: ['127.0.0.1:8090:8090']
 
   market:
     <<: *agent

@@ -1,10 +1,10 @@
 # Local hosting skeleton
 
-Runs the Registry, its worker and database, the local token issuer, the Market Agent and the Personal
+Runs the Registry, its worker and database, the Market Agent and the Personal
 Agent as separate containers in the **production** application profile, on one machine.
 
 **This is packaging, not a working network.** The containers start and are healthy, but a buyer-to-seller
-journey cannot run here (see [Limitations](#limitations-before-cloud-deployment)).
+journey cannot run in these containers. Use `npm run demo:local -w services/agents` for that (see [Limitations](#limitations-before-cloud-deployment)).
 
 ## Commands
 
@@ -13,11 +13,11 @@ Requires Docker with Compose. From this directory:
     ./init.sh                              # once: creates .env and config/*.env (git-ignored)
     docker compose up -d --build --wait    # build, migrate, start, wait for health
     docker compose ps
-    docker compose logs -f registry-api    # or registry-worker, market, personal, issuer, postgres
+    docker compose logs -f registry-api    # or registry-worker, market, personal, postgres
     docker compose down                    # stop and remove containers; data is kept
 
 Build the images only: `docker compose build`. Each image is a target of `../Dockerfile`:
-`registry`, `market`, `personal`, `issuer`.
+`registry`, `market`, `personal`.
 
 `docker compose down -v` also **deletes all data**. Keep `.env` as long as you keep the data: the database
 password and the replay-secret key in it belong to that data.
@@ -30,7 +30,7 @@ password and the replay-secret key in it belong to that data.
 | `registry-worker` | `aen/registry` | none | database connection only |
 | `migrate` | `aen/registry` | none | runs once, then exits |
 | `postgres` | `postgres:18.7` | not published | `pg_isready` |
-| `issuer` | `aen/issuer` | `127.0.0.1:8090` | `GET /.well-known/jwks.json` |
+
 | `market` | `aen/market` | `127.0.0.1:8081` | `GET /.well-known/agent-card.json` |
 | `personal` | `aen/personal` | `127.0.0.1:8082` | `GET /.well-known/agent-card.json` |
 | `proxy` (profile `tls`) | `caddy` | `127.0.0.1:8443` | none |
@@ -51,13 +51,14 @@ in `/data`), and `proxy-data` (certificates). Compose prefixes them with `aen-ho
 | `AEN_REPLAY_SECRET_KEYS`, `AEN_REPLAY_SECRET_ACTIVE_KEY_ID` | Encryption key for idempotent replays, generated |
 | `AEN_CURSOR_SIGNING_KEY` | Discovery cursor key, generated |
 | `AEN_AUTH_ISSUER_ALLOWLIST`, `AEN_AUTH_AUDIENCE`, `AEN_AUTH_JWKS_URL` | Your OIDC provider. The generated `.invalid` values reject every token |
+| `AEN_REGISTRY_PUBLIC_URL` | The Registry's public https origin, named in key proofs |
 | `REGISTRY_HOST`, `MARKET_HOST`, `PERSONAL_HOST`, `AEN_TLS` | Proxy profile only; see `Caddyfile` |
 
 The Registry also reads `AEN_ENVIRONMENT_PROFILE`, `AEN_HTTP_HOST`, `AEN_HTTP_PORT` and `DATABASE_URL`, set in
 `compose.yaml`.
 
-`config/market.env`, `config/personal.env`, `config/issuer.env` (one per process, format as in
-`services/agents/config/*.example`): profile, Registry URL, issuer URL, listen address, and for the agents
+`config/market.env`, `config/personal.env` (one per process, format as in
+`services/agents/config/*.example`): profile, Registry URL, listen address, and for the agents
 the Agent ID, origin, store path, name, description and version. `init.sh` writes placeholder IDs and
 `.invalid` URLs. After registering an agent, set its `AEN_AGENT_ID` and `AEN_AGENT_ORIGIN`, and rename the
 store file in `AEN_AGENT_STORE_PATH` to match: a store is bound to one Agent ID.
@@ -80,8 +81,11 @@ needs real DNS names, public ports 80 and 443, and publicly trusted certificates
   their own clients, and origin verification cannot pass.
 - **No owner sign-in** until a real OIDC provider is configured, so no agent can be registered. The command
   line tools still take a static owner credential.
-- **Agents authenticate with the local token issuer** (D-036). Signed requests and the key rules of D-054 to
-  D-062 are not implemented. The issuer creates a new signing key at every start.
+- **No registered agents, so no signing keys.** Agents send and verify signed requests (D-064), but
+  registration needs an owner sign-in and a publicly reachable origin. The Personal Agent container only
+  serves its card; to send, its owner commands need the key file and key ID that `register` produces.
+- **Key rotation, recovery and signed origin changes** (parts of D-055 to D-062) are not implemented. A
+  lost or compromised key means deactivating the agent and registering it again.
 - **Google Agent Identity** (D-058) is not integrated.
 - **Rate limits behind the proxy:** the Registry does not trust forwarded headers, so all clients behind
   Caddy share one per-address limit.

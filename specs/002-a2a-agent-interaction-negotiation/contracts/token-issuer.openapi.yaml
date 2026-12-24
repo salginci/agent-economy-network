@@ -1,3 +1,4 @@
+# RETIRED by D-064 (2026-12-24): the token issuer is removed; kept as the Feature 002 record.
 openapi: 3.1.0
 info:
   title: AEN Local Agent Token Issuer

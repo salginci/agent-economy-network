@@ -22,6 +22,9 @@ AEN_CURSOR_SIGNING_KEY=$(key)
 AEN_AUTH_ISSUER_ALLOWLIST=https://issuer.invalid
 AEN_AUTH_AUDIENCE=aen-registry
 AEN_AUTH_JWKS_URL=https://issuer.invalid/jwks
+
+# The Registry's public origin, named in key registration proofs.
+AEN_REGISTRY_PUBLIC_URL=https://registry.invalid
 EOT
   )
   echo "created .env"
@@ -34,7 +37,6 @@ common() {
   cat <<EOT
 AEN_ENVIRONMENT_PROFILE=production
 AEN_REGISTRY_URL=https://registry.invalid
-AEN_AGENT_TOKEN_ISSUER_URL=https://issuer.invalid
 AEN_LOG_LEVEL=info
 AEN_HTTP_HOST=0.0.0.0
 EOT
@@ -55,7 +57,3 @@ EOT
 }
 [ -f config/market.env ] || agent market 8081
 [ -f config/personal.env ] || agent personal 8082
-if [ ! -f config/issuer.env ]; then
-  { common; echo "AEN_HTTP_PORT=8090"; } > config/issuer.env
-  echo "created config/issuer.env"
-fi

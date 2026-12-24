@@ -1,17 +1,16 @@
 # AEN Agents — Features 002 and 003: A2A Negotiation and Order Management
 
-Three separately running processes that demonstrate two agents finding each other through the AEN
+Separately running processes that demonstrate two agents finding each other through the AEN
 Registry (Feature 001), negotiating a price over A2A v1.0.1 (Feature 002), and turning an agreement
 into an order with atomic stock changes (Feature 003). Orders are **never paid**: payment,
 settlement and fulfillment are outside these features.
 
 | Process                | Entry                    | Role                                                                                                            |
 | ---------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Local token issuer     | `npm run start:issuer`   | Issues short-lived ES256 agent tokens after the Registry confirms the owner owns an ACTIVE agent                |
 | Market Agent (seller)  | `npm run start:market`   | Serves its Agent Card, the A2A JSON-RPC endpoint `/a2a/jsonrpc` and the owner catalog interface `/owner/v1/...` |
 | Personal Agent (buyer) | `npm run start:personal` | Client-only: serves only its card and an endpoint that refuses every method (`-32004`)                          |
 
-Plus the commands `catalog`, `limits`, `negotiate`, `order`, `orders`, `events` and `timeline`.
+Plus the commands `register`, `catalog`, `limits`, `negotiate`, `order`, `orders`, `events` and `timeline`.
 Specifications:
 
 - [`specs/002-a2a-agent-interaction-negotiation`](../../specs/002-a2a-agent-interaction-negotiation/);
@@ -27,7 +26,7 @@ Specifications:
 2. [Configuration: one file per process](#2-configuration-one-file-per-process)
 3. [Local walkthrough](#3-local-walkthrough)
 4. [LIVE versus SIMULATED](#4-live-versus-simulated)
-5. [Tokens, keys and issuer restarts](#5-tokens-keys-and-issuer-restarts)
+5. [Signed requests and agent keys](#5-signed-requests-and-agent-keys)
 6. [Registry limits and pacing](#6-registry-limits-and-pacing)
 7. [Final LIVE demonstration prerequisites](#7-final-live-demonstration-prerequisites)
 8. [No sample data](#8-no-sample-data)
@@ -50,7 +49,7 @@ Each process and command takes `--config <file>`, its own env file, parsed with 
 
 | File                          | Used by                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------- |
-| `config/issuer.env.example`   | `start:issuer`                                                              |
+| `config/register.env.example` | `register`                                                                  |
 | `config/market.env.example`   | `start:market`, `events` (Market Agent)                                     |
 | `config/personal.env.example` | `start:personal`, `negotiate`, `limits`, `order`, `events` (Personal Agent) |
 | `config/catalog.env.example`  | `catalog`, `orders` (the Market Agent owner's commands)                     |
@@ -64,10 +63,8 @@ values. Rules the processes enforce:
   `AEN_MARKET_AGENT_URL`) must be in the file and must **not** be exported in your shell. A process
   that finds one in the shell refuses to start and names the variable, never its value.
 - **Shared variables** (`AEN_ENVIRONMENT_PROFILE`, `AEN_LOCAL_DEVELOPMENT_ENABLED`,
-  `AEN_REGISTRY_URL`, `AEN_AGENT_TOKEN_ISSUER_URL`, `AEN_LOG_LEVEL`) may come from the file or the
+  `AEN_REGISTRY_URL`, `AEN_LOG_LEVEL`) may come from the file or the
   shell; conflicting values are refused.
-- **`AEN_AGENT_TOKEN_ISSUER_URL`** is the single issuer variable (D-044): the issuer signs it as `iss`,
-  the Market Agent trusts it and fetches its JWKS, and the Personal Agent requests tokens from it.
 - A file containing `AEN_OWNER_CREDENTIAL` must be mode `0600` (`chmod 600 <file>`).
 - Keys that do not belong to the process are refused.
 - `AEN_AGENT_STORE_PATH` may be relative; it is resolved against the config file's directory. Each
@@ -81,23 +78,36 @@ values. Rules the processes enforce:
 
 ## 3. Local walkthrough
 
-This sequence was executed end to end on 2026-12-10 with the commands exactly as written (development
-profile, Simulated DNS, the Registry's mock owner principal).
+To run the whole journey in one command (needs Docker):
+
+```sh
+npm run demo:local -w services/agents
+```
+
+It starts the Registry, its worker, both agents and every command as separate processes with a
+throwaway database, and removes everything afterwards. Owner sign-in (a test OIDC issuer) and DNS
+proof are `SIMULATED`.
+
+The manual sequence below was last executed by hand on 2026-12-10, before signed requests. Steps 2
+to 4 have since changed and have not been repeated by hand.
 
 1. **Start the Registry** (Feature 001, `services/registry/README.md` §2 and §9): its local PostgreSQL
    with `docker compose -f docker-compose.local.yml up -d` and `npm run db:migrate`, then
    `npm run start:api` and `npm run start:worker` with the local environment from its §9.
-2. **Register both agents** with the Registry (`POST /v1/agents` with the owner's credential) using
-   the origins `http://localhost:8081` (Market Agent) and `http://localhost:8082` (Personal Agent).
-   Note each returned `agentId` and challenge.
+2. **Register both agents** with their signing keys: copy `config/register.env.example`, then run
+   `npm run register -w services/agents -- --config config/register.env` once per agent, with the
+   origins `http://localhost:8081` (Market Agent) and `http://localhost:8082` (Personal Agent).
+   Use a separate key file for each. Note each printed Agent ID, key ID
+   and DNS record.
 3. **Create the config files** from the examples: put each `agentId` in `AEN_AGENT_ID`, the buyer
    owner's Registry credential in `config/personal.env` and the seller owner's in `config/catalog.env`,
-   then `chmod 600 config/personal.env config/catalog.env`. (The Registry URL may be written
+   put the buyer's `AEN_AGENT_SIGNING_KEY_PATH` and
+   `AEN_AGENT_SIGNING_KEY_ID` in `config/personal.env`, then `chmod 600 config/personal.env
+   config/catalog.env`. (The Registry URL may be written
    `http://127.0.0.1:8080`.)
-4. **Start the three processes**, one terminal each, from the repository root:
+4. **Start the two agents**, one terminal each, from the repository root:
 
    ```sh
-   npm run start:issuer -w services/agents -- --config config/issuer.env
    npm run start:market -w services/agents -- --config config/market.env
    npm run start:personal -w services/agents -- --config config/personal.env
    ```
@@ -159,7 +169,7 @@ demo-apples` (quote 10.00, buyer counter 7.00, seller 8.50, buyer accepts), exit
     - **Afterwards:** a cancelled order is never replaced. A new `place` answers `ALREADY_ORDERED`.
 
     These steps were not run by hand against the standalone Registry. They are exercised end to end
-    with the issuer, Market Agent and Personal Agent as real processes, and every command run as its
+    with the Market Agent and Personal Agent as real processes, and every command run as its
     own process, by `test/integration/orderProcesses.test.ts` (2026-12-18).
 
 ## 4. LIVE versus SIMULATED
@@ -182,18 +192,21 @@ demo-apples` (quote 10.00, buyer counter 7.00, seller 8.50, buyer accepts), exit
   Registry's Simulated DNS ownership proof (its profile shows `ownershipTruthLabel: SIMULATED`, which
   is not real domain ownership verification) and the Registry's mock owner principal.
 
-## 5. Tokens, keys and issuer restarts
+## 5. Signed requests and agent keys
 
-- **Lifetime:** every agent token expires 300 s after issue (`exp = iat + 300`).
-- **Clock tolerance:** the Market Agent verifies with a 60 s clock tolerance, so a token is accepted
-  up to 360 s after issue while its key is available, and refused at `exp + 60 s`.
-- **Keys:** the issuer generates a new ES256 key pair in memory at every start. The private key is
-  never exported, written or logged; the JWKS publishes only the public key.
-- **After an issuer restart:** tokens signed with the old key may still verify from the Market Agent's
-  cached key within that window. Tokens with the new key verify through `jose`'s built-in
-  unknown-`kid` refresh, at most once per 5 s cooldown. There is no custom refresh logic, and **no
-  revocation guarantee** (D-036).
-- The Market Agent then checks the caller's ACTIVE status in the Registry for every request.
+Every A2A request is signed (RFC 9421, `ecdsa-p256-sha256`; D-054, D-064). There are no Bearer tokens
+for A2A. Owner interfaces (catalog, Registry) still use the owner's OIDC credential.
+
+- **Keys:** `register` creates a P-256 private key in a PKCS#8 file with mode `0600`. The Registry only
+  ever receives the public key. Keep the file private; it cannot be recovered from anywhere else.
+- **Before every message** the buyer checks that its own key is still `ACTIVE`, reads the seller's
+  Registry record and live Agent Card, and signs each attempt with a new nonce and a 60 s lifetime.
+- **The seller** reads the caller's key from the Registry on every request (no cache), records the nonce
+  durably before dispatch, and commits nothing later than 10 s after the key lookup started. Failures are
+  `401`, or `503` when the Registry or replay store cannot answer.
+- **Lost or compromised key:** deactivate the agent and register it again. Rotation, recovery and signed
+  origin changes are not implemented; the Registry refuses an origin change for an agent with a key.
+- **One receiver per Agent ID:** replay protection lives in that agent's own store.
 
 ## 6. Registry limits and pacing
 
@@ -251,5 +264,5 @@ npm test -w services/agents        # unit, integration, contract and security pr
 ```
 
 Integration tests start the real Feature 001 Registry in-process on PostgreSQL in Testcontainers (at
-most two containers at a time), plus the issuer and both agents on loopback ports. No test reaches
+most two containers at a time), plus both agents on loopback ports. No test reaches
 the external network. Production code cannot import test-only seams (an ESLint rule enforces it).
