@@ -18,7 +18,7 @@ npm run -s verify -w examples/seller-agent
 
 The private key is stored unencrypted: for local developer preview only.
 
-`shop.ts` is the part to replace.
+The full walk-through is [the guide](../../docs/guides/BRING_YOUR_OWN_AGENT.md). `shop.ts` is the part to replace.
 Run **one instance per Agent ID**: receiver limits and replay protection are local to the process.
 
 ```sh

@@ -59,7 +59,7 @@ values. Rules the processes enforce:
 
 - **Process-specific variables** (`AEN_HTTP_HOST`, `AEN_HTTP_PORT`, `AEN_AGENT_ID`,
   `AEN_AGENT_ORIGIN`, `AEN_AGENT_STORE_PATH`, `AEN_AGENT_NAME`, `AEN_AGENT_DESCRIPTION`,
-  `AEN_AGENT_VERSION`, `AEN_EXPIRY_SWEEP_INTERVAL_SECONDS`, `AEN_OWNER_CREDENTIAL`,
+  `AEN_AGENT_VERSION`, `AEN_EXPIRY_SWEEP_INTERVAL_SECONDS`, `AEN_TRUSTED_PROXIES`, `AEN_OWNER_CREDENTIAL`,
   `AEN_MARKET_AGENT_URL`) must be in the file and must **not** be exported in your shell. A process
   that finds one in the shell refuses to start and names the variable, never its value.
 - **Shared variables** (`AEN_ENVIRONMENT_PROFILE`, `AEN_LOCAL_DEVELOPMENT_ENABLED`,
@@ -221,6 +221,13 @@ a bounded reason such as `REGISTRY_RATE_LIMITED`; wait and start a new one.
 Every order message (`place`, `cancel`, and each of the at most two messages of `status`) first reads
 the seller's public profile once. It also fetches the seller's live Agent Card (D-052), which does
 not count against the Registry budget.
+
+**Inbound limits (D-065).** The Market Agent answers 429 with `Retry-After` when a caller, or all callers it
+does not know, exceed their allowance, and stores at most 60 refusal events a minute (then one summary).
+Behind a reverse proxy, set `AEN_TRUSTED_PROXIES`.
+The [resource limits](../../docs/guides/BRING_YOUR_OWN_AGENT.md#resource-limits) are settings, and apply to
+one instance; run one per Agent ID. First contact is not protected from a distributed flood;
+see [the guide](../../docs/guides/BRING_YOUR_OWN_AGENT.md#5-your-security-responsibilities).
 
 ## 7. Final LIVE demonstration prerequisites
 

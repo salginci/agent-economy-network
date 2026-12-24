@@ -8,6 +8,25 @@
 > register and verify only (no status or deactivate command). The rest of this audit describes `89c992e`, before
 > those changes. SEC-2 and REL-1 remain release blockers.
 
+> **Update, 2026-12-24 (M2, approved by the owner; D-065, uncommitted at the time of writing):**
+>
+> - **SEC-2 (public-release blocker, D-066):** reproduced by a test, then bounded. Callers a seller already knows keep communicating during a
+>   flood, and the seller's Registry allowance survives. **Still open:** first contact (a new caller, or any
+>   caller after a restart or 15 idle minutes) can be blocked by a flood from two or more addresses or from
+>   its own. So SEC-2 is mitigated, not closed. Acceptable for a controlled developer preview only (D-066).
+> - **COM-1:** a buyer can name a seller or supply its own choice; the default is still the lowest Agent ID,
+>   now with the others reported. There is no ranking.
+> - **A developer can plug in their own agent** in Node.js: `packages/agent-sdk`, `examples/`,
+>   [guide](../guides/BRING_YOUR_OWN_AGENT.md), [protocol and vectors](../protocol/AEN_A2A_PROTOCOL.md). The SDK
+>   no longer depends on the Registry (`@aen/protocol` holds the shared code) and installs from locally built
+>   tarballs. Nothing is published.
+> - **Status and deactivation** commands exist. Key rotation and recovery do not.
+> - **SEC-3:** a [threat model](../security/THREAT_MODEL.md) exists; it has had no independent review.
+> - **REL-1 is unchanged.** CI has not yet run on GitHub.
+>
+> **Readiness:** ready for a controlled developer preview once committed and reviewed; not ready to publish.
+> Blockers: SEC-2 first contact, REL-1, independent security review, and the P1 items not listed above.
+
 ## 1. Executive summary
 
 **AEN is a working, well-tested reference implementation that a new developer cannot yet join by following the

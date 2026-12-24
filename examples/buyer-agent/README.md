@@ -17,6 +17,8 @@ npm run -s buy -w examples/buyer-agent        # with the seller serving
 
 The private key is stored unencrypted: for local developer preview only.
 
+The full walk-through is [the guide](../../docs/guides/BRING_YOUR_OWN_AGENT.md).
+
 ```sh
 npm test -w examples/buyer-agent
 ```

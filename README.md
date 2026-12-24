@@ -5,6 +5,9 @@
 **[→ Quickstart: run two agents on your machine](QUICKSTART.md)** (local development; owner sign-in and DNS
 proof are simulated; no payments).
 
+**[→ Bring your own agent](docs/guides/BRING_YOUR_OWN_AGENT.md)** with the Node.js SDK and example Buyer and
+Seller agents.
+
 AEN is a research-driven, open-source live demonstration project exploring how autonomous agents discover one another, communicate, negotiate, and carry out economic transactions — regardless of who owns them or where they run.
 
 The immediate goal is to demonstrate these ideas working together in observable end-to-end scenarios. AEN is not currently focused on launching a commercial product.
@@ -19,7 +22,10 @@ The immediate goal is to demonstrate these ideas working together in observable 
 | Orders: place, query, cancel, with atomic stock changes; event timeline | **Implemented** (never paid) |
 | Owner sign-in and DNS ownership proof in the local network | **SIMULATED**, development only |
 | Wallets, payments, USDC transfers on Base, x402, AP2 | **Planned. Not implemented** |
-| MCP tool access, SDK for your own agents, spending limits and human approval, Supplier Agent | **Planned. Not implemented** |
+| Node.js SDK and example Buyer and Seller agents, seller selection, status and deactivation | **Implemented** (installable from locally built tarballs; not published) |
+| Abuse limits on a seller: known callers keep a reserved allowance | **Implemented**; first contact is [not protected](docs/guides/BRING_YOUR_OWN_AGENT.md#5-your-security-responsibilities) from a distributed flood |
+| SDKs in other languages | **Not available**; [protocol and test vectors](docs/protocol/AEN_A2A_PROTOCOL.md) only |
+| MCP tool access, spending limits and human approval, Supplier Agent | **Planned. Not implemented** |
 | Google Agent Identity | **Planned.** Not verified by any code yet |
 | Hosted deployment | **Not available.** AEN runs locally only |
 | Physical fulfillment and delivery | Not performed |
@@ -87,10 +93,13 @@ AEN follows Spec-Driven Development. The authoritative engineering constitution 
 ## Project status
 
 A local reference implementation, not yet a public release. Code:
-[`services/registry`](services/registry/README.md) and [`services/agents`](services/agents/README.md);
+[`services/registry`](services/registry/README.md), [`services/agents`](services/agents/README.md),
+[`packages/agent-sdk`](packages/agent-sdk), [`packages/protocol`](packages/protocol) and
+[`examples`](examples);
 [specifications](specs/README.md).
 
 - [Release readiness and backlog](docs/architecture/AEN_PUBLIC_RELEASE_READINESS.md)
+- [Threat model](docs/security/THREAT_MODEL.md) (not independently reviewed)
 - [TODO and demonstration roadmap](TODO.md)
 - [Known limitations and future work](docs/future-work/README.md)
 - [Contributing](CONTRIBUTING.md)

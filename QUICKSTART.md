@@ -162,5 +162,7 @@ refuses to run if you already have local AEN state.
 - [Agents](services/agents/README.md) and [Registry](services/registry/README.md): configuration and commands.
 - `npm run demo:local -w services/agents -- …` runs a throwaway journey, including refused replay and
   wrong-key requests ([details](services/agents/README.md#3-local-walkthrough)).
-- **Not yet possible:** plugging in your own agent code (there is no SDK), choosing between several sellers,
-  payments, and hosted deployment. See the [readiness backlog](docs/architecture/AEN_PUBLIC_RELEASE_READINESS.md).
+- [Bring your own agent](docs/guides/BRING_YOUR_OWN_AGENT.md): the SDK, the example agents, choosing between
+  sellers (`--seller <agentId>`), status and deactivation.
+- **Not yet possible:** payments and hosted deployment. See the
+  [readiness backlog](docs/architecture/AEN_PUBLIC_RELEASE_READINESS.md).
