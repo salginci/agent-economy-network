@@ -8,24 +8,25 @@ import { expireDue } from '../../src/market/negotiation/engine.js';
 import { createMarketRuntime } from '../../src/market/runtime.js';
 import { exportEvents } from '../../src/shared/events.js';
 import {
-  buyerToken,
+  buyerCaller,
   payloads,
   putProduct,
   rpc,
   sendMessage,
   taskOf,
   type TaskView,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { captureLogger } from '../support/logCapture.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 const FIVE_MIN = 5 * 60 * 1000;
 
 beforeAll(async () => {
   h = await startHarness({ marketSweepSeconds: 1 });
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   await putProduct(h, 'p-exp', { listPriceCents: 1000, floorPriceCents: 800 });
 });
 afterAll(async () => h?.close());

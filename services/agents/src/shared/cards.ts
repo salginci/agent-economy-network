@@ -4,10 +4,11 @@
 import { NEGOTIATION_EXTENSION_URI, NEGOTIATION_SKILL_ID } from './negotiation/contract.js';
 import { ORDER_EXTENSION_URI } from './order/contract.js';
 import type { AgentIdentityConfig } from './config.js';
+import { SIGNATURE_SCHEME, SIGNED_REQUEST_EXTENSION_URI } from './signatures/httpSignature.js';
 
 export const A2A_JSONRPC_PATH = '/a2a/jsonrpc';
 export const AGENT_CARD_PATH = '/.well-known/agent-card.json';
-export const BEARER_SCHEME_NAME = 'aenAgentToken';
+export const SIGNATURE_SCHEME_NAME = 'aenSignature';
 
 function common(config: AgentIdentityConfig) {
   return {
@@ -32,6 +33,11 @@ export function buildMarketCard(config: AgentIdentityConfig): Record<string, unk
       pushNotifications: false,
       extensions: [
         {
+          uri: SIGNED_REQUEST_EXTENSION_URI,
+          description: 'AEN signed requests v1: RFC 9421, tag aen-a2a-v1, ecdsa-p256-sha256.',
+          required: true,
+        },
+        {
           uri: NEGOTIATION_EXTENSION_URI,
           description:
             'AEN negotiation contract v1 (quote, offer, counteroffer, acceptance, outcome).',
@@ -48,16 +54,15 @@ export function buildMarketCard(config: AgentIdentityConfig): Record<string, unk
       ],
     },
     securitySchemes: {
-      [BEARER_SCHEME_NAME]: {
+      [SIGNATURE_SCHEME_NAME]: {
         httpAuthSecurityScheme: {
-          scheme: 'Bearer',
-          bearerFormat: 'JWT',
+          scheme: SIGNATURE_SCHEME,
           description:
-            "Short-lived agent token from the AEN local token issuer; sub = caller's AEN Agent ID, aud = this agent's AEN Agent ID.",
+            'AEN HTTP scheme; the proof is an RFC 9421 signature. See the signed-request extension.',
         },
       },
     },
-    securityRequirements: [{ schemes: { [BEARER_SCHEME_NAME]: { list: [] } } }],
+    securityRequirements: [{ schemes: { [SIGNATURE_SCHEME_NAME]: { list: [] } } }],
     defaultInputModes: ['application/json'],
     defaultOutputModes: ['application/json'],
     skills: [

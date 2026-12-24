@@ -3,7 +3,7 @@
 // For each outgoing message, in order:
 //   1. an ACTIVE check of the counterpart through the Registry (C-008); not ACTIVE → FAILED /
 //      COUNTERPART_NOT_ACTIVE, observed by the buyer only;
-//   2. an agent token from the issuer (reused until fewer than 30 s remain);
+//   2. the live card (D-058), then each attempt is signed with this agent's key (D-064);
 //   3. the message is recorded in outbound_message (its messageId is reused on a retry, so a retry is
 //      byte-identical) and sent to the endpoint selected from the Registry's verified card copy, through
 //      the pinned egress. URLs in payloads are never contacted (FR-005);
@@ -38,7 +38,8 @@ import { RegistryClient } from '../../shared/registryClient.js';
 import type { AgentStore } from '../../shared/store/sqlite.js';
 import { discoverCounterpart, type Counterpart } from '../discovery.js';
 import { getLimit, type BuyerLimit } from '../limits.js';
-import { TokenClient } from '../tokenClient.js';
+import { createRequestSigner } from '../../shared/signatures/signer.js';
+import { bootstrapCounterpart, type BootstrapFailure } from '../bootstrap.js';
 import {
   getBuyerNegotiation,
   insertBuyerNegotiation,
@@ -48,8 +49,7 @@ import {
 
 export type FailureReason =
   | 'COUNTERPART_NOT_ACTIVE'
-  | 'TOKEN_REFUSED'
-  | 'ISSUER_UNAVAILABLE'
+  | BootstrapFailure
   | 'SELLER_UNREACHABLE'
   | 'SELLER_AUTH_REJECTED'
   | 'SELLER_UNAVAILABLE'
@@ -90,8 +90,7 @@ export type CancelFailure =
   | 'NEGOTIATION_FINAL'
   | 'NO_SELLER_TASK'
   | 'COUNTERPART_NOT_ACTIVE'
-  | 'TOKEN_REFUSED'
-  | 'ISSUER_UNAVAILABLE'
+  | BootstrapFailure
   | 'SELLER_UNREACHABLE'
   | 'SELLER_AUTH_REJECTED'
   | 'SELLER_UNAVAILABLE'
@@ -154,13 +153,12 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
     ...(options.onEgress !== undefined ? { onRequest: options.onEgress } : {}),
   });
   const registry = new RegistryClient({ baseUrl: config.registryUrl, egress });
-  const tokens = new TokenClient({
-    issuerUrl: config.issuerUrl,
-    egress,
-    agentId: config.agentId,
-    ownerCredential: config.ownerCredential,
-    now: () => store.now(),
-  });
+  const signer = createRequestSigner(config);
+  const bootstrap = (n: BuyerNegotiation) =>
+    bootstrapCounterpart(
+      { config, egress, registry, store, signer },
+      { negotiationId: n.negotiation_id, sellerAgentId: n.seller_agent_id, order: false },
+    );
   let rpcCounter = 0;
 
   const event = (
@@ -236,41 +234,9 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
     payload: BuyerPayload,
   ): Promise<{ state: string; payload: OfferPayload | OutcomePayload }> {
     const n = current(negotiationId);
-    // 1. ACTIVE check immediately before every outgoing message (C-008).
-    const active = await registry.isActive(n.seller_agent_id);
-    if (!active.ok) {
-      event('ACTIVE_CHECK_FAILED', negotiationId, {
-        counterpartAgentId: n.seller_agent_id,
-        reason: active.code,
-      });
-      throw new Failed(
-        active.code === 'NOT_FOUND' || active.code === 'UNAUTHORIZED'
-          ? 'REGISTRY_UNAVAILABLE'
-          : active.code,
-      );
-    }
-    if (!active.value) {
-      event('ACTIVE_CHECK_FAILED', negotiationId, {
-        counterpartAgentId: n.seller_agent_id,
-        reason: 'NOT_ACTIVE',
-      });
-      throw new Failed('COUNTERPART_NOT_ACTIVE');
-    }
-    event('ACTIVE_CHECK_PASSED', negotiationId, { counterpartAgentId: n.seller_agent_id });
-
-    // 2. Token (the token itself is never recorded).
-    const token = await tokens.getToken(n.seller_agent_id);
-    if (!token.ok) {
-      event('TOKEN_REFUSED', negotiationId, {
-        audienceAgentId: n.seller_agent_id,
-        reason: token.reason,
-      });
-      throw new Failed(token.reason);
-    }
-    event('TOKEN_OBTAINED', negotiationId, {
-      audienceAgentId: n.seller_agent_id,
-      expiresAt: token.expiresAt.toISOString(),
-    });
+    // 1–2. Security bootstrap immediately before every outgoing message (C-008, D-058).
+    const ready = await bootstrap(n);
+    if (!ready.ok) throw new Failed(ready.reason);
 
     // 3. Record, then send. A retry reuses the identical body (same messageId).
     const messageId = newId();
@@ -296,20 +262,22 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
         summary: sentSummary(payload),
       });
     });
-    const request = {
+    // Signed anew on every attempt (§12).
+    const request = () => ({
       method: 'POST' as const,
-      url: n.endpoint_url, // from the Registry's verified card copy (FR-003, FR-004)
-      headers: {
-        authorization: `Bearer ${token.token.reveal()}`,
-        'a2a-version': '1.0',
-        'a2a-extensions': NEGOTIATION_EXTENSION_URI,
-      },
+      url: ready.endpoint, // from the Registry's verified card copy (FR-003, FR-004)
+      headers: signer.sign({
+        url: ready.endpoint,
+        body,
+        a2aExtensions: NEGOTIATION_EXTENSION_URI,
+        targetAgentId: n.seller_agent_id,
+      }),
       body,
-    };
+    });
     let response;
     for (let attempt = 1; ; attempt++) {
       try {
-        response = await egress.request(request);
+        response = await egress.request(request());
         break;
       } catch {
         if (attempt >= 2) throw new Failed('SELLER_UNREACHABLE');
@@ -585,38 +553,8 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
     if (n.task_id === null) return refuse('NO_SELLER_TASK');
 
     // FR-002: ACTIVE check of the counterpart before the outgoing message.
-    const active = await registry.isActive(n.seller_agent_id);
-    if (!active.ok) {
-      event('ACTIVE_CHECK_FAILED', negotiationId, {
-        counterpartAgentId: n.seller_agent_id,
-        reason: active.code,
-      });
-      return refuse(
-        active.code === 'NOT_FOUND' || active.code === 'UNAUTHORIZED'
-          ? 'REGISTRY_UNAVAILABLE'
-          : active.code,
-      );
-    }
-    if (!active.value) {
-      event('ACTIVE_CHECK_FAILED', negotiationId, {
-        counterpartAgentId: n.seller_agent_id,
-        reason: 'NOT_ACTIVE',
-      });
-      return refuse('COUNTERPART_NOT_ACTIVE');
-    }
-    event('ACTIVE_CHECK_PASSED', negotiationId, { counterpartAgentId: n.seller_agent_id });
-    const token = await tokens.getToken(n.seller_agent_id);
-    if (!token.ok) {
-      event('TOKEN_REFUSED', negotiationId, {
-        audienceAgentId: n.seller_agent_id,
-        reason: token.reason,
-      });
-      return refuse(token.reason);
-    }
-    event('TOKEN_OBTAINED', negotiationId, {
-      audienceAgentId: n.seller_agent_id,
-      expiresAt: token.expiresAt.toISOString(),
-    });
+    const ready = await bootstrap(n);
+    if (!ready.ok) return refuse(ready.reason);
 
     const requestId = newId(); // recorded so the attempt is traceable; a retry resends the same body
     const body = JSON.stringify({
@@ -646,12 +584,13 @@ export function createPersonalNegotiator(options: NegotiatorOptions) {
       try {
         response = await egress.request({
           method: 'POST',
-          url: n.endpoint_url,
-          headers: {
-            authorization: `Bearer ${token.token.reveal()}`,
-            'a2a-version': '1.0',
-            'a2a-extensions': NEGOTIATION_EXTENSION_URI,
-          },
+          url: ready.endpoint,
+          headers: signer.sign({
+            url: ready.endpoint,
+            body,
+            a2aExtensions: NEGOTIATION_EXTENSION_URI,
+            targetAgentId: n.seller_agent_id,
+          }),
           body,
         });
         break;

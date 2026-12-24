@@ -4,7 +4,15 @@
 import { randomUUIDv7 } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { NEGOTIATION_EXTENSION_URI } from '../../src/shared/negotiation/contract.js';
-import { buyerToken, payloads, rpc, sendMessage, taskOf, type RpcResult } from './a2a.js';
+import {
+  buyerCaller,
+  payloads,
+  rpc,
+  sendMessage,
+  taskOf,
+  type RpcResult,
+  type Caller,
+} from './a2a.js';
 import type { Harness } from './harness.js';
 
 /** The order extension identifier (D-047), written here independently of the production constant. */
@@ -28,9 +36,9 @@ export interface AgreedIds {
  */
 export async function agreedNegotiation(
   h: Harness,
-  p: { productId: string; quantity: number; token?: string },
+  p: { productId: string; quantity: number; token?: Caller },
 ): Promise<AgreedIds> {
-  const token = p.token ?? (await buyerToken(h));
+  const token = p.token ?? (await buyerCaller(h));
   const negotiationId = randomUUIDv7();
   const quote = taskOf(
     await rpc(h, token, sendMessage(payloads.quote(negotiationId, p.productId, p.quantity))),
@@ -124,7 +132,7 @@ export function orderMessage(
  */
 export function sendOrder(
   h: Harness,
-  token: string,
+  token: Caller,
   body: unknown,
   opts: { a2aExtensions?: string; omitExtensionsHeader?: boolean } = {},
 ): Promise<RpcResult> {

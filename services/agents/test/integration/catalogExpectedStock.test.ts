@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runCatalogCommand } from '../../src/cli/catalogCommand.js';
 import { exportEvents } from '../../src/shared/events.js';
-import { buyerToken } from '../support/a2a.js';
+import { buyerCaller } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { agreedNegotiation, orderMessage, sendOrder } from '../support/order.js';
 
@@ -213,7 +213,7 @@ describe('OD-9 owner-required cases', () => {
 
   it('6. re-adding a removed product without --stock keeps stock restored by a cancellation (Q-R1)', async () => {
     await put('od-readd', { ...base, stockQuantity: 5 });
-    const token = await buyerToken(h);
+    const token = await buyerCaller(h);
     const agreed = await agreedNegotiation(h, { productId: 'od-readd', quantity: 2, token });
     const placed = await sendOrder(h, token, orderMessage('PLACE_ORDER', agreed)); // stock 5 → 3
     const orderId = (
@@ -246,7 +246,7 @@ describe('OD-9: concurrency with order placement (7)', () => {
   it('owner stock edits from a second process and a parallel order burst serialize; stale puts get STOCK_CHANGED; never negative', async () => {
     const S0 = 30;
     await put('od-conc', { ...base, stockQuantity: S0 });
-    const token = await buyerToken(h);
+    const token = await buyerCaller(h);
     const agreements = [];
     for (let i = 0; i < 12; i++)
       agreements.push(await agreedNegotiation(h, { productId: 'od-conc', quantity: 3, token }));

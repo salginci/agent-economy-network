@@ -1,166 +1,186 @@
-// Market Agent request authentication (Feature 002 T035; FR-010–FR-012, D-036).
-// 1. Bearer agent token verified with jose: ES256 only, exact `iss` (the configured issuer), `aud`
-//    equal to this agent's AEN Agent ID, `exp`/`nbf` with a 60 s clock tolerance (lifetime 300 s, so
-//    a token verifies at most 360 s after issuance while its key is available).
-// 2. The key set comes from jose's createRemoteJWKSet with cooldownDuration 5000. Every JWKS request
-//    goes through the Feature 001 egress (customFetch), only to the configured issuer's JWKS URL.
-//    jose's built-in caching, cooldown and shared concurrent fetch are used as they are: there is no
-//    custom refresh orchestration, reload coordination or single-flight logic here.
-// 3. The caller (`sub`) must be ACTIVE in the Registry.
-// Failures: 401 with WWW-Authenticate: Bearer and a fixed body (token problems), 403 with a fixed body
-// (caller not ACTIVE), 503 with a fixed body (Registry unavailable; fail closed). Events record only
-// reason codes, never the token.
+// Market Agent request authentication: direct signed requests (D-054, D-064; D-055 specification §9).
+// In order: no repeated security header; the signed-request extension is activated (else -32008);
+// path and authority match this agent's configured origin (never taken from headers for the signature);
+// signature syntax; time window; target; content digest over the raw bytes; the caller's key, read
+// fresh from the Registry by the claimed Agent ID; the signature; and last the nonce, committed durably
+// before anything is dispatched. Nothing from a failed request reaches business logic.
+// Failures: 401 with a fixed body, or 503 when the Registry or replay store cannot answer. Events record
+// reason codes and the verified caller only, never a signature, nonce or key.
 import type { FastifyReply } from 'fastify';
-import { createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose';
-import type { Egress } from '../shared/egress.js';
+import { A2A_JSONRPC_PATH } from '../shared/cards.js';
 import { appendEvent } from '../shared/events.js';
 import type { RegistryClient } from '../shared/registryClient.js';
+import {
+  SIGNATURE_SCHEME,
+  SIGNED_REQUEST_EXTENSION_URI,
+  TARGET_AGENT_ID_HEADER,
+  AGENT_ID_HEADER,
+  SKEW_SECONDS,
+  acceptSignatureHeader,
+  collectHeaders,
+  contentDigest,
+  isWithinTime,
+  parseSignature,
+  verifySignature,
+} from '../shared/signatures/httpSignature.js';
+import { SIGNATURE_ALGORITHM } from '@aen/registry/crypto/agentKeys';
 import type { AgentStore } from '../shared/store/sqlite.js';
 
-export const JWKS_COOLDOWN_MS = 5000;
-export const CLOCK_TOLERANCE_SECONDS = 60;
+/** No state change is committed for a request more than this long after its key lookup started. */
+export const REVOCATION_WINDOW_MS = 10_000;
 
 export type AuthRejectReason =
-  | 'TOKEN_MISSING'
-  | 'TOKEN_MALFORMED'
-  | 'TOKEN_SIGNATURE_INVALID'
-  | 'TOKEN_ISSUER_INVALID'
-  | 'TOKEN_AUDIENCE_INVALID'
-  | 'TOKEN_EXPIRED'
-  | 'TOKEN_NOT_YET_VALID'
-  | 'TOKEN_CLAIMS_INVALID'
-  | 'TOKEN_ALGORITHM_NOT_ALLOWED'
-  | 'TOKEN_KEY_UNKNOWN'
-  | 'TOKEN_KEYS_UNAVAILABLE';
+  | 'DUPLICATE_HEADER'
+  | 'TARGET_URI_MISMATCH'
+  | 'SIGNATURE_MALFORMED'
+  | 'SIGNATURE_EXPIRED'
+  | 'TARGET_AGENT_MISMATCH'
+  | 'CONTENT_DIGEST_MISMATCH'
+  | 'KEY_NOT_ACTIVE'
+  | 'KEY_MISMATCH'
+  | 'SIGNATURE_INVALID'
+  | 'REPLAYED';
 
-export type VerifyResult =
-  | { readonly ok: true; readonly subject: string }
-  | { readonly ok: false; readonly reason: AuthRejectReason };
-
-export interface TokenVerifier {
-  verify(token: string): Promise<VerifyResult>;
-}
-
-type FetchLike = (
-  url: string,
-  options: { signal?: AbortSignal; headers?: unknown; method?: string },
-) => Promise<Response>;
-
-/** jose customFetch: only the configured JWKS URL, only through the pinned egress. */
-export function createJwksFetch(jwksUrl: string, egress: Egress): FetchLike {
-  return async (url) => {
-    if (url !== jwksUrl) throw new Error('JWKS URL not allowed');
-    const r = await egress.request({ method: 'GET', url, headers: { accept: 'application/json' } });
-    return new Response(new Uint8Array(r.body), { status: r.statusCode, headers: r.headers });
-  };
-}
-
-function reasonOf(error: unknown): AuthRejectReason {
-  if (error instanceof errors.JWTExpired) return 'TOKEN_EXPIRED';
-  if (error instanceof errors.JWTClaimValidationFailed) {
-    if (error.claim === 'nbf') return 'TOKEN_NOT_YET_VALID';
-    if (error.claim === 'iss') return 'TOKEN_ISSUER_INVALID';
-    if (error.claim === 'aud') return 'TOKEN_AUDIENCE_INVALID';
-    return 'TOKEN_CLAIMS_INVALID';
-  }
-  if (error instanceof errors.JWSSignatureVerificationFailed) return 'TOKEN_SIGNATURE_INVALID';
-  if (error instanceof errors.JWKSNoMatchingKey) return 'TOKEN_KEY_UNKNOWN';
-  if (error instanceof errors.JOSEAlgNotAllowed) return 'TOKEN_ALGORITHM_NOT_ALLOWED';
-  if (error instanceof errors.JWSInvalid || error instanceof errors.JWTInvalid)
-    return 'TOKEN_MALFORMED';
-  return 'TOKEN_KEYS_UNAVAILABLE';
-}
-
-export function createTokenVerifier(options: {
-  issuerUrl: string;
-  audience: string;
-  egress: Egress;
-}): TokenVerifier {
-  const jwksUrl = `${options.issuerUrl}/.well-known/jwks.json`;
-  const keys = createRemoteJWKSet(new URL(jwksUrl), {
-    cooldownDuration: JWKS_COOLDOWN_MS,
-    [customFetch]: createJwksFetch(jwksUrl, options.egress),
-  });
-  return {
-    async verify(token) {
-      try {
-        const { payload } = await jwtVerify(token, keys, {
-          algorithms: ['ES256'],
-          issuer: options.issuerUrl,
-          audience: options.audience,
-          clockTolerance: CLOCK_TOLERANCE_SECONDS,
-          requiredClaims: ['exp', 'iat', 'nbf', 'sub', 'jti'],
-        });
-        if (typeof payload.sub !== 'string' || payload.sub === '')
-          return { ok: false, reason: 'TOKEN_CLAIMS_INVALID' };
-        return { ok: true, subject: payload.sub };
-      } catch (error) {
-        return { ok: false, reason: reasonOf(error) };
-      }
-    },
-  };
+export interface SignedRequest {
+  readonly method: string;
+  /** The request target exactly as received (path and any query). */
+  readonly target: string;
+  /** Unmerged header list (name, value, name, value …). */
+  readonly rawHeaders: readonly string[];
+  readonly body: Buffer;
 }
 
 export type AuthOutcome =
-  | { readonly ok: true; readonly callerAgentId: string }
-  | { readonly ok: false; readonly status: 401 | 403 | 503 };
-
-const BEARER = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*)$/;
+  | {
+      readonly ok: true;
+      readonly callerAgentId: string;
+      readonly headers: Readonly<Record<string, string>>;
+      /** Throws once the revocation window has passed. */
+      readonly assertFresh: () => void;
+    }
+  | { readonly ok: false; readonly kind: 'EXTENSION_REQUIRED' }
+  | { readonly ok: false; readonly kind: 'REFUSED'; readonly status: 401 | 503 };
 
 export interface Authenticator {
-  authenticate(authorization: string | undefined): Promise<AuthOutcome>;
+  authenticate(request: SignedRequest): Promise<AuthOutcome>;
 }
 
-export function createAuthenticator(deps: {
-  verifier: TokenVerifier;
-  registry: RegistryClient;
-  store: AgentStore;
-}): Authenticator {
+export class RevocationWindowError extends Error {}
+
+export interface AuthenticatorDependencies {
+  readonly registry: RegistryClient;
+  readonly store: AgentStore;
+  /** This agent's configured identity: the only source of the target URI. */
+  readonly agentId: string;
+  readonly agentOrigin: string;
+  /** Test seams. Real time by default: signatures are not subject to the store's business clock. */
+  readonly now?: () => number;
+  readonly monotonicNow?: () => number;
+}
+
+export function createAuthenticator(deps: AuthenticatorDependencies): Authenticator {
+  const now = deps.now ?? (() => Date.now());
+  const monotonic = deps.monotonicNow ?? (() => performance.now());
+  const origin = new URL(deps.agentOrigin);
+  const targetUri = `${origin.origin}${A2A_JSONRPC_PATH}`;
+  const defaultPort = origin.protocol === 'https:' ? ':443' : ':80';
+
   const record = (
     type: 'AUTH_ACCEPTED' | 'AUTH_REJECTED' | 'ACTIVE_CHECK_PASSED' | 'ACTIVE_CHECK_FAILED',
     summary: Record<string, unknown>,
   ) => deps.store.transaction(() => appendEvent(deps.store, { type, summary }));
+
+  const refuse = (reason: AuthRejectReason): AuthOutcome => {
+    record('AUTH_REJECTED', { reason });
+    return { ok: false, kind: 'REFUSED', status: 401 };
+  };
+  const unavailable = (): AuthOutcome => ({ ok: false, kind: 'REFUSED', status: 503 });
+
+  /** False when the nonce was already used. */
+  function consumeNonce(caller: string, keyId: string, nonce: string, expires: number): boolean {
+    return deps.store.transaction((db) => {
+      db.prepare('DELETE FROM signed_request_nonce WHERE expires_at < ?').run(
+        Math.floor(now() / 1000) - SKEW_SECONDS - 60,
+      );
+      const inserted = db
+        .prepare(
+          'INSERT OR IGNORE INTO signed_request_nonce (caller_agent_id, key_id, nonce, expires_at) VALUES (?, ?, ?, ?)',
+        )
+        .run(caller, keyId, nonce, expires);
+      return inserted.changes === 1;
+    });
+  }
+
   return {
-    async authenticate(authorization) {
-      if (authorization === undefined || authorization === '') {
-        record('AUTH_REJECTED', { reason: 'TOKEN_MISSING' });
-        return { ok: false, status: 401 };
+    async authenticate(request) {
+      const headers = collectHeaders(request.rawHeaders);
+      if (headers === null) return refuse('DUPLICATE_HEADER');
+      const activated = (headers['a2a-extensions'] ?? '').split(',').map((s) => s.trim());
+      if (!activated.includes(SIGNED_REQUEST_EXTENSION_URI))
+        return { ok: false, kind: 'EXTENSION_REQUIRED' };
+
+      const host = (headers['host'] ?? '').toLowerCase().replace(new RegExp(`${defaultPort}$`), '');
+      if (request.method !== 'POST' || request.target !== A2A_JSONRPC_PATH || host !== origin.host)
+        return refuse('TARGET_URI_MISMATCH');
+      const parsed = parseSignature(headers);
+      if (parsed === null) return refuse('SIGNATURE_MALFORMED');
+      if (!isWithinTime(parsed, Math.floor(now() / 1000))) return refuse('SIGNATURE_EXPIRED');
+      if (headers[TARGET_AGENT_ID_HEADER] !== deps.agentId) return refuse('TARGET_AGENT_MISMATCH');
+      if (headers['content-digest'] !== contentDigest(request.body))
+        return refuse('CONTENT_DIGEST_MISMATCH');
+
+      const claimed = headers[AGENT_ID_HEADER] as string;
+      const started = monotonic();
+      const key = await deps.registry.getSigningKey(claimed);
+      if (!key.ok) {
+        if (key.code === 'NOT_FOUND') return refuse('KEY_NOT_ACTIVE');
+        record('ACTIVE_CHECK_FAILED', { reason: key.code });
+        return unavailable();
       }
-      const match = BEARER.exec(authorization);
-      if (match === null) {
-        record('AUTH_REJECTED', { reason: 'TOKEN_MALFORMED' });
-        return { ok: false, status: 401 };
+      if (
+        key.value.agentId !== claimed ||
+        key.value.keyId !== parsed.keyId ||
+        key.value.algorithm !== parsed.algorithm ||
+        parsed.algorithm !== SIGNATURE_ALGORITHM ||
+        key.value.status !== 'ACTIVE'
+      )
+        return refuse('KEY_MISMATCH');
+      if (!verifySignature(parsed, request.method, targetUri, headers, key.value.publicKey))
+        return refuse('SIGNATURE_INVALID');
+
+      try {
+        if (!consumeNonce(claimed, parsed.keyId, parsed.nonce, parsed.expires))
+          return refuse('REPLAYED');
+      } catch {
+        return unavailable();
       }
-      const verified = await deps.verifier.verify(match[1] as string);
-      if (!verified.ok) {
-        record('AUTH_REJECTED', { reason: verified.reason });
-        return { ok: false, status: 401 };
-      }
-      record('AUTH_ACCEPTED', { callerAgentId: verified.subject });
-      const active = await deps.registry.isActive(verified.subject);
-      if (!active.ok) {
-        record('ACTIVE_CHECK_FAILED', { callerAgentId: verified.subject, reason: active.code });
-        return { ok: false, status: 503 };
-      }
-      if (!active.value) {
-        record('ACTIVE_CHECK_FAILED', { callerAgentId: verified.subject, reason: 'NOT_ACTIVE' });
-        return { ok: false, status: 403 };
-      }
-      record('ACTIVE_CHECK_PASSED', { callerAgentId: verified.subject });
-      return { ok: true, callerAgentId: verified.subject };
+      record('AUTH_ACCEPTED', { callerAgentId: claimed });
+      record('ACTIVE_CHECK_PASSED', { callerAgentId: claimed });
+      return {
+        ok: true,
+        callerAgentId: claimed,
+        headers,
+        assertFresh: () => {
+          if (monotonic() - started > REVOCATION_WINDOW_MS) throw new RevocationWindowError();
+        },
+      };
     },
   };
 }
 
 /** Fixed bodies; nothing about the cause is revealed beyond the status. */
-export function sendAuthFailure(reply: FastifyReply, status: 401 | 403 | 503): FastifyReply {
+export function sendAuthFailure(reply: FastifyReply, status: 401 | 503): FastifyReply {
   if (status === 401) {
     return reply
       .code(401)
-      .header('www-authenticate', 'Bearer')
+      .header('www-authenticate', SIGNATURE_SCHEME)
+      .header('accept-signature', acceptSignatureHeader())
       .type('application/json')
       .send({ error: 'unauthorized' });
   }
-  if (status === 403) return reply.code(403).type('application/json').send({ error: 'forbidden' });
-  return reply.code(503).type('application/json').send({ error: 'unavailable' });
+  return reply
+    .code(503)
+    .header('retry-after', '5')
+    .type('application/json')
+    .send({ error: 'unavailable' });
 }

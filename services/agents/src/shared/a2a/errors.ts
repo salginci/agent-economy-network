@@ -106,6 +106,11 @@ export const rpcErrors = {
     new RpcError(A2A_ERROR.UNSUPPORTED_OPERATION, 'This operation is not supported'),
   extensionRequired: () =>
     new RpcError(A2A_ERROR.EXTENSION_SUPPORT_REQUIRED, 'The AEN negotiation extension is required'),
+  signedRequestRequired: () =>
+    new RpcError(
+      A2A_ERROR.EXTENSION_SUPPORT_REQUIRED,
+      'The AEN signed-request extension is required',
+    ),
   versionNotSupported: () =>
     new RpcError(A2A_ERROR.VERSION_NOT_SUPPORTED, 'A2A version not supported'),
   internal: () => new RpcError(A2A_ERROR.INTERNAL_ERROR, 'Internal error'),

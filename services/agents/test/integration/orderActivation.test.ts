@@ -3,7 +3,14 @@
 // refusal is checked to leave no processed_message, order task, order, order event or stock change.
 import { randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buyerToken, payloads, putProduct, rpc, sendMessage } from '../support/a2a.js';
+import {
+  buyerCaller,
+  payloads,
+  putProduct,
+  rpc,
+  sendMessage,
+  type Caller,
+} from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import {
   NEGOTIATION_URI,
@@ -18,12 +25,12 @@ import {
 } from '../support/order.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 let agreed: AgreedIds;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   await putProduct(h, 'act-item', { listPriceCents: 1000, floorPriceCents: 800, stockQuantity: 9 });
   agreed = await agreedNegotiation(h, { productId: 'act-item', quantity: 1, token });
 });

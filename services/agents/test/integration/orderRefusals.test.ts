@@ -12,7 +12,7 @@ import { getBuyerOrder } from '../../src/personal/order/repository.js';
 import { openPersonalStore } from '../../src/personal/runtime.js';
 import { exportEvents } from '../../src/shared/events.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
-import { buyerToken, putProduct, removeProduct } from '../support/a2a.js';
+import { buyerCaller, putProduct, removeProduct } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { agreedNegotiation, orderMessage, sendOrder, stockOf } from '../support/order.js';
 
@@ -243,7 +243,7 @@ describe('D-051: replay and retry of these refusals (raw A2A)', () => {
   ] as const)(
     '%s: the same messageId replays the refusal after the cause is fixed; a new messageId is evaluated now',
     async (reason, productId) => {
-      const token = await buyerToken(h);
+      const token = await buyerCaller(h);
       await putProduct(h, productId, {
         listPriceCents: 500,
         floorPriceCents: 400,

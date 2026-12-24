@@ -6,23 +6,24 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  buyerToken,
+  buyerCaller,
   payloads,
   putProduct,
   rpc,
   sendMessage,
   taskOf,
   type TaskView,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { orderMessage, sendOrder, stockOf } from '../support/order.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   await putProduct(h, 'na-item', { listPriceCents: 600, floorPriceCents: 500, stockQuantity: 10 });
 });
 afterAll(async () => {

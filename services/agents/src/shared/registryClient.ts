@@ -6,6 +6,7 @@
 //   GET /v1/owners/me/agents/{agentId}  owner view (the caller's credential decides)
 // The base URL comes only from configuration. Every call goes through the pinned egress. Results are
 // bounded codes; the owner credential is forwarded unchanged and never logged or stored.
+import { parsePublicJwk, type PublicJwk } from '@aen/registry/crypto/agentKeys';
 import type { Secret } from './config.js';
 import { jsonBody, type Egress } from './egress.js';
 
@@ -49,6 +50,14 @@ export interface AgentPublicProfile {
     readonly defaultOutputModes: readonly string[];
     readonly skills: readonly PublicSkill[];
   };
+}
+
+export interface AgentSigningKey {
+  readonly agentId: string;
+  readonly keyId: string;
+  readonly algorithm: string;
+  readonly publicKey: PublicJwk;
+  readonly status: string;
 }
 
 export interface AgentOwnerView {
@@ -146,6 +155,29 @@ export class RegistryClient {
     if (r.ok) return { ok: true, value: true };
     if (r.code === 'NOT_FOUND') return { ok: true, value: false };
     return r;
+  }
+
+  /** The ACTIVE key of an ACTIVE agent, read fresh every time; NOT_FOUND otherwise. */
+  public async getSigningKey(agentId: string): Promise<RegistryResult<AgentSigningKey>> {
+    if (!isAgentId(agentId)) return { ok: false, code: 'NOT_FOUND' };
+    const r = await this.get(`/v1/agents/${agentId}/signing-key`);
+    if (!r.ok) return r;
+    const v = r.value;
+    const publicKey = isObject(v) ? parsePublicJwk(v['publicKey']) : null;
+    if (
+      !isObject(v) ||
+      publicKey === null ||
+      typeof v['agentId'] !== 'string' ||
+      typeof v['keyId'] !== 'string' ||
+      typeof v['algorithm'] !== 'string' ||
+      typeof v['status'] !== 'string'
+    )
+      return { ok: false, code: 'REGISTRY_INVALID_RESPONSE' };
+    const { keyId, algorithm, status } = v as Record<string, string>;
+    return {
+      ok: true,
+      value: { agentId: v['agentId'], keyId, algorithm, status, publicKey } as AgentSigningKey,
+    };
   }
 
   /** Owner view, decided by the Registry from the forwarded credential (never an owner ID). */

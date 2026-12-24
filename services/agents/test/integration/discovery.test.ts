@@ -47,7 +47,7 @@ async function activateFixture(
 }
 
 beforeAll(async () => {
-  h = await startHarness({ withIssuer: false });
+  h = await startHarness();
   store = openPersonalStore(h.personal.config);
 });
 
@@ -130,7 +130,10 @@ describe('US-1.3 and US-1.2: non-ACTIVE agents and no match', () => {
         ),
       'fixture-owner-2',
     );
-    await h.changeOrigin(id, 'fixture-owner-2', 'http://localhost:1');
+    await expect(h.changeOrigin(id, 'fixture-owner-2', 'http://localhost:1')).rejects.toThrow(
+      /KEY_AUTHORIZATION_REQUIRED/,
+    );
+    await h.deactivate(id, 'fixture-owner-2');
     requests.length = 0;
     const r = await discoverCounterpart(deps(), { negotiationId: 'n-us13a' });
     expect(r.ok && r.counterpart.agentId).toBe(h.market.agentId);

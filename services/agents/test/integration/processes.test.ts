@@ -1,4 +1,4 @@
-// T060: independent processes (D-036, D-037, D-040, D-043). The issuer, the Market Agent and the
+// T060: independent processes (D-036, D-037, D-040, D-043). The Market Agent and the
 // Personal Agent run as separate child processes (the same entry files the npm start scripts run with
 // tsx), each with its own --config file. The Registry runs in the test process. The CLIs run as
 // separate processes over real loopback HTTP A2A.
@@ -23,6 +23,9 @@ import {
   waitForOutput,
   type RunningProcess,
 } from '../support/processes.js';
+import { registerByProcess } from '../support/processRegistration.js';
+import { loadKeyFile } from '../../src/shared/signatures/keyFile.js';
+import { signRequest } from '../../src/shared/signatures/httpSignature.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'aen-processes-'));
 const clockFile = path.join(dir, 'market-clock-offset');
@@ -31,12 +34,9 @@ const children: RunningProcess[] = [];
 let db: TestDatabase;
 let registry: RegistryHarness;
 let registryUrl: string;
-let issuerUrl: string;
-let issuerPort: number;
 const files: Record<string, string> = {};
 const ids: Record<string, string> = {};
 let market: RunningProcess;
-let issuer: RunningProcess;
 
 function writeConfig(name: string, entries: Record<string, string>, mode = 0o600): string {
   const file = path.join(dir, name);
@@ -61,12 +61,6 @@ function spawnTracked(
   return p;
 }
 
-async function startIssuer(): Promise<RunningProcess> {
-  const p = spawnTracked('src/issuer/main.ts', files['issuer'] as string);
-  await waitForOutput(p, 'token issuer listening');
-  return p;
-}
-
 async function startMarket(): Promise<RunningProcess> {
   const p = spawnTracked(
     'src/market/main.ts',
@@ -85,28 +79,24 @@ async function ownerToken(subject: string): Promise<string> {
   return `Bearer ${await registry.api.issuer.sign({ subject, expiresInSeconds: 3600 })}`;
 }
 
-async function agentToken(): Promise<string> {
-  const res = await fetch(`${issuerUrl}/v1/agent-tokens`, {
+/** One signed request as the Personal Agent, with its real key file. */
+async function marketRpc(body: unknown): Promise<number> {
+  const raw = JSON.stringify(body);
+  const url = `${ids['marketOrigin']}/a2a/jsonrpc`;
+  const res = await fetch(url, {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: await ownerToken('personal-owner'),
-    },
-    body: JSON.stringify({ agentId: ids['personal'], audienceAgentId: ids['market'] }),
-  });
-  return ((await res.json()) as { token: string }).token;
-}
-
-async function marketRpc(token: string, body: unknown): Promise<number> {
-  const res = await fetch(`${ids['marketOrigin']}/a2a/jsonrpc`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${token}`,
-      'a2a-version': '1.0',
-      'a2a-extensions': NEGOTIATION_EXTENSION_URI,
-    },
-    body: JSON.stringify(body),
+    headers: signRequest({
+      method: 'POST',
+      url,
+      body: raw,
+      a2aExtensions: NEGOTIATION_EXTENSION_URI,
+      agentId: ids['personal'] as string,
+      targetAgentId: ids['market'] as string,
+      keyId: ids['keyId'] as string,
+      privateKey: loadKeyFile(ids['keyPath'] as string),
+      now: Math.floor(Date.now() / 1000),
+    }),
+    body: raw,
   });
   await res.text();
   return res.status;
@@ -115,30 +105,37 @@ async function marketRpc(token: string, body: unknown): Promise<number> {
 beforeAll(async () => {
   marketClock(0);
   db = await startPostgres();
-  registry = await createHarness(db, {
-    appOptions: { ratePolicies: { public_read_ip: [{ limit: 1_000_000, windowSeconds: 10 }] } },
-  });
   const registryPort = await freePort();
+  registry = await createHarness(db, {
+    appOptions: {
+      signingKeys: 'required',
+      registryOrigin: `http://localhost:${registryPort}`,
+      ratePolicies: { public_read_ip: [{ limit: 1_000_000, windowSeconds: 10 }] },
+    },
+  });
   await registry.api.app.listen({ host: '127.0.0.1', port: registryPort });
   registryUrl = `http://localhost:${registryPort}`;
-  issuerPort = await freePort();
-  issuerUrl = `http://localhost:${issuerPort}`;
   const shared = {
     AEN_ENVIRONMENT_PROFILE: 'local',
     AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
     AEN_REGISTRY_URL: registryUrl,
-    AEN_AGENT_TOKEN_ISSUER_URL: issuerUrl,
   };
-  files['issuer'] = writeConfig('issuer.env', { ...shared, AEN_HTTP_PORT: String(issuerPort) });
-  issuer = await startIssuer();
-
   const regs = [];
   for (const kind of ['market', 'personal'] as const) {
     const port = await freePort();
     const origin = `http://localhost:${port}`;
-    const reg = await registry.register(origin, `${kind}-owner`);
+    const reg = await registerByProcess(dir, writeConfig, {
+      registryUrl: `http://localhost:${registryPort}`,
+      origin,
+      name: kind,
+      ownerCredential: await ownerToken(`${kind}-owner`),
+    });
     ids[kind] = reg.agentId;
     if (kind === 'market') ids['marketOrigin'] = origin;
+    else {
+      ids['keyId'] = reg.keyId;
+      ids['keyPath'] = reg.keyPath;
+    }
     files[kind] = writeConfig(`${kind}.env`, {
       ...shared,
       AEN_HTTP_PORT: String(port),
@@ -150,7 +147,11 @@ beforeAll(async () => {
       AEN_AGENT_VERSION: '0.1.0',
       ...(kind === 'market'
         ? { AEN_EXPIRY_SWEEP_INTERVAL_SECONDS: '1' }
-        : { AEN_OWNER_CREDENTIAL: await ownerToken('personal-owner') }),
+        : {
+            AEN_OWNER_CREDENTIAL: await ownerToken('personal-owner'),
+            AEN_AGENT_SIGNING_KEY_PATH: reg.keyPath,
+            AEN_AGENT_SIGNING_KEY_ID: reg.keyId,
+          }),
     });
     regs.push([reg, `${kind}-owner`] as const);
   }
@@ -182,8 +183,8 @@ afterAll(async () => {
 describe('separate processes (D-043)', () => {
   it('refuses to start a child when a process-specific variable is exported in the parent shell', async () => {
     const r = await runToCompletion(
-      'src/issuer/main.ts',
-      ['--config', files['issuer'] as string],
+      'src/market/main.ts',
+      ['--config', files['market'] as string],
       cleanEnv({ AEN_HTTP_PORT: '1' }),
     );
     expect(r.code).toBe(1);
@@ -265,57 +266,10 @@ describe('separate processes (D-043)', () => {
   }, 120_000);
 });
 
-describe('issuer restart (D-036, R-2)', () => {
-  it('a new-key token works after the restart; an old-key token verifies until exp + 60 s, then is refused', async () => {
-    const oldToken = await agentToken();
-    expect(
-      await marketRpc(oldToken, { jsonrpc: '2.0', id: 1, method: 'GetTask', params: { id: 'x' } }),
-    ).toBe(200);
-    await issuer.stop();
-    issuer = await startIssuer(); // new key pair in memory
-    // No revocation: the old-key token still verifies from the Market Agent's cached key.
-    expect(
-      await marketRpc(oldToken, { jsonrpc: '2.0', id: 2, method: 'GetTask', params: { id: 'x' } }),
-    ).toBe(200);
-    // With the old key still cached, only expiry ends it: accepted at exp + 59 s, refused at exp + 60 s.
-    const iat = (
-      JSON.parse(Buffer.from(oldToken.split('.')[1] as string, 'base64url').toString()) as {
-        iat: number;
-      }
-    ).iat;
-    const shiftTo = async (epochSeconds: number) => {
-      marketClock(epochSeconds * 1000 - Date.now());
-      await new Promise((r) => setTimeout(r, 120)); // the child re-reads the offset every 50 ms
-    };
-    await shiftTo(iat + 300 + 58);
-    expect(
-      await marketRpc(oldToken, { jsonrpc: '2.0', id: 3, method: 'GetTask', params: { id: 'x' } }),
-    ).toBe(200);
-    await shiftTo(iat + 300 + 61);
-    expect(
-      await marketRpc(oldToken, { jsonrpc: '2.0', id: 4, method: 'GetTask', params: { id: 'x' } }),
-    ).toBe(401);
-    marketClock(0);
-    await new Promise((r) => setTimeout(r, 5_500)); // past jose's 5 s cooldown
-    // A new-key token is verified through jose's unknown-kid refresh.
-    const n = await run('src/cli/negotiate.ts', [
-      '--config',
-      files['personal'] as string,
-      '--product',
-      'proc-item',
-      '--quantity',
-      '1',
-    ]);
-    expect(n.code).toBe(0);
-    expect(n.output).toMatch(/outcome AGREED/);
-  }, 120_000);
-});
-
 describe('Market Agent restart (D-037, D-040)', () => {
   it('keeps persisted state and resumes the expiry sweep', async () => {
-    const token = await agentToken();
     const nid = randomUUIDv7();
-    expect(await marketRpc(token, sendMessage(payloads.quote(nid, 'proc-item', 1)))).toBe(200);
+    expect(await marketRpc(sendMessage(payloads.quote(nid, 'proc-item', 1)))).toBe(200);
     await market.stop();
     marketClock(5 * 60 * 1000 + 1000); // the restarted process sees the offer as expired
     market = await startMarket();
@@ -338,4 +292,28 @@ describe('Market Agent restart (D-037, D-040)', () => {
     expect(list.output).toContain('proc-item');
     expect(readFileSync(path.join(dir, 'market.env'), 'utf8')).not.toContain('PRIVATE');
   }, 120_000);
+});
+
+describe('a deactivated buyer (D-055 §11)', () => {
+  it('can no longer send: the negotiate command stops before signing anything', async () => {
+    const response = await registry.api.app.inject({
+      method: 'DELETE',
+      url: `/v1/agents/${ids['personal']}`,
+      headers: { authorization: await ownerToken('personal-owner') },
+    });
+    expect(response.statusCode, response.body).toBeLessThan(300);
+    const n = await run('src/cli/negotiate.ts', [
+      '--config',
+      files['personal'] as string,
+      '--product',
+      'proc-item',
+      '--quantity',
+      '1',
+    ]);
+    expect(n.output).toMatch(/SIGNING_KEY_NOT_ACTIVE/);
+    // The Market Agent refuses a request signed with the revoked key.
+    expect(await marketRpc({ jsonrpc: '2.0', id: 1, method: 'GetTask', params: { id: 'x' } })).toBe(
+      401,
+    );
+  }, 60_000);
 });

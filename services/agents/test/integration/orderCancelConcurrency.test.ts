@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportEvents } from '../../src/shared/events.js';
-import { buyerToken, putProduct, taskOf } from '../support/a2a.js';
+import { buyerCaller, putProduct, taskOf, type Caller } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import {
   agreedNegotiation,
@@ -30,11 +30,11 @@ const S = 9;
 const Q = 4;
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
 });
 afterAll(async () => h?.close());
 

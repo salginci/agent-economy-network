@@ -9,7 +9,7 @@ import { createLogger } from '../shared/logger.js';
 import type { HttpObserver } from '../shared/http.js';
 import { RegistryClient } from '../shared/registryClient.js';
 import { openStore, type AgentStore } from '../shared/store/sqlite.js';
-import { createAuthenticator, createTokenVerifier } from './auth.js';
+import { createAuthenticator } from './auth.js';
 import { buildMarketServer } from './server.js';
 import { startExpirySweep } from './expiry.js';
 import { MARKET_MIGRATIONS } from './store/schema.js';
@@ -52,12 +52,12 @@ export async function createMarketRuntime(
       ...(options.onEgress !== undefined ? { onRequest: options.onEgress } : {}),
     });
     const registry = new RegistryClient({ baseUrl: config.registryUrl, egress });
-    const verifier = createTokenVerifier({
-      issuerUrl: config.issuerUrl,
-      audience: config.agentId,
-      egress,
+    const authenticator = createAuthenticator({
+      registry,
+      store,
+      agentId: config.agentId,
+      agentOrigin: config.agentOrigin,
     });
-    const authenticator = createAuthenticator({ verifier, registry, store });
     const app = await buildMarketServer({
       config,
       store,

@@ -24,7 +24,6 @@ const errorInfoOk = (d: Record<string, unknown>): boolean =>
     : d['domain'] === 'aen.order' && ORDER_REASONS.has(d['reason']));
 import { loadContract, type ContractValidator } from './openapi.js';
 
-let issuerContract: ContractValidator | undefined;
 let ownerContract: ContractValidator | undefined;
 
 export interface Auditor {
@@ -93,7 +92,7 @@ function auditJsonRpc(o: HttpResponseObservation, body: Record<string, unknown>)
   return null;
 }
 
-export function createAuditor(component: 'market' | 'issuer'): Auditor {
+export function createAuditor(component: 'market'): Auditor {
   const violations: string[] = [];
   let checked = 0;
   return {
@@ -117,12 +116,6 @@ export function createAuditor(component: 'market' | 'issuer'): Auditor {
             DELETE: 'removeCatalogProduct',
           }[o.method];
           if (op !== undefined) ownerContract.check(op, o.statusCode, body);
-        } else if (component === 'issuer' && path === '/v1/agent-tokens') {
-          issuerContract ??= loadContract('token-issuer.openapi.yaml');
-          issuerContract.check('issueAgentToken', o.statusCode, body);
-        } else if (component === 'issuer' && path === '/.well-known/jwks.json') {
-          issuerContract ??= loadContract('token-issuer.openapi.yaml');
-          issuerContract.check('getJwks', o.statusCode, body);
         } else {
           return;
         }

@@ -1,7 +1,7 @@
 // T069 (Feature 003): the quickstart §2 walkthrough end to end, with real processes (D-036, D-043;
-// contracts/cli.md; SC-001, SC-006). The token issuer, the Market Agent and the Personal Agent run as
+// contracts/cli.md; SC-001, SC-006). The Market Agent and the Personal Agent run as
 // separate child processes (the same entry files the npm start scripts run with tsx), each with its
-// own --config file; the Registry runs in the test process. Every step is a CLI run as its own
+// own --config file; the Registry runs in the test process. Both agents register with a signing key through the `register` command. Every step is a CLI run as its own
 // process over real loopback HTTP: catalog put, limits, negotiate, order place / status / cancel /
 // list, orders list, events export and timeline. All data is test-only.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,6 +21,7 @@ import {
   waitForOutput,
   type RunningProcess,
 } from '../support/processes.js';
+import { registerByProcess } from '../support/processRegistration.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'aen-order-processes-'));
 const children: RunningProcess[] = [];
@@ -59,32 +60,30 @@ const catalogStock = async (productId: string): Promise<number> => {
 
 beforeAll(async () => {
   db = await startPostgres();
-  registry = await createHarness(db, {
-    appOptions: { ratePolicies: { public_read_ip: [{ limit: 1_000_000, windowSeconds: 10 }] } },
-  });
   const registryPort = await freePort();
+  registry = await createHarness(db, {
+    appOptions: {
+      signingKeys: 'required',
+      registryOrigin: `http://localhost:${registryPort}`,
+      ratePolicies: { public_read_ip: [{ limit: 1_000_000, windowSeconds: 10 }] },
+    },
+  });
   await registry.api.app.listen({ host: '127.0.0.1', port: registryPort });
-  const issuerPort = await freePort();
   const shared = {
     AEN_ENVIRONMENT_PROFILE: 'local',
     AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
     AEN_REGISTRY_URL: `http://localhost:${registryPort}`,
-    AEN_AGENT_TOKEN_ISSUER_URL: `http://localhost:${issuerPort}`,
   };
-  files['issuer'] = writeConfig('issuer.env', { ...shared, AEN_HTTP_PORT: String(issuerPort) });
-  const issuer = startProcess(
-    'src/issuer/main.ts',
-    ['--config', files['issuer'] as string],
-    cleanEnv(),
-  );
-  children.push(issuer);
-  await waitForOutput(issuer, 'token issuer listening');
-
   const regs = [];
   for (const kind of ['market', 'personal'] as const) {
     const port = await freePort();
     const origin = `http://localhost:${port}`;
-    const reg = await registry.register(origin, `${kind}-owner`);
+    const reg = await registerByProcess(dir, writeConfig, {
+      registryUrl: `http://localhost:${registryPort}`,
+      origin,
+      name: kind,
+      ownerCredential: await ownerToken(`${kind}-owner`),
+    });
     ids[kind] = reg.agentId;
     if (kind === 'market') ids['marketOrigin'] = origin;
     files[kind] = writeConfig(`${kind}.env`, {
@@ -96,7 +95,13 @@ beforeAll(async () => {
       AEN_AGENT_NAME: `Order process ${kind} agent`,
       AEN_AGENT_DESCRIPTION: 'Test-only agent run as a separate process',
       AEN_AGENT_VERSION: '0.1.0',
-      ...(kind === 'personal' ? { AEN_OWNER_CREDENTIAL: await ownerToken('personal-owner') } : {}),
+      ...(kind === 'personal'
+        ? {
+            AEN_OWNER_CREDENTIAL: await ownerToken('personal-owner'),
+            AEN_AGENT_SIGNING_KEY_PATH: reg.keyPath,
+            AEN_AGENT_SIGNING_KEY_ID: reg.keyId,
+          }
+        : {}),
     });
     regs.push([reg, `${kind}-owner`] as const);
   }

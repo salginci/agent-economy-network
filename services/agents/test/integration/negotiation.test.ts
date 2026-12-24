@@ -6,6 +6,7 @@ import path from 'node:path';
 import { buildCard } from '@aen/registry/test-support/agentFixtures';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runNegotiateCommand } from '../../src/cli/negotiateCommand.js';
+import { asSignedSeller } from '../support/card.js';
 import { setLimit } from '../../src/personal/limits.js';
 import { createPersonalNegotiator } from '../../src/personal/negotiation/negotiator.js';
 import { openPersonalStore } from '../../src/personal/runtime.js';
@@ -186,31 +187,6 @@ describe('C-008: ACTIVE check before every outgoing message', () => {
   });
 });
 
-describe('token refresh during a negotiation', () => {
-  it('refreshes the agent token when fewer than 30 s remain', async () => {
-    await scenario('n-refresh', 1000, 800, 500, 700);
-    const clock = { offsetMs: 0 };
-    const s = openPersonalStore(h.personal.config, () => new Date(Date.now() + clock.offsetMs));
-    try {
-      const n = createPersonalNegotiator({
-        config: h.personal.config,
-        store: s,
-        onEgress: (m, url) => {
-          if (m === 'POST' && url.endsWith('/a2a/jsonrpc')) clock.offsetMs += 140_000; // 140 s per message
-        },
-      });
-      const r = await n.negotiate({ productId: 'n-refresh', quantity: 1 });
-      expect(r).toMatchObject({ outcome: 'NO_AGREEMENT' });
-      if (!r.ok) throw new Error('unreachable');
-      expect(
-        buyerEvents(r.negotiationId, s).filter((e) => e.eventType === 'TOKEN_OBTAINED').length,
-      ).toBeGreaterThan(1);
-    } finally {
-      s.close();
-    }
-  });
-});
-
 describe('negotiate CLI (contracts/cli.md)', () => {
   const io = (out: string[]) => ({
     stdout: (t: string) => out.push(t),
@@ -288,7 +264,6 @@ describe('C-008: counterpart deactivated mid-negotiation', () => {
             AEN_ENVIRONMENT_PROFILE: 'test',
             AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
             AEN_REGISTRY_URL: `http://localhost:${(proxy.address() as AddressInfo).port}`,
-            AEN_AGENT_TOKEN_ISSUER_URL: h.issuerUrl,
             AEN_HTTP_PORT: String(h.personal.port),
             AEN_AGENT_ID: h.personal.agentId,
             AEN_AGENT_ORIGIN: h.personal.origin,
@@ -297,6 +272,8 @@ describe('C-008: counterpart deactivated mid-negotiation', () => {
             AEN_AGENT_DESCRIPTION: 'Test-only',
             AEN_AGENT_VERSION: '0.1.0',
             AEN_OWNER_CREDENTIAL: await h.ownerCredential(h.personal.ownerSubject),
+            AEN_AGENT_SIGNING_KEY_PATH: h.personal.keyPath,
+            AEN_AGENT_SIGNING_KEY_ID: h.personal.keyId,
           }),
         ],
         shellEnv: {},
@@ -345,6 +322,7 @@ describe('C-008: counterpart deactivated mid-negotiation', () => {
 
 describe('FR-023: unreachable or invalid sellers', () => {
   let fixture: http.Server | undefined;
+  let dropMessages = false;
   afterAll(async () => {
     fixture?.closeAllConnections();
     await new Promise<void>((r) => (fixture ? fixture.close(() => r()) : r()));
@@ -357,19 +335,22 @@ describe('FR-023: unreachable or invalid sellers', () => {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify(
-            buildCard(
-              origin,
-              {
-                skills: [
-                  { id: 'grocery-price-negotiation', name: 'n', description: 'd', tags: [] },
-                ],
-              },
-              [{ url: `${origin}/a2a/jsonrpc` }],
+            asSignedSeller(
+              buildCard(
+                origin,
+                {
+                  skills: [
+                    { id: 'grocery-price-negotiation', name: 'n', description: 'd', tags: [] },
+                  ],
+                },
+                [{ url: `${origin}/a2a/jsonrpc` }],
+              ),
             ),
           ),
         );
         return;
       }
+      if (dropMessages) return void req.socket.destroy();
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -397,9 +378,7 @@ describe('FR-023: unreachable or invalid sellers', () => {
   });
 
   it('ends FAILED / SELLER_UNREACHABLE when the seller cannot be reached (one retry of the same message)', async () => {
-    fixture?.closeAllConnections();
-    await new Promise<void>((r) => (fixture ? fixture.close(() => r()) : r()));
-    fixture = undefined;
+    dropMessages = true; // the card is still served; every message connection is dropped
     personalEgress.length = 0;
     const r = await negotiator().negotiate({ productId: 'n-invalid', quantity: 1 });
     expect(r).toMatchObject({

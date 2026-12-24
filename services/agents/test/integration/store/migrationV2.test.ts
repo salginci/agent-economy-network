@@ -56,7 +56,7 @@ const v2Objects: Record<AgentRole, readonly string[]> = {
 };
 
 const cases: { role: AgentRole; migrations: readonly Migration[] }[] = [
-  { role: 'MARKET_AGENT', migrations: MARKET_MIGRATIONS },
+  { role: 'MARKET_AGENT', migrations: MARKET_MIGRATIONS.slice(0, 2) }, // v2 only; v3 is D-064
   { role: 'PERSONAL_AGENT', migrations: PERSONAL_MIGRATIONS },
 ];
 

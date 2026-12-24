@@ -33,10 +33,11 @@ describe('integration harness (T029)', () => {
     expect(h.personal.config.agentId).toBe(h.personal.agentId);
   });
 
-  it('serves the local token issuer (fourth component)', async () => {
-    expect(h.issuer).toBeDefined();
-    const res = await fetch(`${h.issuerUrl}/.well-known/jwks.json`);
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { keys: unknown[] }).keys).toHaveLength(1);
+  it('registered both agents with signing keys the Registry serves', async () => {
+    for (const agent of [h.market, h.personal]) {
+      const res = await fetch(`${h.registryUrl}/v1/agents/${agent.agentId}/signing-key`);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { keyId: string }).keyId).toBe(agent.keyId);
+    }
   });
 });

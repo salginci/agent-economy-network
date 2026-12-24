@@ -19,7 +19,7 @@ import {
 } from '@aen/registry/config/config';
 import { normalizeOrigin } from '@aen/registry/origin/normalize';
 
-export type ProcessKind = 'issuer' | 'market' | 'personal' | 'catalog';
+export type ProcessKind = 'market' | 'personal' | 'catalog' | 'register';
 export type Env = Readonly<Record<string, string | undefined>>;
 
 export class ConfigError extends Error {
@@ -62,7 +62,6 @@ const S_COMMON = [
   'AEN_ENVIRONMENT_PROFILE',
   'AEN_LOCAL_DEVELOPMENT_ENABLED',
   'AEN_REGISTRY_URL',
-  'AEN_AGENT_TOKEN_ISSUER_URL',
   'AEN_LOG_LEVEL',
 ] as const;
 const P_AGENT = [
@@ -78,26 +77,32 @@ const P_AGENT = [
 
 /** Shared (S) keys per process (plan.md §5). */
 export const SHARED_KEYS: Readonly<Record<ProcessKind, readonly string[]>> = {
-  issuer: S_COMMON,
   market: S_COMMON,
   personal: S_COMMON,
+  // Owner command: register an agent with a signing key.
+  register: S_COMMON,
   // The catalog CLI talks only to its Market Agent; it needs the profile for the egress guard.
   catalog: ['AEN_ENVIRONMENT_PROFILE', 'AEN_LOCAL_DEVELOPMENT_ENABLED', 'AEN_LOG_LEVEL'],
 };
 
 /** Process-specific (P) keys per process (plan.md §5). */
 export const PROCESS_KEYS: Readonly<Record<ProcessKind, readonly string[]>> = {
-  issuer: ['AEN_HTTP_HOST', 'AEN_HTTP_PORT'],
   market: [...P_AGENT, 'AEN_EXPIRY_SWEEP_INTERVAL_SECONDS'],
-  personal: [...P_AGENT, 'AEN_OWNER_CREDENTIAL'],
+  personal: [
+    ...P_AGENT,
+    'AEN_OWNER_CREDENTIAL',
+    'AEN_AGENT_SIGNING_KEY_PATH',
+    'AEN_AGENT_SIGNING_KEY_ID',
+  ],
+  register: ['AEN_AGENT_ORIGIN', 'AEN_AGENT_SIGNING_KEY_PATH', 'AEN_OWNER_CREDENTIAL'],
   catalog: ['AEN_MARKET_AGENT_URL', 'AEN_OWNER_CREDENTIAL'],
 };
 
 const DEFAULT_PORTS: Readonly<Record<ProcessKind, number>> = {
-  issuer: 8090,
   market: 8081,
   personal: 8082,
   catalog: 0,
+  register: 0,
 };
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
@@ -116,7 +121,6 @@ export interface BaseConfig {
 
 interface ServiceUrls {
   readonly registryUrl: string;
-  readonly issuerUrl: string;
 }
 
 interface Listener {
@@ -133,9 +137,16 @@ export interface AgentIdentityConfig extends BaseConfig, ServiceUrls, Listener {
   readonly agentName: string;
   readonly agentDescription: string;
   readonly agentVersion: string;
+  /** Senders only: the private key file and the key ID the Registry assigned. */
+  readonly signingKeyPath?: string;
+  readonly signingKeyId?: string;
 }
 
-export type IssuerConfig = BaseConfig & ServiceUrls & Listener;
+export interface RegisterConfig extends BaseConfig, ServiceUrls {
+  readonly agentOrigin: string;
+  readonly signingKeyPath: string;
+  readonly ownerCredential: Secret;
+}
 export interface MarketConfig extends AgentIdentityConfig {
   readonly expirySweepIntervalSeconds: number;
 }
@@ -149,7 +160,7 @@ export interface CatalogConfig extends BaseConfig {
 }
 
 export interface ConfigByKind {
-  issuer: IssuerConfig;
+  register: RegisterConfig;
   market: MarketConfig;
   personal: PersonalConfig;
   catalog: CatalogConfig;
@@ -324,30 +335,30 @@ function listener(kind: ProcessKind, r: Reader): Listener {
   };
 }
 
-function agentIdentity(kind: ProcessKind, base: BaseConfig, r: Reader): AgentIdentityConfig {
-  const agentId = r.required('AEN_AGENT_ID');
-  if (!UUID.test(agentId))
-    throw new ConfigError('AEN_AGENT_ID must be a canonical AEN Agent ID (lowercase UUID)');
+function canonicalOrigin(base: BaseConfig, r: Reader): string {
   const origin = normalizeOrigin(r.required('AEN_AGENT_ORIGIN'), {
     localDevelopmentEnabled: base.localDevelopmentEnabled && !isProductionLike(base.profile),
   });
   if (!origin.ok)
     throw new ConfigError(`AEN_AGENT_ORIGIN is not a valid origin (${origin.reason})`);
-  const storePath = path.resolve(
-    path.dirname(path.resolve(base.configPath)),
-    r.required('AEN_AGENT_STORE_PATH'),
-  );
+  return origin.origin.canonicalOrigin;
+}
+
+/** A path from the config file, resolved against its directory. */
+const filePath = (base: BaseConfig, value: string): string =>
+  path.resolve(path.dirname(path.resolve(base.configPath)), value);
+
+function agentIdentity(kind: ProcessKind, base: BaseConfig, r: Reader): AgentIdentityConfig {
+  const agentId = r.required('AEN_AGENT_ID');
+  if (!UUID.test(agentId))
+    throw new ConfigError('AEN_AGENT_ID must be a canonical AEN Agent ID (lowercase UUID)');
+  const storePath = filePath(base, r.required('AEN_AGENT_STORE_PATH'));
   return {
     ...base,
     registryUrl: serviceUrl('AEN_REGISTRY_URL', r.required('AEN_REGISTRY_URL'), base),
-    issuerUrl: serviceUrl(
-      'AEN_AGENT_TOKEN_ISSUER_URL',
-      r.required('AEN_AGENT_TOKEN_ISSUER_URL'),
-      base,
-    ),
     ...listener(kind, r),
     agentId,
-    agentOrigin: origin.origin.canonicalOrigin,
+    agentOrigin: canonicalOrigin(base, r),
     storePath,
     agentName: boundedText('AEN_AGENT_NAME', r.required('AEN_AGENT_NAME'), 200),
     agentDescription: boundedText(
@@ -386,19 +397,6 @@ export function loadConfig<K extends ProcessKind>(kind: K, options: LoadOptions)
   };
 
   switch (kind) {
-    case 'issuer': {
-      const c: IssuerConfig = {
-        ...base,
-        registryUrl: serviceUrl('AEN_REGISTRY_URL', r.required('AEN_REGISTRY_URL'), base),
-        issuerUrl: serviceUrl(
-          'AEN_AGENT_TOKEN_ISSUER_URL',
-          r.required('AEN_AGENT_TOKEN_ISSUER_URL'),
-          base,
-        ),
-        ...listener(kind, r),
-      };
-      return c as ConfigByKind[K];
-    }
     case 'market': {
       const c: MarketConfig = {
         ...agentIdentity(kind, base, r),
@@ -413,7 +411,28 @@ export function loadConfig<K extends ProcessKind>(kind: K, options: LoadOptions)
       return c as ConfigByKind[K];
     }
     case 'personal': {
-      const c: PersonalConfig = { ...agentIdentity(kind, base, r), ownerCredential: credential() };
+      const keyPath = r.value('AEN_AGENT_SIGNING_KEY_PATH')?.trim();
+      const keyId = r.value('AEN_AGENT_SIGNING_KEY_ID')?.trim();
+      if (keyId !== undefined && keyId !== '' && !UUID.test(keyId))
+        throw new ConfigError('AEN_AGENT_SIGNING_KEY_ID must be the key ID the Registry assigned');
+      const c: PersonalConfig = {
+        ...agentIdentity(kind, base, r),
+        ownerCredential: credential(),
+        ...(keyPath ? { signingKeyPath: filePath(base, keyPath) } : {}),
+        ...(keyId ? { signingKeyId: keyId } : {}),
+      };
+      return c as ConfigByKind[K];
+    }
+    case 'register': {
+      const ownerCredential = credential();
+      if (ownerCredential === undefined) throw new ConfigError('AEN_OWNER_CREDENTIAL is required');
+      const c: RegisterConfig = {
+        ...base,
+        registryUrl: serviceUrl('AEN_REGISTRY_URL', r.required('AEN_REGISTRY_URL'), base),
+        agentOrigin: canonicalOrigin(base, r),
+        signingKeyPath: filePath(base, r.required('AEN_AGENT_SIGNING_KEY_PATH')),
+        ownerCredential,
+      };
       return c as ConfigByKind[K];
     }
     case 'catalog': {

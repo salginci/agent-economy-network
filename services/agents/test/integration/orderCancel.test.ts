@@ -18,7 +18,7 @@ import { openPersonalStore } from '../../src/personal/runtime.js';
 import { exportEvents } from '../../src/shared/events.js';
 import { ORDER_NOTICE } from '../../src/shared/order/contract.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
-import { buyerToken, issueToken, putProduct, taskOf } from '../support/a2a.js';
+import { buyerCaller, callerFor, putProduct, taskOf, type Caller } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import {
   activateSecondBuyer,
@@ -39,17 +39,17 @@ import {
 } from '../support/sellerDouble.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 let other: Awaited<ReturnType<typeof activateSecondBuyer>>;
-let otherToken: string;
+let otherToken: Caller;
 let store: AgentStore;
 let double: SellerDouble;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   other = await activateSecondBuyer(h);
-  otherToken = await issueToken(h, other.agentId, h.market.agentId, other.ownerSubject);
+  otherToken = await callerFor(h, other.agentId, h.market.agentId);
   store = openPersonalStore(h.personal.config);
   double = await startSellerDouble(h);
 });

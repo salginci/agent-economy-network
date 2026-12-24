@@ -74,6 +74,8 @@ export interface SignInput {
   readonly url: string;
   readonly body: string;
   readonly a2aExtensions: string;
+  /** Only tests send anything but 1.0. */
+  readonly a2aVersion?: string;
   readonly agentId: string;
   readonly targetAgentId: string;
   readonly keyId: string;
@@ -88,8 +90,8 @@ export function signRequest(input: SignInput): Record<string, string> {
     authorization: SIGNATURE_SCHEME,
     'content-type': 'application/json',
     'content-digest': contentDigest(input.body),
-    'a2a-version': '1.0',
-    'a2a-extensions': [SIGNED_REQUEST_EXTENSION_URI, input.a2aExtensions].join(','),
+    'a2a-version': input.a2aVersion ?? '1.0',
+    'a2a-extensions': [SIGNED_REQUEST_EXTENSION_URI, input.a2aExtensions].filter(Boolean).join(','),
     [AGENT_ID_HEADER]: input.agentId,
     [TARGET_AGENT_ID_HEADER]: input.targetAgentId,
   };

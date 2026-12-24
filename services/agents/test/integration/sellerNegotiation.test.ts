@@ -3,7 +3,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  buyerToken,
+  buyerCaller,
   payloads,
   putProduct,
   removeProduct,
@@ -11,16 +11,17 @@ import {
   sendMessage,
   taskOf,
   type TaskView,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 const QTY = 2;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   await putProduct(h, 'test-neg', { listPriceCents: 1000, floorPriceCents: 800 });
 });
 afterAll(async () => h?.close());

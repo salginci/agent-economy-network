@@ -18,13 +18,14 @@ import { exportEvents } from '../../src/shared/events.js';
 import { ORDER_NOTICE } from '../../src/shared/order/contract.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
 import {
-  buyerToken,
-  issueToken,
+  buyerCaller,
+  callerFor,
   payloads,
   putProduct,
   rpc,
   sendMessage,
   taskOf,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import {
@@ -42,17 +43,17 @@ import { placedResponder, startSellerDouble, type SellerDouble } from '../suppor
 let h: Harness;
 let store: AgentStore;
 let double: SellerDouble;
-let token: string;
+let token: Caller;
 let other: Awaited<ReturnType<typeof activateSecondBuyer>>;
-let otherToken: string;
+let otherToken: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
   store = openPersonalStore(h.personal.config);
   double = await startSellerDouble(h);
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   other = await activateSecondBuyer(h);
-  otherToken = await issueToken(h, other.agentId, h.market.agentId, other.ownerSubject);
+  otherToken = await callerFor(h, other.agentId, h.market.agentId);
 });
 afterAll(async () => {
   store?.close();
@@ -96,7 +97,7 @@ interface StatusTask {
   state: string;
   payload: Record<string, unknown>;
 }
-const getOrder = async (t: string, ids: AgreedIds, messageId?: string): Promise<StatusTask> =>
+const getOrder = async (t: Caller, ids: AgreedIds, messageId?: string): Promise<StatusTask> =>
   taskOf(
     await sendOrder(
       h,

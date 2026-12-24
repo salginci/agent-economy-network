@@ -2,6 +2,13 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** The exact request bytes, for the content digest. */
+    rawBody?: Buffer;
+  }
+}
+
 /** Request bodies above this size are refused before parsing (input validation, plan.md §8). */
 export const MAX_BODY_BYTES = 64 * 1024;
 
@@ -30,8 +37,11 @@ export function createHttpServer(logger: Logger, observer?: HttpObserver): Fasti
   app.removeContentTypeParser(['application/json']);
   app.addContentTypeParser(
     ['application/json', 'application/problem+json'],
-    { parseAs: 'string' },
-    (_req, body, done) => done(null, body),
+    { parseAs: 'buffer' },
+    (req, body, done) => {
+      req.rawBody = body as Buffer;
+      done(null, (body as Buffer).toString('utf8'));
+    },
   );
   if (observer !== undefined) {
     app.addHook('onSend', async (request, reply, payload) => {

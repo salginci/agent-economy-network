@@ -21,7 +21,6 @@ writeFileSync(
     'AEN_ENVIRONMENT_PROFILE=test',
     'AEN_LOCAL_DEVELOPMENT_ENABLED=true',
     'AEN_REGISTRY_URL=http://localhost:8080',
-    'AEN_AGENT_TOKEN_ISSUER_URL=http://localhost:8090',
     `AEN_AGENT_ID=${agentId}`,
     'AEN_AGENT_ORIGIN=http://localhost:8082',
     'AEN_AGENT_STORE_PATH=./personal.sqlite',

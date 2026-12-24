@@ -56,7 +56,7 @@ export async function createHarness(
   options: {
     simulatedDns?: boolean;
     /** Feature 002 (additive): rate-limit policy and clock seams passed to the test app (D-041). */
-    appOptions?: Pick<RegistryTestAppOptions, 'ratePolicies' | 'rateLimiterNow'>;
+    appOptions?: Pick<RegistryTestAppOptions, 'ratePolicies' | 'rateLimiterNow' | 'signingKeys' | 'registryOrigin'>;
   } = {},
 ): Promise<Harness> {
   const simulated = options.simulatedDns ?? true;

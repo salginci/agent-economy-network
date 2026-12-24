@@ -7,23 +7,24 @@ import { runCatalogCommand } from '../../src/cli/catalogCommand.js';
 import { exportEvents } from '../../src/shared/events.js';
 import { randomUUIDv7 } from 'node:crypto';
 import {
-  buyerToken,
+  buyerCaller,
   payloads,
   putProduct,
   removeProduct,
   rpc,
   sendMessage,
   taskOf,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { agreedNegotiation, orderMessage, sendOrder, type AgreedIds } from '../support/order.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
 });
 afterAll(async () => h?.close());
 

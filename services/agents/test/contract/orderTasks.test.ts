@@ -10,7 +10,7 @@ import { insertOrderTask } from '../../src/market/order/repository.js';
 import { buildOrderAgentMessage } from '../../src/shared/a2a/messages.js';
 import { ORDER_NOTICE } from '../../src/shared/order/contract.js';
 import { runOrdersCommand } from '../../src/cli/ordersCommand.js';
-import { buyerToken, issueToken, putProduct, rpc, taskOf } from '../support/a2a.js';
+import { buyerCaller, callerFor, putProduct, rpc, taskOf, type Caller } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import {
   activateSecondBuyer,
@@ -24,9 +24,9 @@ import {
 } from '../support/order.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 let other: Awaited<ReturnType<typeof activateSecondBuyer>>;
-let otherToken: string;
+let otherToken: Caller;
 let agreed: AgreedIds;
 let orderTaskId: string;
 /** A contract-valid stored order task: GET_ORDER answered NO_ORDER (test data). */
@@ -60,9 +60,9 @@ const storedTask = (id: string, contextId: string) => ({
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   other = await activateSecondBuyer(h);
-  otherToken = await issueToken(h, other.agentId, h.market.agentId, other.ownerSubject);
+  otherToken = await callerFor(h, other.agentId, h.market.agentId);
   await putProduct(h, 'ot-item', { listPriceCents: 1000, floorPriceCents: 800, stockQuantity: 7 });
   agreed = await agreedNegotiation(h, { productId: 'ot-item', quantity: 2, token });
   orderTaskId = randomUUIDv7();
