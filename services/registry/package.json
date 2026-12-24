@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     "./config/config": "./src/config/config.ts",
+    "./crypto/agentKeys": "./src/crypto/agentKeys.ts",
     "./egress/addressPolicy": "./src/egress/addressPolicy.ts",
     "./egress/errors": "./src/egress/errors.ts",
     "./egress/fetchAgentCard": "./src/egress/fetchAgentCard.ts",
