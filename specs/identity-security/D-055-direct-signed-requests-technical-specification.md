@@ -1,7 +1,7 @@
 # D-055 Technical Specification — Direct Signed A2A Requests
 
 **Status:** Revised draft — not an implementation baseline  
-**Decision basis:** Approved D-055 direction and owner-approved Signing Key Lifecycle v1; D-054–D-058 reconciliation is required  
+**Decision basis:** Approved D-055 direction, owner-approved Signing Key Lifecycle v1, and owner decisions H-05/H-07 from the second security review; D-054–D-058 reconciliation is required  
 **Scope:** AEN direct agent-to-agent HTTP request authentication  
 **Implementation status:** Not implemented by this document  
 **Last updated:** 2026-12-24
@@ -30,16 +30,17 @@ The following are treated as approved inputs to this specification:
 8. Key lifecycle v1 uses exactly one active signing key per Agent ID.
 9. Initial key registration requires owner authentication and Proof of Possession (PoP) of the proposed private key.
 10. Normal key rotation requires owner authentication, a signature/PoP from the currently active private key, and PoP of the replacement private key.
-11. Lost-key recovery, when the current private key cannot be used, requires owner authentication, fresh DNS TXT proof for the agent's already-verified origin, and PoP of the replacement private key.
+11. **H-05 — APPROVED:** Recovery requires owner authentication, fresh DNS TXT proof for the agent's already-verified origin, and PoP of the replacement private key. These three proofs alone determine recovery eligibility; the Registry does not require the owner to prove that the current key is unavailable.
 12. Emergency revocation requires owner authentication and takes effect immediately at the Registry authority boundary.
 13. Exactly one key may be ACTIVE per Agent ID. Rotation and recovery revoke the previous key and activate the replacement in one atomic transaction, with no overlap.
 14. Receivers must not accept a key based on stale cached active-key state.
+15. **H-07 — APPROVED:** Key-resolution rate limiting uses a separate policy and budget from general Registry discovery. Concrete thresholds, concurrency controls, trusted client-address handling and measurable acceptance criteria must be specified and validated before implementation.
 
 The following existing project constraints remain in force:
 
 - The canonical AEN Agent ID is stable and independent of hosting provider, runtime, endpoint, wallet and external identity.
 - Owner authentication is distinct from agent-to-agent authentication.
-- Owner identity is derived from the validated authentication principal (`iss`, `sub)); a caller-supplied owner identifier is never proof of ownership.
+- Owner identity is derived from the validated authentication principal (`iss`, `sub`); a caller-supplied owner identifier is never proof of ownership.
 - Private keys and owner tokens must never appear in source control, prompts, logs or ordinary records.
 - HTTPS remains mandatory for remote production A2A requests.
 - Features 001–003 business behavior and existing contracts remain unchanged except for separately approved additive identity/security contract changes.
@@ -230,7 +231,7 @@ The active key store may contain:
 
 No private key, seed, recovery secret or owner token is stored in this record.
 
-**OPEN:** Whether revoked public-key records are retained in the key table or moved to a separate restricted audit store must be reconciled with Feature 001's tombstone and audit-retention rules. The deactivated Agent tombstone must remain exactly as defined by D-010.
+**REQUIRED:** Every key record, including revoked and compromised keys, must remain in durable historical storage permanently. Moving records to a separate restricted audit store is permitted only if uniqueness checks and first-registration eligibility checks cover that store atomically. The deactivated Agent tombstone remains exactly as defined by D-010.
 
 ### 7.3 Initial key registration
 
@@ -276,7 +277,6 @@ Required proofs:
 3. Proof of possession of the replacement private key.
 
 Recovery must:
-- be used only when the owner cannot prove possession of the currently ACTIVE private key;
 - require a distinct, purpose-bound, one-time DNS challenge at the existing verified origin;
 - leave the canonical Agent ID, verified origin, Agent Card and agent lifecycle unchanged;
 - require PoP of the replacement private key;
@@ -284,7 +284,7 @@ Recovery must:
 - invalidate the recovery challenge after success, expiry, origin change, owner change or agent deactivation;
 - recheck owner, agent ACTIVE status, verified origin and expected key state at the final commit boundary.
 
-An owner token alone MUST NOT authorize lost-key recovery. A recovery challenge is not a substitute for normal rotation and MUST NOT be accepted when the current key can still authorize a normal rotation.
+An owner token alone MUST NOT authorize lost-key recovery. The Registry accepts recovery when, and only when, all three required proofs validate. The presence of an ACTIVE key does not by itself prevent recovery. This supports recovery after loss, suspected compromise, or another circumstance in which the owner elects the DNS-protected recovery path. Eligibility is determined by the proofs, not by an unverifiable assertion about current-key availability.
 
 The recovery TXT challenge must reuse the Registry's reviewed DNS verification and hostname/SSRF safety principles, but must not reuse an activation challenge or alter Feature 001's existing registration challenge semantics.
 
@@ -477,16 +477,16 @@ Key lifecycle events should be append-only and separate from Feature 001's exist
 | O-02 | Owner decision required | Final key ID syntax, signature label, extension URI, header names and exact AEN-Signature wire representation | Reconcile with D-054–D-057; include a complete signature base and test vectors |
 | O-03 | Owner decision required | Signature max age, clock skew and challenge TTL | Pin values and boundary tests; Claude reports 60 s max lifetime and 5 s skew as tested in the experiment, but this still needs confirmation against the authoritative experiment |
 | O-04 | Specification required | Exact fixed covered-component list and canonical target construction | Include caller/target identity, Authorization, required A2A headers; validate through TLS proxy and HTTP/2 |
-| O-05 | Owner decision required | Registry key record retention and separate append-only audit model | Reconcile D-010/D-018; retain revoked public-key records without altering the Agent tombstone |
+| O-05 | Specification required | Physical location and access controls for permanent key history | Preserve permanent history and global uniqueness across active and historical storage; reconcile D-010/D-018 |
 | O-06 | Owner decision required | Replay-store topology | Decide single receiver instance per Agent ID in v1 or shared atomic replay storage; persistence across restart is mandatory either way |
 | O-07 | Specification required | Public key resolution response schema and cache directives | Additive Registry OpenAPI contract; primary DB only, no cache or replica reads |
 | O-08 | External validation | HTTP library/proxy preserves duplicate-header detection and raw body bytes | Integration test at the actual ingress; reject duplicates before normalization |
 | O-09 | External validation | RFC 9421 implementation interoperability | Cross-language signer/verifier test vectors and TLS proxy run |
 | O-10 | Owner decision required | Google Agent Identity failure/mapping semantics and mapping store | Keep OD-10–OD-12 open; do not assume an approved Registry mapping |
-| O-11 | Owner decision required | Rotation/recovery eligibility and challenge attempt/rate limits | Define ACTIVE-only eligibility, challenge expiry, attempt limits and commit-time rechecks |
+| O-11 | Specification required | Challenge expiry, attempt limits and commit-time rechecks | Define bounded challenge lifetime, attempt limits, idempotency and atomic commit-time checks; recovery eligibility is governed by the three approved proofs |
 | O-12 | Owner decision required | Origin-change behavior for an already registered key | Decide whether changing verified origin retains or revokes the active key |
 | O-13 | Specification required | Key uniqueness, immutable records, PoP format and transaction boundaries | Enforce globally unique public-key thumbprints/key IDs; domain-separated PoP; lock Agent row and commit key/challenge/event changes atomically |
-| O-14 | Specification required | Receiver lookup abuse limits and error mapping | Local checks and digest before lookup; independent source/concurrency limits; preserve D-056 response contract |
+| O-14 | Specification required | Key-resolution abuse limits and error mapping | Define a separate key-resolution budget independent of discovery, trusted proxy/client-address handling, concurrency controls and measurable acceptance criteria; preserve D-056 response contract |
 | O-15 | Specification required | Authentication cutover and retry semantics | One auth mode per receiver; no per-request fallback; fresh signature/nonce per transport attempt while retaining messageId/body; reconcile unconfirmed outcomes |
 | O-16 | External validation | Registry revocation consistency under failover | Verify primary-read semantics and document asynchronous standby rollback risk; state bounded in-flight authorization window |
 
