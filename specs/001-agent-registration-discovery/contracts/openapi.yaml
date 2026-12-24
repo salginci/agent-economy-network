@@ -61,6 +61,10 @@ paths:
         challenge exists, creates a PENDING_VERIFICATION agent with a new agent_id, and issues a
         60-minute DNS TXT challenge. The raw challenge value is returned only in this response (and
         in an exact idempotent replay). No verification attempt is started.
+
+        Approved, not implemented (D-060-A): registration also requires a public signing key and a
+        proof of possession, and creates the agent and its first ACTIVE key atomically. The request
+        and error schemas below do not yet describe it.
       security:
         - bearerAuth: []
       parameters:
@@ -176,9 +180,9 @@ paths:
         attempt. Not allowed for DEACTIVATED agents. This is the only way to re-verify an ACTIVE agent
         in Feature 001 (C-013). The new origin is subject to FR-021 to FR-023.
 
-        Approved, not implemented (D-059): once the agent has signing-key history, this operation also
-        requires authorization signed by its currently ACTIVE signing key. The request and error
-        schemas below do not yet describe it.
+        Approved, not implemented (D-059, D-060-B): every origin change, including before first
+        activation, also requires authorization signed by the agent's currently ACTIVE signing key.
+        The request and error schemas below do not yet describe it.
       security:
         - bearerAuth: []
       parameters:

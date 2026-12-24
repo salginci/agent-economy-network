@@ -937,3 +937,62 @@ of the D-055 specification.
 
 **Not decided:** recovery when the key is lost after an authorized change and before the new origin is verified
 (D-055 specification, open item 13); the other open items in its §17; root of trust.
+
+## D-060 — Initial Agent identity binding
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Numbering note:** D-053 to D-058 are recorded with Feature 004 and are not yet in this copy of the log.
+
+**Context:** registration accepts only an origin, so an agent exists without a signing key (Feature 001).
+D-059 protects the origin once an agent has signing-key history. Before that, only the owner credential stands
+between a thief and the agent.
+
+**Threat:** an attacker with a stolen owner credential takes over an agent that has no key in either order:
+registers their own first key and then authorizes a move to their domain with it, which satisfies D-059; or
+moves the origin first and then registers a key. Either way recovery, which needs DNS proof at the verified
+origin, is no longer available to the owner. Requiring a key at registration is still not enough if a
+never-verified origin can be moved with the owner credential: the thief moves it, verifies it and recovers
+there.
+
+**Why owner authentication alone is insufficient:** it is one bearer credential. Whatever it can do alone, a
+thief can do. An agent's identity binding therefore exists from creation, and only that key can move the
+origin.
+
+**Approved decisions:**
+
+- **D-060-A — Mandatory initial signing key.** Every new agent registration MUST include a public signing key and
+  a valid proof of possession for it. Agent creation and initial `ACTIVE` key creation MUST happen atomically in
+  one database transaction. If validation or any step fails, neither is committed. No new keyless agent
+  registration is permitted.
+- **D-060-B — Origin-change authorization before first activation.** Every origin change MUST be authorized by
+  the current `ACTIVE` signing key, including while the agent is `PENDING_VERIFICATION` and before its first
+  activation. Owner authentication alone is insufficient. This extends D-059 and keeps its rule for agents with
+  established key history.
+- **D-060-C — Existing keyless agents.** They are not enrolled automatically and no key is generated for their
+  owners. They are retired and registered again under the new contract. No existing agent is retired,
+  deactivated, migrated or modified until the environment inventory and deployment status are verified and the
+  action is separately authorized.
+
+**Unchanged:** the recovery procedure (owner authentication, fresh DNS TXT proof at the existing verified
+origin, replacement-key proof of possession), rotation, emergency revocation, at most one `ACTIVE` key per
+agent (exactly one at creation) and permanent deactivation.
+
+**Consequences and compatibility:**
+- Feature 001 registration changes in a breaking way, and so does origin change. D-055 authorized only additive
+  Feature 001 amendments; this record is the basis for these.
+- D-059's text stands. Its statements that agents without key history are unaffected, and that a stolen
+  credential can act until a key is registered, no longer describe the target: new agents always have history,
+  and keyless agents are retired.
+- Retirement is deactivation (D-010): a re-registered agent gets a new Agent ID.
+- A never-verified agent whose key is lost is verified at its registered origin first, then recovered.
+- Owner tooling must generate a key pair and sign the proof before registering.
+- Feature 004 FR-007, FR-041 and User Story 1 need amendment. Features 002 and 003 are not changed by this
+  record.
+
+**Boundaries — not decided here:** challenge-first or self-timed proof; the proof's payload, wire format and
+algorithm; challenge lifetime and rate limits; a two-phase origin transition; whether any external or
+production-like Registry instance exists; API versioning and `/v1` compatibility; whether recovery may apply to
+an agent with no key history.
+
+**Technical proposals, not approved:** the registration protocol in §7.4 of the D-055 specification, and the
+recommendations in its §17.
