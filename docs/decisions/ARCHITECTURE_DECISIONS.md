@@ -882,3 +882,58 @@ card. No new Registry functionality may be added.
 
 **Consequences:** one extra loopback or HTTPS GET per order message. The order extension's presence is
 verified from the card the buyer reads, not assumed.
+
+## D-059 — Changing the origin of an agent that has signing-key history
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Numbering note:** D-053 to D-058 are recorded with Feature 004 and are not yet in this copy of the log. This
+record keeps its number; merge them in order.
+
+**Context:** signing keys are bound to the AEN Agent ID in the Registry (D-054). Lost-key recovery requires
+owner authentication, fresh DNS TXT proof at the existing verified origin and replacement-key proof of
+possession. Changing an agent's origin requires only owner authentication (Feature 001 FR-010, FR-017), and the
+new origin is then what gets verified.
+
+**Threat:** an attacker holding only a stolen owner credential changes the agent's origin to a domain they
+control, verifies it, then runs recovery with DNS proof at that origin and their own key. Every recovery proof
+validates, and the attacker's key speaks for the victim's Agent ID.
+
+**Decision:**
+1. Once an agent has signing-key history, changing its verified origin **MUST** require authorization signed by
+   its currently `ACTIVE` signing key.
+2. Owner authentication is still required; the key authorization is additional.
+3. If the `ACTIVE` key is lost, the owner first completes the approved recovery at the **existing** verified
+   origin: owner authentication, fresh DNS TXT proof there, and replacement-key proof of possession. Recovery
+   atomically activates the replacement and revokes the old key. The owner then authorizes the origin change
+   with the newly `ACTIVE` key.
+
+**The recovery policy is unchanged.** It is neither weakened nor narrowed: the three proofs still determine
+recovery eligibility, and an existing `ACTIVE` key does not prevent recovery.
+
+**Interaction with the key lifecycle:** registration, rotation, recovery, revocation, one `ACTIVE` key per
+agent and permanent deactivation are as approved. Key history is not erased by revocation, so revoking a key
+does not remove the requirement. After revocation the origin cannot change until recovery.
+
+**Rationale:** the recovery proof depends on the verified origin, so the credential that recovery is meant to
+survive must not be able to move that origin alone.
+
+**Consequences and compatibility:**
+- Narrows D-010 and Feature 001 FR-017, under which a change needed only fresh verification; their text is not
+  edited here except for amendment notes. The Agent ID is still unchanged by an origin change.
+- Feature 001: for agents with key history, `PATCH /v1/agents/{agentId}` gains a required authorization. This
+  is not an additive change. Agents without key history are unaffected.
+- **Migration:** no existing agent has a key, so none is protected until it registers one. Until then a stolen
+  owner credential can still move its origin and register a key.
+- An owner who has lost both the key and control of the origin cannot move the agent; they register a new one,
+  with a new Agent ID.
+- DNS control of the origin and the owner credential should be held separately; if both are compromised,
+  recovery gives no protection.
+
+**Affected:** Feature 001 (`spec.md` FR-017, `data-model.md` §2, `contracts/openapi.yaml` `changeAgentOrigin`);
+the D-055 specification (`specs/identity-security/`); Feature 004 FR-041 item 5 (not yet amended).
+
+**Recommendations, not decisions:** the proof format, routes, error codes and challenge limits in §7.3 and §8.5
+of the D-055 specification.
+
+**Not decided:** recovery when the key is lost after an authorized change and before the new origin is verified
+(D-055 specification, open item 13); the other open items in its §17; root of trust.

@@ -209,6 +209,8 @@ This table exists only so that an exact idempotent replay can return the same ch
      └── owner changes origin (new challenge, same agent_id)
 ```
 
+- **D-059 (approved, not implemented):** for an agent with signing-key history, the origin-change transition also requires authorization signed by the currently ACTIVE key.
+
 - Failed attempts leave `PENDING_VERIFICATION` unchanged.
 - No transition leaves `DEACTIVATED`.
 

@@ -1,7 +1,7 @@
 # D-055 Technical Specification — Direct Signed A2A Requests
 
 **Status:** Third revision — complete proposal, **not yet an implementation baseline** (see §19)  
-**Decision basis:** D-053 to D-058; D-055 direction; owner-approved Signing Key Lifecycle v1; owner decisions H-05 and H-07  
+**Decision basis:** D-053 to D-059; D-055 direction; owner-approved Signing Key Lifecycle v1; owner decisions H-05 and H-07  
 **Scope:** AEN direct agent-to-agent HTTP request authentication  
 **Implementation status:** Nothing here is implemented  
 **Last updated:** 2026-12-24
@@ -57,6 +57,7 @@ SHA-256 of the local files read:
 16. Deactivated Agent IDs stay deactivated permanently.
 17. **H-07:** key-resolution rate limiting has a policy and budget separate from discovery.
 18. Receivers never accept a key on the basis of stale cached active-key state.
+19. **D-059:** once an agent has signing-key history, changing its verified origin requires authorization signed by its currently ACTIVE key. If that key is lost, the owner first recovers at the existing verified origin and then authorizes the change with the new key. Recovery policy (item 12) is unchanged.
 
 **Not approved**, although earlier drafts treated some as settled: the algorithm; coverage of `Authorization` (D-057 and D-058 leave it open); the extension URI, header names, label, tag and `keyid` format (D-056); validity window and clock tolerance.
 
@@ -70,7 +71,7 @@ SHA-256 of the local files read:
 | F-4 | **[CURRENT]** `-32009` and `-32008` (negotiation extension) are raised after authentication | `services/agents/src/shared/a2a/envelope.ts:71-75` |
 | F-5 | **[CURRENT]** The order buyer builds one request and resends the same object; 401, 403 and 503 are treated as definitive refusals | `services/agents/src/personal/order/client.ts:403-452` |
 | F-6 | **[CURRENT]** Public reads are limited to 20 per 10 s and 60 per 60 s per socket address, in fixed windows | `services/registry/src/api/rateLimit.ts:29-32`; `api/routes/publicProfile.ts:29-30` |
-| F-7 | **[CURRENT]** Changing an agent's origin needs only the owner credential; the agent becomes `PENDING_VERIFICATION` and is re-verified at the **new** origin | `services/registry/src/domain/agents/changeOrigin.ts:59-129` |
+| F-7 | **[CURRENT]** Changing an agent's origin needs only the owner credential; the agent becomes `PENDING_VERIFICATION` and is re-verified at the **new** origin. D-059 is not implemented | `services/registry/src/domain/agents/changeOrigin.ts:59-129` |
 | F-8 | **[CURRENT]** Owner mutations lock the agent row `FOR NO KEY UPDATE` | `services/registry/src/domain/agents/ownedAgent.ts:4,28`; `deactivate.ts:37` |
 | F-9 | **[CURRENT]** Seller idempotency is keyed by authenticated caller and `messageId` | `services/agents/src/market/store/schema.ts` |
 | F-10 | **[FACT]** The interface is `<origin>/a2a/jsonrpc`, JSON-RPC 2.0, `Content-Type: application/json` | Feature 002 `contracts/a2a-mapping.md` §1–2 |
@@ -268,7 +269,7 @@ A proof is an `ecdsa-p256-sha256` signature, base64url without padding over the 
 
 ```text
 AEN-KEY-PROOF-V1
-operation: <register | rotate-current | rotate-new | recover>
+operation: <register | rotate-current | rotate-new | recover>   (change-origin: §7.3)
 registry: <configured public origin of the Registry>
 agent-id: <Agent ID>
 challenge-id: <challenge ID>
@@ -307,6 +308,34 @@ New public key:
 
 Signature: `2GzDuDB8Q4vbqsdPe8A1fJ-pgDKv-DUhGTdKBn3OhEYdIvyH_LOP_FYixFV0PKcopj_UipmXkxZ7KqwlbL8SXw`
 
+### 7.3 Origin-change proof (D-059)
+
+The approval requires a signature by the current ACTIVE key; the format below is **[PROPOSED]**. It is signed like §7.1 but has eleven lines, replacing `new-key-thumbprint` with the two origins in the canonical form of Feature 001 FR-021.
+
+```text
+AEN-KEY-PROOF-V1
+operation: change-origin
+registry: https://registry.example.test
+agent-id: 01900000-0000-7000-8000-00000000000a
+challenge-id: 01900000-0000-7000-8000-00000000000e
+challenge: QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8
+current-key-id: 01900000-0000-7000-8000-00000000000c
+current-key-thumbprint: eP_dous80S7M4e-M_wDvND6aGonkX1NJIshigYEufRw
+current-origin: https://market.example.test
+new-origin: https://market2.example.test
+expires: 1798114200
+```
+
+Public key of the signer:
+
+```json
+{"kty": "EC", "crv": "P-256", "x": "rpuyBt48-fQCXZOVfpBIm4LHPJIpw5nVNxP89_zpkO0", "y": "gDl9BvSlFld2ydVWIju8F2Kr2pHobD5WBsVV9ORmoAY"}
+```
+
+Signature: `gG4Y14iN8S4REqKaDgBrmYrhmwoApPRxCt9K6ePUHArGWnJI9y6urgdckK_8QRR2Nli9aw3KNT_isf8OtlIogg`
+
+The proof is rejected if the new origin, current origin, ACTIVE key, challenge or expiry differs from what the Registry stored.
+
 ## 8. Registry
 
 ### 8.1 Records
@@ -319,7 +348,7 @@ Database constraints (not only application checks): `key_id` unique; `thumbprint
 
 `agent_key_challenge`: at most one open challenge per agent and operation; stores a hash of the challenge value.
 
-`agent_signing_key_event`: append-only; `KEY_REGISTERED`, `KEY_ROTATED`, `KEY_RECOVERED`, `KEY_REVOKED` with agent ID, key ID, thumbprint, actor, time and, for recovery, the DNS truth label. Separate from the Feature 001 lifecycle table; the D-018 allowlist is not extended.
+`agent_signing_key_event`: append-only; `KEY_REGISTERED`, `KEY_ROTATED`, `KEY_RECOVERED`, `KEY_REVOKED`, `ORIGIN_CHANGE_AUTHORIZED` with agent ID, key ID, thumbprint, actor, time and, for recovery, the DNS truth label. Separate from the Feature 001 lifecycle table; the D-018 allowlist is not extended.
 
 ### 8.2 Routes (additive to Feature 001 OpenAPI)
 
@@ -330,6 +359,8 @@ Database constraints (not only application checks): `key_id` unique; `thumbprint
 | `POST /v1/agents/{agentId}/signing-keys/rotations` `{ challengeId, publicKey, currentProof, newProof }` | Owner | 201 key |
 | `POST /v1/agents/{agentId}/signing-keys/recovery-challenges` | Owner | 201 challenge and TXT record |
 | `POST /v1/agents/{agentId}/signing-keys/recoveries` `{ challengeId, publicKey, proof }` | Owner | 201 key |
+| `POST /v1/agents/{agentId}/signing-keys/origin-change-challenges` `{ "newOrigin": "…" }` | Owner | 201 challenge |
+| `PATCH /v1/agents/{agentId}` `{ "origin": "…", "keyAuthorization": { challengeId, proof } }` (existing route; new member) | Owner and current key | 200, as Feature 001 |
 | `DELETE /v1/agents/{agentId}/signing-keys/{keyId}` | Owner | 200 |
 | `GET /v1/agents/{agentId}/signing-key` | Public | 200 current key |
 
@@ -341,7 +372,7 @@ The public route is keyed by **Agent ID** (approved lookup direction). There is 
 
 with `Cache-Control: no-store`. An unknown agent, a non-ACTIVE agent and an agent without an ACTIVE key give the **same** 404 `NOT_FOUND`.
 
-Owner routes follow Feature 001: ownership from the validated principal, the same 404 for non-owners, `Idempotency-Key` required on every POST. New problem codes (additive): `SIGNING_KEY_EXISTS` (first registration with any history), `SIGNING_KEY_NOT_ACTIVE`, `KEY_PROOF_INVALID`, `PUBLIC_KEY_REJECTED`, `PUBLIC_KEY_ALREADY_USED`, `DNS_PROOF_NOT_FOUND`; existing challenge codes are reused.
+Owner routes follow Feature 001: ownership from the validated principal, the same 404 for non-owners, `Idempotency-Key` required on every POST. New problem codes (additive): `SIGNING_KEY_EXISTS` (first registration with any history), `SIGNING_KEY_NOT_ACTIVE`, `KEY_PROOF_INVALID`, `PUBLIC_KEY_REJECTED`, `PUBLIC_KEY_ALREADY_USED`, `DNS_PROOF_NOT_FOUND`, `KEY_AUTHORIZATION_REQUIRED`; existing challenge codes are reused. On `PATCH`, the key-related refusals are 409, so that 422 keeps meaning an invalid origin.
 
 ### 8.3 Transaction rules
 
@@ -361,13 +392,26 @@ Every key mutation and agent deactivation MUST, in one transaction: lock the age
 - Challenge lifetime 60 minutes, 5 attempts, as Feature 001. Register and rotate challenges: 10 minutes, 5 attempts [OPEN 5].
 - Production-like profiles refuse simulated DNS (Feature 004 FR-032).
 
-### 8.5 Origin change — unresolved and security-critical [OPEN 1]
+### 8.5 Origin change after key history (D-059, approved)
 
-The DNS proof protects recovery only while the verified origin cannot be moved by the credential it is meant to back up. By F-7 a holder of **only a stolen owner credential** can change the origin to a domain they control, verify it there, then run recovery against that "existing verified origin" and bind their own key to the victim's Agent ID. Every approved recovery proof validates.
+**Why.** Recovery is protected by DNS control of the verified origin. By F-7 a holder of only a stolen owner credential could move the origin to their own domain, verify it, and then recover with their own key.
 
-No rule in this document closes this, because doing so changes the Feature 001 origin-change contract. **[PROPOSED]** Once an agent has any signing-key history, an origin change additionally requires a proof by the current ACTIVE key. If no key is ACTIVE, the owner first recovers at the current origin. An owner who has lost both the key and the domain registers a new agent. This leaves H-05 unchanged.
+**Rule [APPROVED].** Once an agent has signing-key history, a change of its verified origin MUST be authorized by a signature of its currently ACTIVE key, in addition to owner authentication. History never expires (§8.1), so revocation does not lift the rule.
 
-A key is retained while an agent is `PENDING_VERIFICATION`, and does not resolve until the agent is `ACTIVE` again.
+**Lost or revoked key [APPROVED].** Recover at the existing verified origin (owner authentication, fresh DNS TXT proof, replacement-key PoP; atomic replacement), then authorize the origin change with the new ACTIVE key. An owner who has lost both the key and control of the origin cannot move the agent and registers a new one.
+
+**Mechanics [PROPOSED].**
+
+- `PATCH` without `keyAuthorization`, with history and an ACTIVE key: 409 `KEY_AUTHORIZATION_REQUIRED`. With history and no ACTIVE key: 409 `SIGNING_KEY_NOT_ACTIVE`.
+- The history check, proof verification and origin update happen in the one existing transaction, under the agent row lock (F-8). The Registry rechecks the current origin, new origin and ACTIVE key bound to the challenge, then consumes it.
+- The challenge is single-use, lasts 10 minutes and allows 5 attempts. An exact `Idempotency-Key` replay returns the stored response and changes nothing (Feature 001 FR-014).
+- A successful origin change invalidates all open key challenges. Rotation, recovery, revocation and deactivation invalidate an open origin-change challenge.
+- The rule applies whatever the non-deactivated status of the agent. The key is retained while the agent is `PENDING_VERIFICATION` and does not resolve until it is `ACTIVE`.
+- An agent with no key history keeps the Feature 001 behaviour. Deactivation is unchanged.
+
+**Residual risk.** Until an agent registers its first key, a stolen owner credential can still move its origin and then register a key. Owners SHOULD register a key as soon as the agent is `ACTIVE`.
+
+**[OPEN 13]** After an authorized change from origin A to B, and before B is verified, neither is a verified origin. If the key is lost in that window, this document recommends that the owner verify B first and recover there; recovery is not offered while `PENDING_VERIFICATION` (OPEN 6). D-059 does not address this case.
 
 ## 9. Receiver
 
@@ -553,11 +597,11 @@ This changes F-5.
 | Target | Change |
 |---|---|
 | Feature 001 `openapi.yaml` | §8.2 routes and problem codes (additive) |
-| Feature 001 origin change | Depends on OPEN 1; **not** additive |
+| Feature 001 origin change | D-059: conditionally requires a key authorization; **not** additive for agents with key history. `spec.md`, `data-model.md` and the `openapi.yaml` description are amended; schemas change with implementation |
 | Feature 002 | `token-issuer.openapi.yaml` retired; `a2a-mapping.md` §2 and §5, `agent-cards.md`, `negotiation-extension.md` §5, `cli.md`, `data-model.md`; FR-003, FR-005, FR-010, FR-010b, C-003; one description line in `negotiation-v1.schema.json` (D-055, D-058) |
 | Feature 003 | `a2a-order-mapping.md` §1a, §2, §5; `order-extension.md`; `spec.md`, FR-003a. Payloads, states, idempotency and D-047 to D-051 unchanged |
-| Feature 004 | FR-041 items 6 and 7 and the "open" rotation paragraph conflict with the approved lifecycle and must be amended; FR-018 gains §5 and §9 |
-| Decision log | New record **D-059**: lifecycle v1, H-05, H-07, permanent key history next to D-010, and the answers to §17 |
+| Feature 004 | FR-041 item 5 (origin change) needs D-059; FR-041 items 6 and 7 and the "open" rotation paragraph conflict with the approved lifecycle and must be amended; FR-018 gains §5 and §9 |
+| Decision log | **D-059** records the origin-change rule. Lifecycle v1, H-05, H-07, permanent key history next to D-010 and the answers to §17 are **not yet recorded** |
 | D-036, D-044 | Superseded when the feature is delivered |
 
 Replacing Bearer authentication is a **breaking** change. Each receiver has one authentication mode; production-like profiles allow only signed mode; there is no per-request selection or fallback. Sellers and buyers are cut over together. Stored unconfirmed messages keep their `messageId` and body and are resent signed; the caller ID is unchanged, so idempotency records still match (F-9). The token issuer is then removed [OPEN 12].
@@ -588,8 +632,16 @@ Replacing Bearer authentication is a **breaking** change. Each receiver has one 
 - **AC-24:** negotiation and order behaviour is otherwise unchanged.
 - **AC-25:** no secret appears in any output.
 - **AC-26:** a missing workload header for a mapped caller follows the OPEN 10 decision.
-- **AC-27:** origin change follows the OPEN 1 decision; a stolen-owner-credential takeover attempt is tested.
+- **AC-27 (D-059):** with key history, an owner-authenticated change with a valid ACTIVE-key proof succeeds and returns the agent to `PENDING_VERIFICATION`.
 - **AC-28:** under 60 s of 1000 unauthenticated requests/s from 50 addresses with random and real Agent IDs, the receiver sends at most 60 unverified lookups per 10 s, one established caller sending 1 request/s succeeds every time, and discovery limits are unaffected.
+- **AC-29 (D-059):** with key history, owner authentication alone changes nothing; so does a proof by another, revoked or replacement-candidate key, or for another agent, origin or operation.
+- **AC-30 (D-059):** after revocation, origin change is refused with or without a proof by the revoked key.
+- **AC-31 (D-059):** recovery with a lost key succeeds at the existing verified origin with all three proofs, and at no other origin.
+- **AC-32 (D-059):** after recovery, a proof by the new key authorizes the change; a proof by the old key, or one issued before recovery, does not.
+- **AC-33 (D-059):** recovery racing an origin change yields exactly one outcome: either the origin changed under the old key and recovery fails, or recovery succeeded and the old authorization fails. No mixed state.
+- **AC-34 (D-059):** a used proof is refused again, also after the origin returns to its earlier value and after the idempotency record expires.
+- **AC-35 (D-059):** first key registration racing an origin change leaves either a key that protects the unchanged origin, or a changed origin with no key.
+- **AC-36 (D-059):** an agent without key history changes origin as in Feature 001.
 
 Automated tests stay offline.
 
@@ -601,6 +653,7 @@ Automated tests stay offline.
 | Current, extended experiment sources | 115 `PASS`, 0 `FAIL`; suites 48/48 and 42/42 | Same |
 | §6 vectors: Node `crypto` → `http-message-signatures` 3.1.0, and the reverse | Verified both ways; altered variants rejected | Not an A2A SDK, TLS, proxy, HTTP/2 or Registry test |
 | §7.2 proof: Node → Python `cryptography` | Verified | One direction, one operation |
+| §7.3 proof: Node → Python `cryptography`, read from this document | Verified; altered origin and operation rejected | One direction; no Registry |
 
 The vectors were produced by throwaway review scripts that are not committed. The `-32008`, Registry, replay, limit and lifecycle behaviour in this document has never been executed.
 
@@ -608,7 +661,7 @@ The vectors were produced by throwaway review scripts that are not committed. Th
 
 | # | Decision | Recommendation | Security-critical |
 |---|---|---|---|
-| 1 | Origin change for an agent with key history (§8.5) | Require a current-key proof | **Yes — takeover path** |
+| 1 | **Resolved by D-059** (§8.5) | — | — |
 | 2 | Algorithm | `ecdsa-p256-sha256` | Yes |
 | 3 | Cover `Authorization` | Yes | Yes |
 | 4 | Wire identifiers (§5.1) | As proposed | Interoperability |
@@ -620,6 +673,7 @@ The vectors were produced by throwaway review scripts that are not committed. Th
 | 10 | Google identity (Feature 004 OD-9–OD-12) | Keep outside this baseline | For the demo only |
 | 11 | Aggregated events for unauthenticated refusals | Accept | No |
 | 12 | Coordinated cutover and issuer removal | Accept | Operational |
+| 13 | Key lost while a new origin is unverified (§8.5) | Verify the new origin, then recover | Availability |
 
 Also open and unaffected by this document: Registry root of trust, Registry operator (OD-3), OIDC provider (OD-1), endpoint identity continuity (OD-8).
 
@@ -634,11 +688,10 @@ Also open and unaffected by this document: Registry root of trust, Registry oper
 
 **Not yet a baseline.** The protocol text is complete enough to implement and compare, but:
 
-1. OPEN 1 is a takeover path with no approved rule.
-2. The algorithm, `Authorization` coverage, identifiers and timing are proposals (OPEN 2–5), and the remaining rows of §17 need answers.
-3. The decision records and Feature 004 it was reconciled against are unpublished (§1.1).
+1. The algorithm, `Authorization` coverage, identifiers and timing are proposals (OPEN 2–5), and the remaining rows of §17 need answers.
+2. The decision records and Feature 004 it was reconciled against are unpublished (§1.1).
 
-After those: record D-059, publish Feature 004, rebase this branch, re-check, then continue with Spec Kit clarify, plan and analyze. Implementation and deployment need separate approval.
+D-059 closes the origin-takeover path on paper; it is not implemented. After the items above: publish Feature 004, rebase this branch, re-check, then continue with Spec Kit clarify, plan and analyze. Implementation and deployment need separate approval.
 
 ## 20. References
 

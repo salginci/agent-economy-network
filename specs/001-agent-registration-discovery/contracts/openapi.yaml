@@ -175,6 +175,10 @@ paths:
         discovery), invalidates any open challenge, and issues a new challenge. Does not start an
         attempt. Not allowed for DEACTIVATED agents. This is the only way to re-verify an ACTIVE agent
         in Feature 001 (C-013). The new origin is subject to FR-021 to FR-023.
+
+        Approved, not implemented (D-059): once the agent has signing-key history, this operation also
+        requires authorization signed by its currently ACTIVE signing key. The request and error
+        schemas below do not yet describe it.
       security:
         - bearerAuth: []
       parameters:
