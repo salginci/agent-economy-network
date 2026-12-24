@@ -1202,3 +1202,196 @@ including the added security checks. Order semantics and D-047 to D-051 are pres
   identity alone refuses a request; where the subject mapping is stored and how it changes; which feature
   delivers the integration; how FR-042 applies to Preview parts of the Google runtime; whether
   `Authorization` must be covered by the signature; key rotation and recovery; root of trust; OD-1; OD-3; OD-8.
+
+## D-059 — Changing the origin of an agent that has signing-key history
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Numbering note:** D-053 to D-058 are recorded with Feature 004 and are not yet in this copy of the log. This
+record keeps its number; merge them in order.
+*Since reconciled: D-053 to D-058 now precede D-059 in this log.*
+
+**Context:** signing keys are bound to the AEN Agent ID in the Registry (D-054). Lost-key recovery requires
+owner authentication, fresh DNS TXT proof at the existing verified origin and replacement-key proof of
+possession. Changing an agent's origin requires only owner authentication (Feature 001 FR-010, FR-017), and the
+new origin is then what gets verified.
+
+**Threat:** an attacker holding only a stolen owner credential changes the agent's origin to a domain they
+control, verifies it, then runs recovery with DNS proof at that origin and their own key. Every recovery proof
+validates, and the attacker's key speaks for the victim's Agent ID.
+
+**Decision:**
+1. Once an agent has signing-key history, changing its verified origin **MUST** require authorization signed by
+   its currently `ACTIVE` signing key.
+2. Owner authentication is still required; the key authorization is additional.
+3. If the `ACTIVE` key is lost, the owner first completes the approved recovery at the **existing** verified
+   origin: owner authentication, fresh DNS TXT proof there, and replacement-key proof of possession. Recovery
+   atomically activates the replacement and revokes the old key. The owner then authorizes the origin change
+   with the newly `ACTIVE` key.
+
+**The recovery policy is unchanged.** It is neither weakened nor narrowed: the three proofs still determine
+recovery eligibility, and an existing `ACTIVE` key does not prevent recovery.
+
+**Interaction with the key lifecycle:** registration, rotation, recovery, revocation, one `ACTIVE` key per
+agent and permanent deactivation are as approved. Key history is not erased by revocation, so revoking a key
+does not remove the requirement. After revocation the origin cannot change until recovery.
+
+**Rationale:** the recovery proof depends on the verified origin, so the credential that recovery is meant to
+survive must not be able to move that origin alone.
+
+**Consequences and compatibility:**
+- Narrows D-010 and Feature 001 FR-017, under which a change needed only fresh verification; their text is not
+  edited here except for amendment notes. The Agent ID is still unchanged by an origin change.
+- Feature 001: for agents with key history, `PATCH /v1/agents/{agentId}` gains a required authorization. This
+  is not an additive change. Agents without key history are unaffected.
+- **Migration:** no existing agent has a key, so none is protected until it registers one. Until then a stolen
+  owner credential can still move its origin and register a key.
+- An owner who has lost both the key and control of the origin cannot move the agent; they register a new one,
+  with a new Agent ID.
+- DNS control of the origin and the owner credential should be held separately; if both are compromised,
+  recovery gives no protection.
+
+**Affected:** Feature 001 (`spec.md` FR-017, `data-model.md` §2, `contracts/openapi.yaml` `changeAgentOrigin`);
+the D-055 specification (`specs/identity-security/`); Feature 004 FR-041 item 5 (not yet amended).
+
+**Recommendations, not decisions:** the proof format, routes, error codes and challenge limits in §7.3 and §8.5
+of the D-055 specification.
+
+**Not decided:** recovery when the key is lost after an authorized change and before the new origin is verified
+(D-055 specification, open item 13); the other open items in its §17; root of trust.
+
+## D-060 — Initial Agent identity binding
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Numbering note:** D-053 to D-058 are recorded with Feature 004 and are not yet in this copy of the log.
+*Since reconciled: D-053 to D-058 now precede D-059 in this log.*
+
+**Context:** registration accepts only an origin, so an agent exists without a signing key (Feature 001).
+D-059 protects the origin once an agent has signing-key history. Before that, only the owner credential stands
+between a thief and the agent.
+
+**Threat:** an attacker with a stolen owner credential takes over an agent that has no key in either order:
+registers their own first key and then authorizes a move to their domain with it, which satisfies D-059; or
+moves the origin first and then registers a key. Either way recovery, which needs DNS proof at the verified
+origin, is no longer available to the owner. Requiring a key at registration is still not enough if a
+never-verified origin can be moved with the owner credential: the thief moves it, verifies it and recovers
+there.
+
+**Why owner authentication alone is insufficient:** it is one bearer credential. Whatever it can do alone, a
+thief can do. An agent's identity binding therefore exists from creation, and only that key can move the
+origin.
+
+**Approved decisions:**
+
+- **D-060-A — Mandatory initial signing key.** Every new agent registration MUST include a public signing key and
+  a valid proof of possession for it. Agent creation and initial `ACTIVE` key creation MUST happen atomically in
+  one database transaction. If validation or any step fails, neither is committed. No new keyless agent
+  registration is permitted.
+- **D-060-B — Origin-change authorization before first activation.** Every origin change MUST be authorized by
+  the current `ACTIVE` signing key, including while the agent is `PENDING_VERIFICATION` and before its first
+  activation. Owner authentication alone is insufficient. This extends D-059 and keeps its rule for agents with
+  established key history.
+- **D-060-C — Existing keyless agents.** They are not enrolled automatically and no key is generated for their
+  owners. They are retired and registered again under the new contract. No existing agent is retired,
+  deactivated, migrated or modified until the environment inventory and deployment status are verified and the
+  action is separately authorized.
+
+**Unchanged:** the recovery procedure (owner authentication, fresh DNS TXT proof at the existing verified
+origin, replacement-key proof of possession), rotation, emergency revocation, at most one `ACTIVE` key per
+agent (exactly one at creation) and permanent deactivation.
+
+**Consequences and compatibility:**
+- Feature 001 registration changes in a breaking way, and so does origin change. D-055 authorized only additive
+  Feature 001 amendments; this record is the basis for these.
+- D-059's text stands. Its statements that agents without key history are unaffected, and that a stolen
+  credential can act until a key is registered, no longer describe the target: new agents always have history,
+  and keyless agents are retired.
+- Retirement is deactivation (D-010): a re-registered agent gets a new Agent ID.
+- A never-verified agent whose key is lost is verified at its registered origin first, then recovered.
+- Owner tooling must generate a key pair and sign the proof before registering.
+- Feature 004 FR-007, FR-041 and User Story 1 need amendment. Features 002 and 003 are not changed by this
+  record.
+
+**Boundaries — not decided here:** challenge-first or self-timed proof; the proof's payload, wire format and
+algorithm; challenge lifetime and rate limits; a two-phase origin transition; whether any external or
+production-like Registry instance exists; API versioning and `/v1` compatibility; whether recovery may apply to
+an agent with no key history.
+
+**Technical proposals, not approved:** the registration protocol in §7.4 of the D-055 specification, and the
+recommendations in its §17.
+
+## D-061 — Keyless agents are not eligible for signing-key recovery
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Context:** the approved recovery rule accepts recovery whenever owner authentication, a fresh DNS TXT proof at
+the existing verified origin and replacement-key proof of possession all validate. D-060-C says keyless agents
+are retired and registered again. Read alone, "whenever" would let a keyless agent obtain its first key through
+recovery. D-060 left that question undecided.
+
+**Decision:**
+- An agent that has **never had signing-key history is not eligible** for signing-key recovery.
+- Such an agent follows retirement and re-registration under the new registration contract, receiving a new
+  Agent ID and a new signing key.
+- The test is whether signing-key history has ever existed, not whether a key is currently `ACTIVE`.
+
+**Unchanged:** for an agent with signing-key history, recovery is accepted whenever the three proofs validate.
+An existing `ACTIVE` key does not prevent it, and the Registry does not require proof that the current key is
+unavailable. A revoked key does not remove history.
+
+**Operations are distinct:** registration creates an agent with its first key; rotation replaces an `ACTIVE`
+key with that key's signature; recovery replaces the key of an agent that has history; retirement and
+re-registration ends one agent and creates another.
+
+**Relation to earlier records** (their text is not edited):
+- Answers D-060's open question on recovery without key history, and completes D-060-C: there is no enrolment
+  path for a keyless agent.
+- D-059: its migration note that no existing agent is protected "until it registers one" no longer describes
+  the target, since an existing keyless agent has no way to register one.
+- D-055: recovery, one of the matters its direction left open, applies only to agents with key history.
+
+**Consequences:** a keyless agent cannot keep its Agent ID. If key history were lost, for example by restoring
+an old Registry backup, affected agents would be refused recovery rather than admitted. No existing agent is
+retired, deactivated or migrated until its deployment and environment status is verified and the action is
+separately authorized (D-060-C).
+
+**Not decided by this record:** eligibility by agent lifecycle status; recovery when a key is lost after an
+authorized origin change and before the new origin is verified; error codes and refusal behaviour.
+
+## D-062 — Signing-key recovery eligibility and agent lifecycle
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Context:** the D-055 specification proposed that recovery be available only while an agent is `ACTIVE`. The
+approved recovery rule has no such condition, and D-061 left eligibility by lifecycle status undecided.
+
+**Decision:** the proposed `ACTIVE`-only restriction is removed. Recovery eligibility is based on signing-key
+history and the availability of a verified origin, not solely on the current lifecycle status.
+
+1. The agent MUST have signing-key history.
+2. A verified origin MUST be available as the DNS recovery anchor.
+3. All three recovery proofs MUST validate: owner authentication; a fresh DNS TXT proof at the applicable
+   verified origin; and replacement-key proof of possession.
+4. An existing `ACTIVE` key does not prevent recovery.
+5. A revoked key does not remove signing-key history.
+6. A keyless agent remains ineligible regardless of lifecycle status.
+
+A `PENDING_VERIFICATION` agent may therefore be eligible if it retains an applicable previously verified origin
+and all proofs validate. One without any verified origin available as an anchor is ineligible until that
+condition is established. No blanket `ACTIVE` requirement applies to recovery.
+
+**Relation to earlier records** (their text is not edited):
+- D-059: unchanged. An origin change needs the `ACTIVE` key; a lost key is first recovered at the existing
+  verified origin.
+- D-060: unchanged. A never-verified agent has a key but no anchor until its origin is verified.
+- D-061: unchanged, and its open question on lifecycle status is answered. A verified origin is required in
+  addition to key history.
+- D-010: deactivation stays permanent, so a deactivated agent cannot recover.
+
+**Current-system note (fact, not part of the decision):** an origin change overwrites the stored origin and is
+the only way an agent returns to `PENDING_VERIFICATION`. No previously verified origin is kept for that agent
+today.
+
+**Open for D-063 — not decided or implied here:** the pending-origin data model; how long the old origin is
+retained; how an origin transition commits or rolls back; recovery behaviour during an in-progress transition;
+and which origin is authoritative in each phase.
+
+**Also not decided:** eligibility of rotation by lifecycle status; error codes; whether recovery changes
+lifecycle status.

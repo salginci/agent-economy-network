@@ -8,6 +8,8 @@
 not implemented), its delivery in a prerequisite feature (D-055), OD-7 and the LIVE demonstration target (§2,
 D-053). The prerequisite's A2A v1.0.1 pre-planning gate is passed for the tested Python SDK (D-057). Approved direction (D-058,
 not implemented): `AEN-Signature` baseline, Google Agent Identity for the initial demo, live card bootstrap.
+Approved, not implemented (D-059 to D-062): a signing key at registration, key-authorized origin changes and
+recovery eligibility.
 Ten decisions are open: OD-1, OD-3 (`[NEEDS CLARIFICATION]`), OD-4, OD-5 (proposals), OD-6, OD-8 (proposed
 decisions), OD-9 to OD-12 (Google identity). No plan, tasks or code
 exist yet.
@@ -17,7 +19,8 @@ exist yet.
 - Feature 002 — A2A Agent Interaction & Negotiation (merged).
 - Feature 003 — Order Management (merged; `main` at `1a892b5`).
 - Prerequisite Identity & Security feature delivering Direct Signed Requests (D-055; approved, **not yet
-  created or numbered**). Required before Feature 004 implementation.
+  numbered or implemented**; [draft specification](../identity-security/D-055-direct-signed-requests-technical-specification.md), not yet a baseline). Required before Feature 004
+  implementation.
 
 Their capabilities are reused, not recreated.
 
@@ -132,7 +135,7 @@ One Market Agent and one Personal Agent are sufficient. No Supplier Agent, secon
 multi-seller discovery, seller comparison, automatic product search or selection, or fallback between
 sellers is required or added. Payment, AP2, x402, USDC settlement, supplier procurement and fulfillment
 implementation remain future capabilities. Feature 001–003 contracts and agent behaviour are unchanged by D-053 itself; the amendments of D-055 and D-058
-apply.
+apply, as does D-060's change to registration and origin change.
 
 **Identity and security in the demonstration (D-058).** The Personal Agent runs with Google Agent Identity,
 mapped to its AEN Agent ID. It checks the Market Agent's live Agent Card before each message and signs each
@@ -269,6 +272,12 @@ unresolved.
 The owner then widened the proposed OD-8 deferral to two concerns: same-origin rebinding with its owner
 authorization, and caller-side verification of remote endpoint identity continuity. OD-8 stays unresolved.
 
+### Session 2026-12-24 (reconciliation with D-055 and D-059 to D-062)
+
+- Signing-key rotation and recovery, open in the earlier sessions below, are defined in the
+  [D-055 specification](../identity-security/D-055-direct-signed-requests-technical-specification.md). D-059 to D-062 add the registration, origin-change and recovery rules applied in
+  FR-007 and FR-041. The earlier session records are kept as written. OD-8 stays unresolved.
+
 ### Session 2026-12-22 (identity baseline, demo identity and card bootstrap; D-058)
 
 - Q: What authenticates agents? → A: `AEN-Signature` (RFC 9421) is the universal baseline.
@@ -310,7 +319,8 @@ authorization, and caller-side verification of remote endpoint identity continui
 ### User Story 1 — A seller owner hosts a Market Agent on a real HTTPS origin and proves ownership (Priority: P1)
 
 A seller owner who controls a real domain name runs a Market Agent on their own infrastructure behind
-HTTPS. They register the agent with the Registry using their real OIDC identity, publish the DNS TXT
+HTTPS. They register the agent with the Registry using their real OIDC identity, a public signing key and a
+proof of possession (D-060), publish the DNS TXT
 challenge the Registry gives them, and request verification. The Registry reads the **real** TXT
 record, fetches the **real** Agent Card over HTTPS, and activates the agent with a `LIVE` ownership
 label.
@@ -324,7 +334,7 @@ agent becomes `ACTIVE` with a `LIVE` proof label, and discovery returns it. No P
 **Acceptance Scenarios**:
 
 1. **Given** a seller owner with a real eligible hostname and an HTTPS Market Agent serving its Agent
-   Card, **When** they register, publish the TXT record and request verification, **Then** the agent
+   Card, **When** they register with a signing key and proof, publish the TXT record and request verification, **Then** the agent
    becomes `ACTIVE`, the verification attempt records a `LIVE` proof, and the Agent Card interface URLs
    use the verified hostname (D-015).
 2. **Given** the TXT record is missing or wrong, **When** verification runs, **Then** the attempt fails
@@ -597,7 +607,9 @@ across clouds.
 - **FR-007**: An owner MUST be able to register an agent, receive a DNS TXT challenge, publish it in the
   owner-controlled DNS zone of the origin's hostname, and have the Registry verify it with the live
   resolver. A correct proof permits verification; a missing or incorrect proof MUST fail it; and the
-  verified origin and the Agent Card authority MUST remain consistent (D-015).
+  verified origin and the Agent Card authority MUST remain consistent (D-015). Registration MUST include a
+  public signing key and a valid proof of possession, and the agent and its first ACTIVE key MUST be created
+  atomically (D-060).
 - **FR-008**: The Registry MUST label a proof derived from a real DNS TXT lookup `LIVE` and one derived
   from Simulated DNS `SIMULATED`, and the label MUST be preserved through discovery and to the agents
   that rely on it. Feature 001's historical `SIMULATED` evidence MUST NOT be altered or relabelled.
@@ -786,10 +798,12 @@ across clouds.
   4. A workload restart that preserves its existing trusted identity MUST remain supported.
   5. Changing an agent's origin keeps the Feature 001 flow: the authenticated owner changes it through the
      existing Registry mechanism, the Agent ID stays the same, and fresh DNS ownership verification is
-     required.
+     required. The change MUST also be authorized by the current ACTIVE signing key, including before first
+     activation (D-059, D-060).
   6. Replacing the workload's identity (the provider identity, credential or cryptographic key it uses to
      authenticate as the agent) while keeping the same origin is **not supported in Feature 004**
-     (rebinding is deferred pending OD-8).
+     (rebinding is deferred pending OD-8). The exception is the agent's own signing key, which is replaced only
+     by the rotation or recovery defined in the D-055 specification.
   7. A new identity MUST NOT authenticate as the existing agent merely by presenting its Agent ID,
      controlling the same DNS hostname or holding a valid TLS certificate. Where a deployment produces a
      new identity that would need rebinding, authentication MUST fail closed until an explicit
@@ -802,9 +816,16 @@ across clouds.
 
   **Routine renewal is not identity replacement:** renewing an owner credential for the same principal and
   renewing a TLS certificate for the same verified hostname. Replacing an agent's own signing key is not
-  routine renewal and falls under item 6. Whether owner-authorized key rotation and recovery are supported,
-  including registering a key after removal, is **open**: a separate owner decision, required before the
-  prerequisite feature is clarified (D-055), that bears on OD-8.
+  routine renewal. It follows the [D-055 specification](../identity-security/D-055-direct-signed-requests-technical-specification.md), delivered by the prerequisite feature:
+  - rotation requires owner authentication, a signature by the current ACTIVE key and proof of possession of
+    the new key;
+  - recovery requires owner authentication, a fresh DNS TXT proof at an available verified origin and proof of
+    possession of the replacement key. It applies only to an agent with signing-key history, does not require
+    `ACTIVE` lifecycle status and is not prevented by an existing ACTIVE key (D-061, D-062);
+  - an agent that has never had a signing key is retired and registered again under a new Agent ID (D-060,
+    D-061).
+
+  Behaviour during an origin transition is open (D-063).
 
   **Recreated workloads:** recreation is supported when the existing trusted principal (under D-054, the agent's
   private key) is preserved. A
@@ -1160,7 +1181,7 @@ product search or selection, fallback between sellers, and all Last City feature
 | R-12 | SQLite state is lost or corrupted on an unsuitable hosted runtime | FR-043; decide OD-6 before planning deployment |
 | R-13 | Firebase's documented key endpoint (X.509 certificate map) may not work with the Registry's JWKS verifier | Verify compatibility before OD-1 can rely on it |
 | R-14 | Preview features or undocumented behaviour change under the demonstration | Keep them optional (FR-042); re-check sources before planning |
-| R-15 | A stolen agent private key allows impersonation until the key is effectively revoked | Protected key storage; audited removal; decide rotation and recovery (bears on OD-8) |
+| R-15 | A stolen agent private key allows impersonation until the key is effectively revoked | Protected key storage; audited removal; revocation, rotation and recovery as defined in the D-055 specification (not implemented) |
 | R-16 | The Registry is the key-binding authority: whoever controls it can substitute a key | Document the trust assumption; acceptance for the LIVE demonstration is open |
 | R-17 | A2A v1.0.1 compatibility of the D-056 design is validated only with the tested Python SDK (D-057, gate passed). Other A2A implementations, TLS and proxies, separate hosts and the other limitations listed in D-057 are untested, and the SDK does not implement the design without add-on code | Keep D-057's limitations visible; test them in the prerequisite feature and before relying on another implementation |
 
@@ -1307,8 +1328,7 @@ is not a native A2A `SecurityScheme`), its interaction with card security declar
 and required-extension behaviour is confirmed, and it is tested against an independent A2A implementation.
 That gate is **passed** for the tested Python SDK (D-056 design, D-057).
 
-**Still open:** owner-authorized key rotation and recovery (required before the prerequisite is clarified;
-bears on OD-8); whether the Registry operator is accepted as root of trust for the LIVE demonstration; who
+**Still open:** whether the Registry operator is accepted as root of trust for the LIVE demonstration; who
 operates it (OD-3); the OIDC provider (OD-1).
 
 ### OD-3 — Ownership of the Registry, domains, certificates and infrastructure  `[NEEDS CLARIFICATION]`
@@ -1432,8 +1452,8 @@ environment.
 only by changing its origin, and there is no workload binding record. Deactivation is permanent. An agent
 authenticates as a caller with its owner's credential (D-036, implemented today), and callers recognise a Market
 Agent by its verified origin and TLS. D-054 approves a Registry-bound agent key as the target, not yet
-implemented. Whether that key can be rotated or recovered is a separate owner decision with implications for
-this one, required before the prerequisite feature is clarified (D-055).
+implemented. Rotation and recovery of that key are defined in the [D-055 specification](../identity-security/D-055-direct-signed-requests-technical-specification.md); they do not
+rebind a workload or provider identity.
 
 **Two concerns are covered:**
 

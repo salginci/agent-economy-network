@@ -23,7 +23,7 @@
 - [ ] All owner decisions resolved — **OD-2 (D, D-054) and OD-7 (A) are approved; OD-1, OD-3, OD-4, OD-5,
       OD-6 and OD-8 are not accepted**
 - [ ] Requirements are testable and unambiguous — **partial**: the OD-2 signature profile's parameters are
-      not specified and the prerequisite feature (D-055) is not yet created (FR-015, FR-016, FR-018), and the
+      not specified and the prerequisite feature (D-055) is specified in draft only (FR-015, FR-016, FR-018), and the
       FR-041 same-origin boundary stands until OD-8 is approved or changed
 - [x] Success criteria are measurable (SC-001 to SC-028); SC-019 and SC-023 need the D-054 mechanism to be
       specified and built before they can be executed
@@ -53,8 +53,8 @@
 - [x] OD-2 and OD-7 are approved; OD-1, OD-3, OD-4, OD-5, OD-6 and OD-8 are unresolved; OD-6 and OD-8 are
       marked as proposed decisions; the OD-8 deferral is recorded as a proposal awaiting approval
 - [x] The approved target mechanism (D-054) is distinguished from the implemented D-036 mechanism
-- [x] The dependency on the approved, not yet created prerequisite feature is stated, with its A2A gate (passed,
-      D-057) and open key-recovery decision (D-055)
+- [x] The dependency on the approved, not yet implemented prerequisite feature is stated, with its A2A gate (passed,
+      D-057); key rotation and recovery follow the D-055 specification and D-059 to D-062
 - [x] Documented findings are separated from inferences and undocumented behaviour (§6, §15)
 - [x] Existing `truthLabel` meaning is preserved and deployment evidence is a separate status (§4,
       FR-028, SC-010, SC-026)
@@ -85,7 +85,7 @@ One item per requirement: the observable outcome that accepts it, and the succes
 - [x] **FR-004**: Each agent is verified at its own hostname on 443; other origins are refused; verified arrangements are documented. (SC-001, SC-017, SC-022)
 - [x] **FR-005**: A production-like start with any development switch, `http://` or loopback setting is refused. (SC-013)
 - [x] **FR-006**: A public HTTPS Registry with real OIDC, DNS resolver and database verifies an agent, and its shape is documented. (SC-001, SC-017)
-- [x] **FR-007**: A correct TXT proof verifies; a missing or wrong one does not; origin and card authority match. (SC-001, SC-022)
+- [x] **FR-007**: A correct TXT proof verifies; a missing or wrong one does not; origin and card authority match. Registration needs a key and proof (D-060; tested by the D-055 specification AC-37 to AC-40). (SC-001, SC-022)
 - [x] **FR-008**: Real DNS shows `LIVE`, Simulated DNS `SIMULATED`, and historical evidence is unchanged. (SC-015)
 - [x] **FR-009**: Redirect, address, certificate and content violations each fail verification. (SC-001, SC-022, SC-025)
 - [x] **FR-010**: A second ACTIVE agent on a hostname gets an origin conflict. (SC-015)
