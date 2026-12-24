@@ -48,6 +48,11 @@ describe('localhost egress', () => {
     expect(JSON.parse(card.body.toString())).toMatchObject({ name: 'Fixture Market Agent' });
   });
 
+  it('reaches an IPv4-only loopback server with the default resolver', async () => {
+    const card = await createLocalhostFetcher(localConfig).fetch(target());
+    expect(JSON.parse(card.body.toString())).toMatchObject({ name: 'Fixture Market Agent' });
+  });
+
   it('refuses when localhost resolves to any non-loopback address', async () => {
     for (const answer of [
       [{ address: '10.0.0.5', family: 4 as const }],

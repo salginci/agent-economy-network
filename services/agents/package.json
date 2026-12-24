@@ -18,6 +18,7 @@
     "test:contract": "vitest run --project contract --passWithNoTests",
     "test:security": "vitest run --project security --passWithNoTests",
     "register": "tsx src/cli/register.ts",
+    "demo:local": "tsx demo/localJourney.ts",
     "start:market": "tsx src/market/main.ts",
     "start:personal": "tsx src/personal/main.ts",
     "catalog": "tsx src/cli/catalog.ts",

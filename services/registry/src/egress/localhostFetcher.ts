@@ -18,6 +18,13 @@ export interface LocalhostFetcherOptions {
   readonly limits?: Partial<FetchLimits>;
 }
 
+/**
+ * Every address is still validated by the loopback-only policy; IPv4 is ordered first because the
+ * local processes listen on 127.0.0.1 by default, while `localhost` may resolve to ::1 first.
+ */
+const loopbackResolver: AddressResolver = async (hostname) =>
+  [...(await systemResolver(hostname))].sort((a, b) => a.family - b.family);
+
 export function createLocalhostFetcher(
   config: Pick<RegistryConfig, 'profile' | 'localDevelopmentEnabled'>,
   options: LocalhostFetcherOptions = {},
@@ -33,7 +40,7 @@ export function createLocalhostFetcher(
         return Promise.reject(new EgressError('LOCALHOST_NOT_LOOPBACK'));
       return fetchAgentCardBody(target, {
         scheme: 'http',
-        resolve: options.resolve ?? systemResolver,
+        resolve: options.resolve ?? loopbackResolver,
         policy,
         forbiddenCode: 'LOCALHOST_NOT_LOOPBACK',
         limits,
