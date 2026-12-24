@@ -15,7 +15,7 @@
 - [ ] `terraform plan` reviewed: only the listed resources.
 - [ ] GKE version available in the Regular channel in `europe-west3`.
 - [ ] Docker is running locally (it was not while preparing; **the image has never been built**).
-- [ ] `npm test` passes (38 tests).
+- [ ] `npm test` passes (40 tests).
 - [ ] `gke-gcloud-auth-plugin` is installed.
 - [ ] Someone is assigned to run the teardown within four hours.
 

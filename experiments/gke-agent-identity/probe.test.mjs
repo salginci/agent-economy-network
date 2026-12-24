@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, before, describe, it } from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { AUDIENCE, expectations, runProbe } from './probe.mjs';
+import { AUDIENCE, expectations, preflight, principalKind, runProbe } from './probe.mjs';
 
 const TD = 'agents.global.org-000000000000.system.id.goog';
 const expected = {
@@ -46,23 +46,36 @@ describe('live probe logic (offline)', () => {
     const text = JSON.stringify(output);
     for (const jwt of issued) for (const part of jwt.split('.')) assert.ok(part.length < 20 || !text.includes(part));
     assert.deepEqual(output[0].connectivity, { discovery: 200, jwks: 200 });
-    assert.equal(output[1].token.format, 'full');
-    assert.equal(output[2].standardFormatViaGcpMetadata.format, 'standard');
+    assert.equal(output[1].unverifiedPrincipal.kind, 'agent-identity');
+    assert.equal(output[2].token.format, 'full');
+    assert.equal(output[3].standardFormatViaGcpMetadata.format, 'standard');
   });
-  it('fails for another subject, a bound token or an undocumented claim', async () => {
+  it('fails for another subject or a bound token, and only reports an extra claim', async () => {
     sub = `${expected.subject}-other`;
     assert.equal((await run()).checks.expectedSubject, false);
     sub = expected.subject;
     extra = { cnf: { 'x5t#S256': 'x' } };
     assert.equal((await run()).checks.unbound, false);
     extra = { email: 'a@b.iam.gserviceaccount.com' };
-    assert.equal((await run()).checks.noUndocumentedClaims, false);
+    assert.equal((await run()).passed, true);
+    assert.deepEqual(output[2].token.unexpected, ['email']);
     extra = {};
   });
   it('fails when the issuer keys endpoint is not reachable', async () => {
     jwksStatus = 503;
     assert.equal((await run()).checks.jwksReachable, false);
     jwksStatus = 200;
+  });
+  it('does not mistake a service account token for an agent identity', () => {
+    assert.equal(principalKind({ iss: 'https://accounts.google.com', sub: '1234567890' }), 'google-service-account');
+    assert.equal(principalKind({ iss: 'https://accounts.google.com', sub: expected.subject }), 'google-service-account');
+    assert.equal(principalKind({ iss: expected.issuer, sub: '1234567890' }), 'other');
+    assert.equal(principalKind({ iss: expected.issuer, sub: expected.subject }), 'agent-identity');
+  });
+  it('asks for GKE, and refuses a redirected metadata server, before requesting anything', async () => {
+    assert.deepEqual(await preflight({}, async () => false), { ready: false, reason: 'REQUIRES_GKE' });
+    assert.deepEqual(await preflight({ GCE_METADATA_HOST: 'x' }, async () => true), { ready: false, reason: 'METADATA_OVERRIDDEN' });
+    assert.deepEqual(await preflight({}, async () => true), { ready: true });
   });
   it('requires operator-supplied expectations', () => {
     assert.throws(() => expectations({ EXPECTED_ISSUER: 'https://evil.example', EXPECTED_SUBJECT: 's', TRUST_DOMAIN: 't' }));
