@@ -1,0 +1,49 @@
+# No registry.gke.io/functional-type label: this workload is not registered in Google's Agent Registry.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aen-identity-test
+  namespace: aen-spike
+  labels: { app: aen-identity-test }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: aen-identity-test }
+  template:
+    metadata:
+      labels: { app: aen-identity-test }
+      annotations:
+        # No iam.gke.io/inject-podcertificates: no certificate or private key is mounted, so tokens are unbound.
+        # Certificate-bound tokens are a separate, later experiment (Node.js does not support them).
+        iam.gke.io/identity: "spiffe://__TRUST_DOMAIN__/*"
+    spec:
+      serviceAccountName: aen-spike-agent
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: { kubernetes.io/os: linux }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: agent
+          image: "__IMAGE__"
+          envFrom:
+            - configMapRef: { name: aen-identity-expectations }
+          ports:
+            - { name: health, containerPort: 8080 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: { path: /readyz, port: health }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "__CPU__", memory: "__MEMORY__", ephemeral-storage: 1Gi }
+            limits: { cpu: "__CPU__", memory: "__MEMORY__", ephemeral-storage: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
