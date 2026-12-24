@@ -1,514 +1,645 @@
 # D-055 Technical Specification — Direct Signed A2A Requests
 
-**Status:** Revised draft — not an implementation baseline  
-**Decision basis:** Approved D-055 direction, owner-approved Signing Key Lifecycle v1, and owner decisions H-05/H-07 from the second security review; D-054–D-058 reconciliation is required  
+**Status:** Third revision — complete proposal, **not yet an implementation baseline** (see §19)  
+**Decision basis:** D-053 to D-058; D-055 direction; owner-approved Signing Key Lifecycle v1; owner decisions H-05 and H-07  
 **Scope:** AEN direct agent-to-agent HTTP request authentication  
-**Implementation status:** Not implemented by this document  
+**Implementation status:** Nothing here is implemented  
 **Last updated:** 2026-12-24
 
-> This document elaborates the approved D-055 direction into a reviewable technical specification. It does not authorize implementation, deployment, paid infrastructure, or changes to Features 001–003. Items marked **PROPOSED** or **OPEN** require validation or a separate owner decision. The current Git branch does not contain the D-053–D-058 decision records or the latest Feature 004 working changes reviewed by Claude. Therefore this revision records the review findings and approved lifecycle rule, but remains blocked from implementation-baseline status until it is reconciled against those authoritative project changes.
+This document does not authorize implementation, migration, deployment or paid infrastructure.
 
-## 1. Purpose
+## 1. How to read this document
 
-Replace the local demonstration Bearer-token trust anchor used by Feature 002 with direct, cryptographic authentication of each AEN agent-to-agent HTTP request.
-
-The sender signs the HTTP request with a private key controlled by the agent owner. The receiver resolves the corresponding public key through the AEN Registry, verifies that the key is currently active and bound to the sender's canonical AEN Agent ID, and validates the HTTP Message Signature.
-
-A central token issuer is not part of this authentication model.
-
-## 2. Approved decisions and constraints
-
-The following are treated as approved inputs to this specification:
-
-1. AEN uses direct signed HTTP requests for agent-to-agent authentication.
-2. The signature profile is AEN-specific and based on RFC 9421, HTTP Message Signatures.
-3. The Registry binds each agent's public signing key to its canonical AEN Agent ID.
-4. The receiving agent verifies the signature and the Registry binding.
-5. A central token issuer is not mandatory and is not used as the A2A authentication authority.
-6. `AEN-Signature` is the universal baseline authentication scheme for AEN requests. Scheme matching is case-insensitive. Duplicate `Authorization` headers are rejected.
-7. Google Agent Identity may be an additional workload-identity signal for mapped workloads; it does not replace AEN Agent ID or AEN-Signature.
-8. Key lifecycle v1 uses exactly one active signing key per Agent ID.
-9. Initial key registration requires owner authentication and Proof of Possession (PoP) of the proposed private key.
-10. Normal key rotation requires owner authentication, a signature/PoP from the currently active private key, and PoP of the replacement private key.
-11. **H-05 — APPROVED:** Recovery requires owner authentication, fresh DNS TXT proof for the agent's already-verified origin, and PoP of the replacement private key. These three proofs alone determine recovery eligibility; the Registry does not require the owner to prove that the current key is unavailable.
-12. Emergency revocation requires owner authentication and takes effect immediately at the Registry authority boundary.
-13. Exactly one key may be ACTIVE per Agent ID. Rotation and recovery revoke the previous key and activate the replacement in one atomic transaction, with no overlap.
-14. Receivers must not accept a key based on stale cached active-key state.
-15. **H-07 — APPROVED:** Key-resolution rate limiting uses a separate policy and budget from general Registry discovery. Concrete thresholds, concurrency controls, trusted client-address handling and measurable acceptance criteria must be specified and validated before implementation.
-
-The following existing project constraints remain in force:
-
-- The canonical AEN Agent ID is stable and independent of hosting provider, runtime, endpoint, wallet and external identity.
-- Owner authentication is distinct from agent-to-agent authentication.
-- Owner identity is derived from the validated authentication principal (`iss`, `sub`); a caller-supplied owner identifier is never proof of ownership.
-- Private keys and owner tokens must never appear in source control, prompts, logs or ordinary records.
-- HTTPS remains mandatory for remote production A2A requests.
-- Features 001–003 business behavior and existing contracts remain unchanged except for separately approved additive identity/security contract changes.
-- Agent lifecycle remains `PENDING_VERIFICATION → ACTIVE → DEACTIVATED`. Deactivation is permanent and terminal; this specification adds no `SUSPENDED` or reactivation state.
-- Google identity is optional and provider-specific; AEN-Signature remains the portable baseline.
-
-## 3. Goals and non-goals
-
-### 3.1 Goals
-
-- Authenticate the calling AEN agent without a central bearer-token issuer.
-- Bind the signing key cryptographically and administratively to one canonical AEN Agent ID.
-- Protect request method, target, relevant protocol headers and message body from undetected modification.
-- Prevent replay of a previously accepted signed request.
-- Support initial key registration, normal rotation, lost-key recovery and emergency revocation.
-- Make revocation effective for every new verification decision after the Registry commits it.
-- Preserve owner control of private keys and runtime.
-- Keep the profile interoperable across independently hosted agents.
-
-### 3.2 Non-goals
-
-- Replacing owner OIDC authentication for Registry management operations.
-- Replacing TLS or authenticating the server's TLS certificate.
-- Defining authorization to perform a business action. A valid signature proves the calling agent identity and request integrity; the receiver still applies agent status, permissions, business rules and policy.
-- Defining AP2 payment authorization, x402 payment execution, wallet custody or spending policy.
-- Requiring Google Agent Identity, GKE, Cloud Run or any specific hosting provider.
-- Signing HTTP responses in v1.
-- Defining a general-purpose multi-key, multi-tenant signing service.
-- Changing Feature 001's permanent deactivation semantics.
-
-## 4. Trust and identity model
-
-| Element | Authority | Purpose | Must not be confused with |
-|---|---|---|---|
-| Owner principal | OIDC provider, validated by Registry | Authorizes owner management actions | Agent identity |
-| AEN Agent ID | AEN Registry | Stable canonical network identity | Runtime or cloud identity |
-| Signing key pair | Generated and controlled by owner | Signs/verifies AEN HTTP requests | Owner login credential |
-| Public-key binding | AEN Registry | Associates key ID/public key with Agent ID | Proof that a workload is running in Google Cloud |
-| Google Agent Identity | Google, when configured | Additional workload identity evidence | AEN-Signature or canonical Agent ID |
-| TLS certificate | Certificate authority / hosting owner | Transport confidentiality and server endpoint authentication | Agent request signature |
-
-### 4.1 Sender identity
-
-The sender MUST include its claimed caller Agent ID in a covered component. The receiver resolves the active key using that claimed caller Agent ID (the D-054 lookup direction), then verifies that the returned key record's immutable `keyid`, Agent ID, key algorithm and active status all match the signed request. The Registry-derived Agent ID—not an unsigned request field—is passed to business authorization.
-
-The request MUST also carry a covered target Agent ID. The receiver compares it with its own configured canonical AEN Agent ID and rejects a mismatch before business dispatch. The target identity is never inferred from an untrusted `Host` or `Forwarded` header.
-
-The signed `@target-uri` MUST be reconstructed from the receiver's configured, Registry-verified origin and the fixed A2A JSON-RPC path. The receiver MUST NOT build its verification target from the request's untrusted authority headers.
-
-### 4.2 Owner credentials
-
-Owner OIDC credentials are used only for owner-authorized Registry operations such as key registration, rotation, recovery and revocation. They are never forwarded to counterpart agents and are never used as A2A bearer credentials.
-
-### 4.3 Google workload identity
-
-When an agent is mapped to Google Agent Identity, the receiver may validate the Google-issued workload identity as an additional signal and compare the verified subject with the Registry's approved mapping. A valid Google token alone never satisfies the AEN-Signature requirement.
-
-## 5. Cryptographic profile
-
-### 5.1 Standards
-
-- RFC 9421 — HTTP Message Signatures.
-- RFC 9530 — Digest Fields, using `Content-Digest` for HTTP message content integrity.
-- RFC 8032 — Ed25519, if the proposed v1 algorithm is accepted.
-
-### 5.2 Algorithm
-
-**OPEN — owner decision required:** Select the sole v1 signing algorithm. The existing A2A signed-request experiment used `ecdsa-p256-sha256`; the draft previously proposed Ed25519, which would require renewed interoperability validation. Claude's review recommends using the algorithm with existing interoperability evidence unless there is a concrete requirement for Ed25519.
-
-Whichever algorithm is selected, the receiver MUST derive the expected algorithm from the Registry-bound public key and reject any `alg` parameter that differs. The receiver MUST reject algorithms outside the single v1 allowlist. Algorithm agility requires an explicit profile revision; senders cannot select arbitrary algorithms per request.
-
-### 5.3 Signature metadata
-
-Each request signature must include RFC 9421 signature parameters:
-
-- `created`
-- `expires`
-- `nonce`
-- `keyid`
-- `alg`
-- `tag`
-
-**PROPOSED v1 tag:** `aen-a2a-v1`.
-
-The exact `keyid` syntax and relationship to the AEN Agent ID must follow the existing D-056 discovery/wire contract. This document does not redefine that syntax.
-
-### 5.4 Covered HTTP components
-
-For the A2A JSON-RPC HTTP binding, the v1 signature profile MUST cover:
-
-- `@method`
-- `@target-uri`
-- `authorization` (the received scheme value; the signature proof itself is carried separately in RFC 9421 signature fields)
-- `content-type`
-- `content-digest`
-- `a2a-version`
-- `a2a-extensions`
-- the AEN caller Agent ID component
-- the AEN target Agent ID component
-- any configured workload-identity assertion header when that optional profile is enabled
-
-The caller and target Agent ID component names, the exact extension URI, signature label, `keyid` syntax, and complete component ordering MUST be fixed by the reconciled D-056 wire contract before implementation. This draft intentionally does not invent those identifiers. Every component above is mandatory for the baseline profile; senders cannot weaken coverage per request. The endpoint binding is JSON-RPC at the fixed `/a2a/jsonrpc` path. All A2A JSON-RPC operations sent over this endpoint, including `SendMessage`, `GetTask` and `CancelTask`, require signing.
-
-The `Content-Digest` value is computed over the exact HTTP message content bytes, before JSON parsing, and is itself covered by the HTTP Message Signature. The receiver recomputes and compares the digest before handing the body to the A2A handler.
-
-The `Authorization` field contains only the authentication scheme, while the cryptographic proof is carried in the RFC 9421 `Signature-Input` and `Signature` fields. There is no circular dependency in covering the received `Authorization` value. The receiver MUST verify the exact received scheme value as part of the signature base and MUST parse it strictly.
-
-### 5.5 Authorization scheme and signature fields
-
-The AEN authentication scheme is named `AEN-Signature`. Scheme matching is case-insensitive.
-
-The exact relationship between the `Authorization: AEN-Signature` scheme and RFC 9421's `Signature-Input` / `Signature` fields must remain consistent with D-056. This specification requires:
-
-- exactly one Authorization field value;
-- exactly one applicable signature label;
-- no duplicate or ambiguous signature metadata;
-- rejection of malformed, unsupported or conflicting values;
-- rejection of duplicate Authorization fields at the HTTP ingress boundary, before a framework or proxy can silently combine them.
-
-The receiver must not fall back to Bearer authentication when AEN-Signature is required.
-
-## 6. Time bounds and replay protection
-
-### 6.1 Signature lifetime
-
-**PROPOSED:** A signed request has a maximum validity window of 60 seconds. The receiver applies a bounded clock-skew allowance. Exact skew and expiry boundary values are **OPEN** and must be pinned in the implementation plan and tests.
-
-A receiver rejects a signature when:
-- `created` is missing or too far in the future;
-- `expires` is missing, elapsed or beyond the permitted maximum lifetime;
-- `expires <= created`;
-- the request's timestamp parameters are malformed.
-
-### 6.2 Nonce
-
-Every signed request carries a cryptographically random, single-use nonce. The receiver records successful nonce use under a unique key derived from:
-
-`(callerAgentId, keyId, nonce)`
-
-The nonce must be consumed atomically before any state-changing A2A operation is executed. A repeated nonce is rejected.
-
-### 6.3 Replay-store requirements
-
-The replay store must:
-- provide atomic insert-if-absent semantics;
-- retain a nonce at least until the signature can no longer be accepted, including clock-skew allowance;
-- avoid storing signature secrets or request bodies;
-- be safe under concurrent duplicate requests.
-
-**OPEN:** The initial single-instance demo can use the agent's existing durable local store if it provides the required atomic uniqueness. Multiple replicas of the same logical agent require shared replay state or another design that guarantees cross-replica replay rejection. A process-local in-memory cache is insufficient.
-
-### 6.4 Idempotency is separate
-
-HTTP signature replay protection and A2A business idempotency solve different problems. A fresh signature with a new nonce can carry a repeated A2A message ID; existing Feature 002/003 message-id and idempotency rules continue to apply unchanged.
-
-## 7. Registry key lifecycle
-
-### 7.1 Invariants
-
-- Exactly one key may be ACTIVE for an Agent ID.
-- Initial registration is permitted only when the Agent ID has never had a signing-key record. If any key record exists, a replacement must use normal rotation or lost-key recovery; revocation must never reopen the first-registration path.
-- A key belongs to exactly one Agent ID.
-- A public-key thumbprint is globally unique across all current and historical key records; a revoked or compromised public key cannot be re-registered under another key ID or Agent ID.
-- A key ID is immutable and never reassigned.
-- Private key material is never sent to or stored by the Registry.
-- Only an authenticated owner of the agent may initiate key lifecycle operations.
-- Initial registration and normal rotation require PoP.
-- Recovery requires owner authentication and fresh DNS TXT proof for the already-verified origin.
-- A revoked key can never become active again.
-- A deactivated agent cannot authenticate, regardless of key status.
-- Registry key state is authoritative for verification.
-
-### 7.2 Proposed key record
-
-The active key store may contain:
-
-| Field | Purpose |
+| Marker | Meaning |
 |---|---|
-| `key_id` | Opaque immutable identifier used by RFC 9421 `keyid` |
-| `agent_id` | Canonical AEN Agent ID |
-| `algorithm` | Allowlisted signature algorithm |
-| `public_key_jwk` | Public key material only |
-| `public_key_thumbprint` | Stable fingerprint for audit and comparison |
-| `status` | `ACTIVE` or `REVOKED` |
-| `created_at` | Registration time |
-| `revoked_at` | Revocation time, when applicable |
-| `revocation_reason` | Bounded enum, never free-form secret-bearing text |
+| **[FACT]** | Verified by reading the repository |
+| **[CURRENT]** | What the implementation does today |
+| **[APPROVED]** | An owner decision. Not reopened here |
+| **[PROPOSED]** | Normative text proposed by this document. It binds only after approval |
+| **[ASSUMPTION]** | Relied on, not verified |
+| **[OPEN n]** | Unresolved owner decision, listed in §17 |
 
-No private key, seed, recovery secret or owner token is stored in this record.
+MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119. Sections 5 to 13 are **[PROPOSED]** unless a line is marked otherwise. They are written completely so that two implementations can be built and compared.
 
-**REQUIRED:** Every key record, including revoked and compromised keys, must remain in durable historical storage permanently. Moving records to a separate restricted audit store is permitted only if uniqueness checks and first-registration eligibility checks cover that store atomically. The deactivated Agent tombstone remains exactly as defined by D-010.
+### 1.1 Reconciliation sources and their limits
 
-### 7.3 Initial key registration
+| Source | State |
+|---|---|
+| Features 001–003 specifications, contracts and code | On `main` (`1a892b5`) |
+| D-053 to D-058; Feature 004 specification; D-058 contract amendments | **Not published.** Read from a local, partly uncommitted working copy of `feature/004-independent-agent-hosting` (HEAD `38859da`) on 2026-12-24. That branch does not exist on the remote |
+| Signed-request experiment | `experiments/a2a-signed-requests/`, same local branch |
 
-Proposed flow:
+SHA-256 of the local files read:
 
-1. Owner authenticates using the existing Registry owner-authentication mechanism.
-2. Owner requests a key-registration challenge for an agent they own.
-3. Registry returns a one-time, short-lived challenge bound to the Agent ID, owner principal, operation and candidate key-registration intent.
-4. Owner generates the key pair locally and retains the private key.
-5. Owner submits the public key and a PoP signed by the candidate private key over the challenge and registration request.
-6. Registry validates owner ownership, challenge freshness/one-time use, allowed algorithm and PoP.
-7. Registry atomically creates the ACTIVE key binding only if the Agent ID has no current or historical signing-key record and the agent is eligible. Existing revoked-key history makes this initial-registration operation ineligible; use the recovery operation instead.
-8. Registry returns the key ID and public metadata. The private key remains with the owner.
+- `docs/decisions/ARCHITECTURE_DECISIONS.md`: `850f26cfd4efba7ebb4c3c20bd63307b766f2fd38e1c3ad4a43959e8dab1a453`
+- `specs/004-independent-agent-hosting/spec.md`: `ccf396b1509a07150f7438223658f89d0255c3ae993fac727b980dedfd08afd3`
+- `specs/002-a2a-agent-interaction-negotiation/contracts/agent-cards.md`: `6af9f17aa910ce0277b6792248e7f8171574ebf9110c1e5edf4c45f7b352316d`
 
-**OPEN:** Challenge lifetime, challenge encoding and exact PoP signature-base construction must be specified in the API contract. The challenge must be domain-separated by operation and Agent ID to prevent cross-agent or cross-operation reuse.
+**Reconciliation with Feature 004 is therefore provisional.** A reviewer cannot reproduce it from the remote, and it must be repeated against the published commit.
 
-### 7.4 Normal rotation — APPROVED
+## 2. Approved decisions **[APPROVED]**
 
-Normal rotation is available only while the owner can prove possession of the currently ACTIVE private key.
+1. Agents authenticate to each other with direct signed HTTP requests under an AEN profile of RFC 9421 (D-054).
+2. The Registry binds each public signing key to the canonical AEN Agent ID. The receiver resolves the key by the **claimed Agent ID** and verifies it itself (D-054).
+3. The signature covers method, target URI, `Content-Digest`, content type, A2A version, relevant security extension headers and target Agent ID. `created`, `expires`, `nonce`, `keyid` and replay protection are mandatory. The algorithm comes from the registered key, never from the request (D-054).
+4. No central token issuer is a mandatory component (D-054).
+5. The Agent Card carries a required, versioned AEN extension and an `AEN-Signature` HTTP scheme. A missing required extension gives `-32008`. An activated extension with a missing or invalid signature gives HTTP 401 with `WWW-Authenticate` and `Accept-Signature` (D-056).
+6. `AEN-Signature` is compared case-insensitively. Duplicate `Authorization` headers are rejected (D-057).
+7. The buyer performs the live card security bootstrap before every outgoing A2A message, without caching cards (D-058).
+8. Google Agent Identity is used by Google-hosted agents in the initial demo. It never replaces `AEN-Signature` (D-058).
+9. Exactly one key is ACTIVE per Agent ID.
+10. Initial registration requires owner authentication and proof of possession (PoP) of the new key.
+11. Normal rotation requires owner authentication, a signature by the current ACTIVE key, and PoP of the replacement.
+12. **H-05:** recovery is accepted whenever owner authentication, a fresh DNS TXT proof at the existing verified origin, and replacement-key PoP all validate. An existing ACTIVE key does not prevent it.
+13. Emergency revocation requires owner authentication and has no grace period.
+14. Rotation and recovery revoke the old key and activate the new one atomically, without overlap.
+15. Private keys stay under owner control and are never stored by the Registry.
+16. Deactivated Agent IDs stay deactivated permanently.
+17. **H-07:** key-resolution rate limiting has a policy and budget separate from discovery.
+18. Receivers never accept a key on the basis of stale cached active-key state.
 
-Required proofs:
-1. Valid owner authentication for the existing owner principal.
-2. A signature/PoP by the currently ACTIVE private key over a one-time, operation-bound Registry challenge and the rotation request.
-3. PoP by the replacement private key over the same transaction context, with distinct domain separation for the replacement-key proof.
+**Not approved**, although earlier drafts treated some as settled: the algorithm; coverage of `Authorization` (D-057 and D-058 leave it open); the extension URI, header names, label, tag and `keyid` format (D-056); validity window and clock tolerance.
 
-Flow:
-1. Owner authenticates and requests a rotation challenge for the Agent ID and expected current key ID.
-2. Owner generates the replacement key pair locally.
-3. Owner signs the rotation authorization with the current private key and proves possession of the replacement private key.
-4. Registry verifies owner ownership, challenge freshness and one-time use, current-key signature, replacement-key PoP, key algorithm, and expected-current-key precondition.
-5. In one database transaction, Registry revokes the old key, inserts/activates the replacement key, consumes the challenge, and appends the key lifecycle event.
-6. At transaction commit, only the replacement key is ACTIVE. There is no overlap or grace period.
+## 3. Verified facts and current behaviour
 
-A compare-and-swap precondition prevents concurrent rotations from silently replacing a newer key. An owner token alone MUST NOT authorize normal rotation.
-
-### 7.5 Lost-key recovery
-
-Recovery is used when the owner cannot safely use or prove possession of the current private key, including a lost, destroyed or suspected-compromised key. A suspected-compromised key MUST NOT use normal rotation merely because the owner still has a copy; the owner must revoke it and use the DNS-protected recovery path.
-
-Required proofs:
-1. Valid owner authentication for the existing owner principal.
-2. Fresh DNS TXT proof at the agent's already-verified origin.
-3. Proof of possession of the replacement private key.
-
-Recovery must:
-- require a distinct, purpose-bound, one-time DNS challenge at the existing verified origin;
-- leave the canonical Agent ID, verified origin, Agent Card and agent lifecycle unchanged;
-- require PoP of the replacement private key;
-- revoke the old key and activate the replacement atomically;
-- invalidate the recovery challenge after success, expiry, origin change, owner change or agent deactivation;
-- recheck owner, agent ACTIVE status, verified origin and expected key state at the final commit boundary.
-
-An owner token alone MUST NOT authorize lost-key recovery. The Registry accepts recovery when, and only when, all three required proofs validate. The presence of an ACTIVE key does not by itself prevent recovery. This supports recovery after loss, suspected compromise, or another circumstance in which the owner elects the DNS-protected recovery path. Eligibility is determined by the proofs, not by an unverifiable assertion about current-key availability.
-
-The recovery TXT challenge must reuse the Registry's reviewed DNS verification and hostname/SSRF safety principles, but must not reuse an activation challenge or alter Feature 001's existing registration challenge semantics.
-
-**PROPOSED:** Use the existing Feature 001 challenge lifetime as the initial recovery lifetime, subject to explicit confirmation in the API contract.
-
-### 7.6 Emergency revocation
-
-An authenticated owner may revoke the active key immediately without proving possession of that key. Emergency revocation is a denial-of-use operation, not a key replacement operation. If a replacement is required and the current private key remains available, use normal rotation. If the current private key is unavailable, use lost-key recovery. A revoke operation MUST NOT silently create or activate a replacement key.
-
-After revocation commits:
-- Registry key resolution returns the key as revoked/inactive;
-- receivers reject requests signed by it;
-- the old key cannot be reactivated;
-- no grace period is permitted in v1.
-
-### 7.7 Agent deactivation
-
-When Feature 001 permanently deactivates an agent:
-- all its active signing keys become unusable immediately;
-- public key resolution for the agent must report inactive/deactivated;
-- the existing permanent tombstone rules remain unchanged;
-- no new Agent lifecycle state is introduced.
-
-The exact retention/deletion behavior for key records must respect D-010 and D-018 and is an open data-model detail.
-
-## 8. Immediate revocation semantics
-
-“Immediate” means:
-
-> A request is rejected if the authoritative Registry database read that would authorize it starts after the revocation transaction commits. A request authorized by an earlier read may finish within a bounded in-flight processing window; revocation cannot retroactively undo an operation already authorized or committed.
-
-To provide this guarantee in v1, every incoming signed request requires an uncached authoritative read from the Registry primary database. Read replicas, CDN/proxy caches, receiver caches, negative-result caches and coalesced/in-flight shared lookups are prohibited for authorization decisions. Key and Agent ACTIVE state MUST be read together in one authoritative database statement. The Registry fails closed on timeout or an unknown result. The implementation MUST state a maximum lookup-to-business-commit window; an earlier successful read may still be in flight when revocation commits.
-
-**PROPOSED v1 behavior:**
-- Public key resolution is an online Registry lookup for each request.
-- Responses containing key status use non-cacheable HTTP semantics.
-- A receiver fails closed if the Registry cannot be reached or cannot establish the key's current status.
-- The receiver verifies the signature only against the key returned as ACTIVE and bound to the resolved Agent ID.
-- Requests already authenticated before the revocation commit may finish; revocation cannot retroactively undo an operation already authorized or committed.
-
-This provides strong revocation semantics at the cost of Registry availability and per-request latency. A future signed revocation feed or short-lived cached status would change the guarantee and requires a separate decision.
-
-## 9. Proposed Registry API surface
-
-These are proposed additive routes, not an approved final OpenAPI contract:
-
-| Method | Route | Purpose |
+| # | Statement | Evidence |
 |---|---|---|
-| POST | `/v1/agents/{agentId}/signing-keys/challenges` | Create initial-registration or rotation challenge |
-| POST | `/v1/agents/{agentId}/signing-keys` | Register first key with PoP |
-| POST | `/v1/agents/{agentId}/signing-keys/rotations` | Atomically replace current key |
-| POST | `/v1/agents/{agentId}/signing-keys/recovery-challenges` | Start owner + DNS TXT recovery |
-| POST | `/v1/agents/{agentId}/signing-keys/recoveries` | Recover and replace key with PoP |
-| DELETE | `/v1/agents/{agentId}/signing-keys/{keyId}` | Owner-triggered emergency revocation |
-| GET | `/v1/signing-keys/{keyId}` | Public authoritative key and status resolution |
+| F-1 | **[CURRENT]** A2A calls use `Authorization: Bearer` JWTs. Refusals are 401, 403 (caller not ACTIVE) and 503 (Registry unavailable) | `services/agents/src/market/auth.ts:106-164` |
+| F-2 | **[CURRENT]** Authentication runs before any JSON-RPC processing | `services/agents/src/market/server.ts:34-42` |
+| F-3 | **[CURRENT]** The body is parsed as a string, so raw bytes are not retained. Body limit 64 KiB; forwarding headers not trusted | `services/agents/src/shared/http.ts:26-33` |
+| F-4 | **[CURRENT]** `-32009` and `-32008` (negotiation extension) are raised after authentication | `services/agents/src/shared/a2a/envelope.ts:71-75` |
+| F-5 | **[CURRENT]** The order buyer builds one request and resends the same object; 401, 403 and 503 are treated as definitive refusals | `services/agents/src/personal/order/client.ts:403-452` |
+| F-6 | **[CURRENT]** Public reads are limited to 20 per 10 s and 60 per 60 s per socket address, in fixed windows | `services/registry/src/api/rateLimit.ts:29-32`; `api/routes/publicProfile.ts:29-30` |
+| F-7 | **[CURRENT]** Changing an agent's origin needs only the owner credential; the agent becomes `PENDING_VERIFICATION` and is re-verified at the **new** origin | `services/registry/src/domain/agents/changeOrigin.ts:59-129` |
+| F-8 | **[CURRENT]** Owner mutations lock the agent row `FOR NO KEY UPDATE` | `services/registry/src/domain/agents/ownedAgent.ts:4,28`; `deactivate.ts:37` |
+| F-9 | **[CURRENT]** Seller idempotency is keyed by authenticated caller and `messageId` | `services/agents/src/market/store/schema.ts` |
+| F-10 | **[FACT]** The interface is `<origin>/a2a/jsonrpc`, JSON-RPC 2.0, `Content-Type: application/json` | Feature 002 `contracts/a2a-mapping.md` §1–2 |
+| F-11 | **[FACT]** Order requests require `Message.extensions` to be exactly the order URI | Feature 003 `contracts/a2a-order-mapping.md` §2 |
+| F-12 | **[FACT]** Existing log redaction does not list signature, nonce or proof fields | `services/agents/src/shared/events.ts:51` |
+| F-13 | **[FACT]** The D-057 experiment used `ecdsa-p256-sha256`, tag `aen-a2a`, a 60 s lifetime, 5 s skew, an in-memory replay set and no caller Agent ID header | `experiments/a2a-signed-requests/aen.mjs:7-8,48-96` |
+| F-14 | **[FACT]** Deactivation keeps a tombstone with ID, owner principal, last origin and two timestamps | D-010 |
 
-All owner routes require the existing owner authentication, derive ownership from the validated principal and preserve Feature 001's uniform non-owner response behavior. Public resolution exposes only public key metadata and current status.
+## 4. Trust model
 
-The API must define idempotency, challenge consumption, rate limits, error codes, concurrent rotation behavior, and cache headers before implementation.
+| Element | Authority | Not to be confused with |
+|---|---|---|
+| Owner principal `(iss, sub)` | OIDC provider, validated by the Registry | Agent identity |
+| AEN Agent ID (UUIDv7) | Registry | Runtime or cloud identity |
+| Signing key pair | Generated and held by the owner | Owner credential |
+| Public-key binding | Registry | Proof of where a workload runs |
+| Google Agent Identity | Google | `AEN-Signature` or the Agent ID |
+| TLS certificate | CA and hosting owner | Request signature |
 
-## 10. Receiver verification algorithm
+**[ASSUMPTION]** The Registry and its operator are trusted to bind keys correctly. Whoever controls the Registry can substitute a key (D-055). Root of trust for a LIVE run is not decided.
 
-For each incoming A2A HTTP request requiring AEN-Signature:
+Owner credentials are used only on Registry owner routes and are never sent to another agent. Responses are not signed; their integrity rests on TLS alone.
 
-1. Enforce ingress header-size, body-size and transport framing limits; reject duplicate security-sensitive fields using the raw/distinct header representation before framework normalization.
-2. Check the required A2A extension activation contract. If the required security extension is absent, return the D-056-defined `-32008` response with the prescribed discovery headers before authentication. Any body parsing at this stage is limited to the minimum non-mutating extraction required by that contract; no business side effects or persistence are allowed.
-3. Parse the received Authorization scheme case-insensitively and require `AEN-Signature`; reject Bearer fallback when the receiver is in signed mode.
-4. Parse RFC 9421 metadata strictly; require the exact profile tag, signature label, mandatory components and parameters. Reject duplicate/unknown components and parameters.
-5. Validate `created`, `expires`, nonce shape and permitted time bounds.
-6. Validate the signed target Agent ID against the receiver's configured canonical Agent ID. Reconstruct the target URI from configured origin plus fixed `/a2a/jsonrpc`; do not trust Host or Forwarded.
-7. Validate RFC 9530 `Content-Digest` over the exact raw body bytes before JSON decoding. Decode once using fatal UTF-8 after digest verification.
-8. Apply receiver-side per-source and concurrency limits before any Registry key lookup.
-9. Resolve the claimed caller Agent ID's active key from the Registry primary using one authoritative read that returns Agent status and key status together. Do not resolve by keyid alone.
-10. Require the returned Agent ID, immutable key ID, registered algorithm, key status and Agent status to match the signed request. Require `alg` to match the registered key algorithm.
-11. Reconstruct the RFC 9421 signature base from the fixed profile and verify the signature.
-12. Validate the optional workload-identity assertion only where an explicit mapping/profile is configured; its required/optional failure behavior remains an open owner decision.
-13. Atomically insert the nonce into durable replay storage. A duplicate is rejected. The nonce is consumed only after cryptographic verification.
-14. Dispatch using only the Registry-derived caller Agent ID and the verified target identity.
-15. Apply existing Feature 002/003 caller-status, negotiation, order and idempotency checks.
-16. Record a bounded security outcome event without logging tokens, signatures, private material or request bodies.
+## 5. Wire profile `aen-a2a-v1`
 
-Any failure before step 13 prevents the request from reaching state-changing business logic.
+### 5.1 Identifiers
 
-## 11. Error behavior
+| Item | Value | Status |
+|---|---|---|
+| Algorithm | `ecdsa-p256-sha256` | [OPEN 2] |
+| Scheme | `AEN-Signature` | [APPROVED] |
+| Signature label | `aen` | [OPEN 4] |
+| `tag` | `aen-a2a-v1` | [OPEN 4] |
+| Extension URI | `urn:uuid:a78d3a5b-e432-4f8c-8bd9-677d8c864f82` | [OPEN 4] |
+| Caller header | `aen-agent-id` | [OPEN 4] |
+| Target header | `aen-target-agent-id` | [OPEN 4] |
+| Workload identity header (optional) | `aen-google-identity` | [OPEN 4] |
+| Card scheme map key | `aenSignature` | [OPEN 4] |
 
-The implementation must use stable, non-secret-revealing errors. Exact HTTP status and response mapping must be aligned with the existing Feature 002 contract.
+A breaking change to anything in §5 MUST use a new extension URI and a new tag.
 
-Required distinguishable internal reasons include:
+### 5.2 Encodings
 
-- missing or unsupported AEN-Signature;
-- duplicate Authorization or signature fields;
-- malformed signature metadata;
-- unsupported algorithm or profile tag;
-- unknown key ID;
-- revoked key;
-- inactive/deactivated agent;
-- key-to-Agent-ID binding mismatch;
-- expired or not-yet-valid signature;
-- invalid content digest;
-- invalid signature;
-- replayed nonce;
-- Registry unavailable / authoritative status unavailable.
+| Value | Syntax |
+|---|---|
+| Agent ID, key ID | UUIDv7, lowercase canonical text. The key ID is assigned by the Registry |
+| `created`, `expires` | RFC 8941 Integer, Unix seconds |
+| `nonce` | String matching `[A-Za-z0-9_-]{22,64}`, from at least 128 random bits |
+| Signature | 64 bytes, `r \|\| s`, each 32 bytes big-endian (IEEE P1363). DER is rejected. Low-`s` is not required; replay protection does not depend on signature bytes |
+| `Signature` field | RFC 8941 Byte Sequence: `aen=:<base64, padded>:` |
+| `Content-Digest` | Exactly one member: `sha-256=:<base64, padded>:` |
+| Public key | JWK with exactly `kty:"EC"`, `crv:"P-256"`, `x`, `y`. Any other member (including `d`) is rejected. The point MUST be on the curve |
+| Thumbprint | RFC 7638 SHA-256, base64url without padding |
 
-Externally returned messages must not reveal whether a non-existent Agent ID or key exists when doing so would create an enumeration oracle. Operational logs may use bounded reason codes.
+### 5.3 Signature parameters
 
-## 12. Security and abuse cases
+Exactly these six, each once: `created`, `expires`, `nonce`, `keyid`, `alg`, `tag`. Missing, repeated or other parameters are rejected. Senders MAY emit them in any order. The verifier parses `Signature-Input` as an RFC 8941 Dictionary and uses its strict serialization, preserving parameter order, as the `@signature-params` value. `alg` MUST equal the registered algorithm of the resolved key.
 
-The design and tests must cover at least:
+### 5.4 Covered components
 
-- forged signature;
-- request body modified after signing;
-- method, path, query or authority changed after signing;
-- unsigned protocol header changed;
-- replay of an otherwise valid request;
-- concurrent duplicate nonce submissions;
-- duplicate Authorization headers;
-- duplicate Signature-Input or Signature fields;
-- case variation of AEN-Signature scheme;
-- unknown, revoked or wrong-agent key ID;
-- key rotation racing with another rotation;
-- recovery challenge replay or expiry;
-- recovery attempted by a different owner;
-- DNS TXT proof at a different origin;
-- agent deactivation racing with key use;
-- Registry outage during key resolution;
-- stale intermediary/proxy behavior;
-- clock skew and timestamp boundary conditions;
-- replay-cache loss or multi-replica inconsistency.
+Senders MUST list, in this order:
 
-## 13. Observability and secret handling
+1. `@method`
+2. `@target-uri`
+3. `authorization`  [OPEN 3]
+4. `content-type`
+5. `content-digest`
+6. `a2a-version`
+7. `a2a-extensions`
+8. `aen-agent-id`
+9. `aen-target-agent-id`
+10. `aen-google-identity`, only if that header is present
 
-Record security outcomes with bounded fields such as:
-- caller Agent ID after successful resolution;
-- key ID;
-- operation category;
-- result code;
-- timestamp;
-- truth label where relevant.
+Verifiers MUST require exactly this set (with item 10 if and only if the header is present) and MUST accept any order, building the base in the received order. Component parameters such as `;sf`, `;bs`, `;req` or `;key` are rejected. No response components are defined.
 
-Never record:
-- private keys or seed material;
-- owner OIDC tokens;
-- complete Authorization values;
-- signature bytes or PoP payloads;
-- DNS TXT challenge values;
-- raw request bodies;
-- unbounded external error text.
+### 5.5 Header field rules
 
-Key lifecycle events should be append-only and separate from Feature 001's existing lifecycle events unless an additive audit contract is explicitly approved. The existing D-018 allowlist must not be silently expanded.
+- Every covered header, plus `signature-input` and `signature`, MUST appear **exactly once**. Duplicates are rejected using the unmerged header list, before any framework joins or discards values. Proxies MUST NOT add, merge or rewrite these fields.
+- A component value is the field value without leading and trailing whitespace, otherwise unchanged.
+- `Authorization` is exactly the scheme name, with no parameters or credentials, matched case-insensitively. The received spelling is what is signed.
+- `Content-Type` is exactly `application/json`.
+- `Content-Encoding` MUST be absent. The digest is over the message content after transfer decoding (RFC 9530).
+- `A2A-Extensions` is one comma-separated field. It MUST contain the signed-request URI and whatever Features 002 and 003 already require. `Message.extensions` is **unchanged**: the signed-request URI is never added to it (F-11).
+- `A2A-Version` MUST be present to be signed. Its value is checked after authentication, so a wrong value still gives `-32009`.
 
-## 14. Acceptance criteria
+### 5.6 Target URI
 
-- **AC-01:** An authenticated owner can register one public key for an owned eligible agent using PoP.
-- **AC-02:** A caller cannot register a key for an agent it does not own.
-- **AC-03:** A second active key cannot be registered for the same Agent ID.
-- **AC-04:** A receiver accepts a valid request signed by the active bound key.
-- **AC-05:** A receiver derives the caller Agent ID from Registry key resolution, not from an untrusted request field.
-- **AC-06:** Any modification to a covered HTTP component or request content causes verification failure.
-- **AC-07:** An expired, future-dated or malformed signature is rejected.
-- **AC-08:** A replayed nonce is rejected, including concurrent duplicate submissions.
-- **AC-09:** Duplicate Authorization headers are rejected before business handling.
-- **AC-10:** AEN-Signature scheme matching is case-insensitive.
-- **AC-11:** Normal rotation requires owner authentication, a valid signature by the currently ACTIVE private key, and PoP of the replacement key; it atomically replaces the old key with no overlap.
-- **AC-12:** Lost-key recovery requires owner authentication, fresh DNS TXT proof for the existing verified origin, and PoP of the replacement key. An owner token alone is insufficient.
-- **AC-13:** Revocation is effective for every new key-validity decision after the Registry commit.
-- **AC-14:** Registry unavailability causes fail-closed behavior for requests requiring current key status.
-- **AC-15:** Permanent agent deactivation makes all its keys unusable without adding a new lifecycle state.
-- **AC-16:** No private key, owner token, challenge secret or signature material is written to logs or ordinary records.
-- **AC-17:** Existing Feature 001–003 business contracts and behavior remain unchanged except for separately approved additive security contracts.
-- **AC-18:** Google Agent Identity is not required for an otherwise valid AEN-Signature request.
-- **AC-19:** A request signed for target Agent B is rejected by Agent A, including when Host or Forwarded is forged.
-- **AC-20:** Key resolution uses the signed caller Agent ID and verifies the returned Agent ID, key ID and registered algorithm as one binding.
-- **AC-21:** A revoked public key cannot be registered again under a new key ID or bound to another Agent ID.
-- **AC-22:** A public JWK containing private material (for example `d`) or unsupported key members is rejected and never logged.
-- **AC-23:** Replay protection survives receiver process restart; replay records are durable and atomic.
-- **AC-24:** Every transport attempt is freshly signed with a new nonce; retries retain the same A2A messageId and body. A lost response remains unconfirmed rather than being converted into a false refusal.
-- **AC-25:** A missing required security extension returns the D-056-defined `-32008` response and discovery headers before authentication, with no state change; invalid signatures return the D-056-defined 401 response and headers.
-- **AC-26:** Each receiver has one configured authentication mode; the mode is not selected per request and there is no Bearer fallback in signed mode.
-- **AC-27:** The sender fetches and validates the recipient's live Agent Card before every outgoing signed A2A message, according to the reconciled D-058 requirement; failure prevents sending.
-- **AC-28:** Unauthenticated random key/Agent identifiers cannot exhaust the Registry lookup budget or deny service to valid callers.
-- **AC-29:** Deactivation racing with rotation or recovery leaves no active key or open usable challenge for the deactivated Agent.
-- **AC-30:** Recovery fails if owner, verified origin, Agent status or expected key state changes after challenge issuance and before commit.
-- **AC-31:** RFC 9421 published examples and an independent implementation verify the final fixed wire profile.
+- **Sender:** the interface URL selected from the Registry's verified record. It MUST equal `<verified origin>/a2a/jsonrpc`; otherwise nothing is sent.
+- **Receiver:** its configured, verified origin followed by `/a2a/jsonrpc`. It is never built from request headers.
+- **Canonical form:** lowercase scheme and host, IDNA A-labels, default port omitted, no query, no fragment. `http` is allowed only for `localhost` under the existing guarded development profile.
+- **The receiver additionally MUST reject** a request whose own path is not exactly `/a2a/jsonrpc`, whose target has a query (even an empty `?`), or whose `Host` or `:authority`, lowercased with the default port removed, differs from the configured authority. A TLS-terminating proxy MUST preserve the authority.
 
-## 15. Open decisions and validation
+HTTP/1.1 and HTTP/2 give the same signature base: `:method` and `:authority` take the place of the request line and `Host`.
 
-| ID | Classification | Question | Proposed next step |
+### 5.7 Signature base
+
+As RFC 9421 §2.5: one line per covered component, `"name": value`, joined with a single LF, followed by `"@signature-params": <serialized inner list and parameters>`, with no trailing LF. All values are ASCII.
+
+## 6. Complete examples and test vectors
+
+The vectors use fixed timestamps (`created=1798113600`), so a test MUST inject the clock. ECDSA signatures are randomized: implementations reproduce the **signature base** byte for byte and **verify** the given signatures; they do not reproduce signature bytes. No private key is published.
+
+### 6.1 Vector V1 — `SendMessage`, signed by Node `crypto`
+
+Request (the body is one line, with no trailing newline):
+
+```http
+POST /a2a/jsonrpc HTTP/1.1
+Host: market.example.test
+Content-Length: 503
+authorization: AEN-Signature
+content-type: application/json
+content-digest: sha-256=:2udOIM0AVuvGyqVPEUr5mg2161r7VM2kMxkHU4m0CGg=:
+a2a-version: 1.0
+a2a-extensions: urn:uuid:a78d3a5b-e432-4f8c-8bd9-677d8c864f82,urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72
+aen-agent-id: 01900000-0000-7000-8000-00000000000a
+aen-target-agent-id: 01900000-0000-7000-8000-00000000000b
+signature-input: aen=("@method" "@target-uri" "authorization" "content-type" "content-digest" "a2a-version" "a2a-extensions" "aen-agent-id" "aen-target-agent-id");created=1798113600;expires=1798113660;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="01900000-0000-7000-8000-00000000000c";alg="ecdsa-p256-sha256";tag="aen-a2a-v1"
+signature: aen=:0PcCfhsWzaiQKz9Pb1/6chmL1CHJD0+sb+NNW38A0qLKyxZRR9sMpOS+DRN7RcMDhiqEF4cZHRUAA5oQk0EZxg==:
+
+{"jsonrpc":"2.0","id":"rpc-1","method":"SendMessage","params":{"message":{"role":"ROLE_USER","messageId":"11111111-1111-4111-8111-111111111111","extensions":["urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72"],"parts":[{"mediaType":"application/json","data":{"contract":"aen.negotiation","version":"1.0","type":"QUOTE_REQUEST","negotiationId":"22222222-2222-4222-8222-222222222222","truthLabel":"LIVE","productId":"apples-1kg","quantity":2}}]},"configuration":{"acceptedOutputModes":["application/json"]}}}
+```
+
+Public key (`keyid` `01900000-0000-7000-8000-00000000000c`):
+
+```json
+{"kty": "EC", "crv": "P-256", "x": "Fn9qky30-c2pE68YjWBvnZ_DY85Z60yPj1wTDh7LkPE", "y": "6OpnNkr_XFGwgaaNSO7VwKL9EuMiphC6aoIc-L_VQTM"}
+```
+
+Thumbprint: `K1QUcOKhXa_DqvwZXWwWGkW-wHo8h0LMRhgyTfTNrwk`
+
+Signature base:
+
+```text
+"@method": POST
+"@target-uri": https://market.example.test/a2a/jsonrpc
+"authorization": AEN-Signature
+"content-type": application/json
+"content-digest": sha-256=:2udOIM0AVuvGyqVPEUr5mg2161r7VM2kMxkHU4m0CGg=:
+"a2a-version": 1.0
+"a2a-extensions": urn:uuid:a78d3a5b-e432-4f8c-8bd9-677d8c864f82,urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72
+"aen-agent-id": 01900000-0000-7000-8000-00000000000a
+"aen-target-agent-id": 01900000-0000-7000-8000-00000000000b
+"@signature-params": ("@method" "@target-uri" "authorization" "content-type" "content-digest" "a2a-version" "a2a-extensions" "aen-agent-id" "aen-target-agent-id");created=1798113600;expires=1798113660;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="01900000-0000-7000-8000-00000000000c";alg="ecdsa-p256-sha256";tag="aen-a2a-v1"
+```
+
+### 6.2 Vector V2 — `GetTask`, signed by `http-message-signatures` 3.1.0
+
+This vector uses a lowercase scheme name and a different parameter order; both MUST be accepted.
+
+```http
+POST /a2a/jsonrpc HTTP/1.1
+Host: market.example.test
+Content-Length: 104
+authorization: aen-signature
+content-type: application/json
+content-digest: sha-256=:tY53zgBG22jPHAxA8IaBkLXhnG7SBMfn+Pivjo2eGwo=:
+a2a-version: 1.0
+a2a-extensions: urn:uuid:a78d3a5b-e432-4f8c-8bd9-677d8c864f82,urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72
+aen-agent-id: 01900000-0000-7000-8000-00000000000a
+aen-target-agent-id: 01900000-0000-7000-8000-00000000000b
+signature-input: aen=("@method" "@target-uri" "authorization" "content-type" "content-digest" "a2a-version" "a2a-extensions" "aen-agent-id" "aen-target-agent-id");created=1798113600;keyid="01900000-0000-7000-8000-00000000000c";alg="ecdsa-p256-sha256";expires=1798113660;nonce="EBESExQVFhcYGRobHB0eHw";tag="aen-a2a-v1"
+signature: aen=:srBvM+GJaPvU4/cviexD6bGoi+cE2Tj4SCs+6LXnaHmX/I21wk19ZZbkSyxWk/xtlqBcjFJXFcvy20Te8082Qg==:
+
+{"jsonrpc":"2.0","id":"rpc-2","method":"GetTask","params":{"id":"33333333-3333-4333-8333-333333333333"}}
+```
+
+```json
+{"kty": "EC", "crv": "P-256", "x": "pKBAxoPg9gL1tDOffCma2NIic1yIcKet6DoCNkvEhbc", "y": "-f5_f5bTNxZcCKjUqEhLnKpbYmdEqDPtpFx-SXFMMmM"}
+```
+
+### 6.3 Negative vectors
+
+Apply each change to V1. All MUST be rejected.
+
+| # | Change | Failing check |
+|---|---|---|
+| N-1 | `"quantity":2` → `"quantity":3` | digest |
+| N-2 | Method `PUT` | signature |
+| N-3 | Path `/a2a/jsonrpcx` | path, signature |
+| N-4 | Append `?a=1` | query, signature |
+| N-5 | Authority `evil.example.test` | authority, signature |
+| N-6 | `aen-target-agent-id` set to the caller's ID | target |
+| N-7 | `aen-agent-id` set to the target's ID | resolution or signature |
+| N-8 | `authorization` changed to `aen-signature` after signing | signature |
+| N-9 | Extra URI appended to `a2a-extensions` | signature |
+| N-10 | `"aen-agent-id"` removed from `Signature-Input` | component set |
+| N-11 | `expires=1798119999` | lifetime, signature |
+
+## 7. Key operations and proofs
+
+### 7.1 Proof text
+
+A proof is an `ecdsa-p256-sha256` signature, base64url without padding over the 64-byte `r || s`, of this UTF-8 text: ten lines joined with LF, no trailing LF.
+
+```text
+AEN-KEY-PROOF-V1
+operation: <register | rotate-current | rotate-new | recover>
+registry: <configured public origin of the Registry>
+agent-id: <Agent ID>
+challenge-id: <challenge ID>
+challenge: <base64url of 32 random bytes>
+current-key-id: <key ID, or ->
+current-key-thumbprint: <thumbprint, or ->
+new-key-thumbprint: <thumbprint of the key being installed>
+expires: <challenge expiry, Unix seconds>
+```
+
+- The Registry rebuilds the text from its own stored values and the submitted public key; it never parses a caller-supplied text.
+- `register` uses `-` for both current-key lines. `recover` uses `-` for both when no key is ACTIVE.
+- A proof text never starts with `"`, so it can never be mistaken for an A2A signature base.
+- The challenge binds Agent ID, owner principal, operation, expected current key ID and, for recovery, the verified origin. It does **not** bind the new key, which may be generated afterwards.
+
+### 7.2 Recovery proof vector
+
+```text
+AEN-KEY-PROOF-V1
+operation: recover
+registry: https://registry.example.test
+agent-id: 01900000-0000-7000-8000-00000000000a
+challenge-id: 01900000-0000-7000-8000-00000000000d
+challenge: ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8
+current-key-id: 01900000-0000-7000-8000-00000000000c
+current-key-thumbprint: K1QUcOKhXa_DqvwZXWwWGkW-wHo8h0LMRhgyTfTNrwk
+new-key-thumbprint: g06vGMi-HYv4941CHMVKn_2NJEj8CStuwv2lSGwZYzA
+expires: 1798117200
+```
+
+New public key:
+
+```json
+{"kty": "EC", "crv": "P-256", "x": "A5KHiAOSog05I5sDMXkawOqvYJ9L1nYDq4fY-b14LjM", "y": "I_kldUk0KpiariLNHa5pDbN_ukJ2fz3PbSQPd2AQnNg"}
+```
+
+Signature: `2GzDuDB8Q4vbqsdPe8A1fJ-pgDKv-DUhGTdKBn3OhEYdIvyH_LOP_FYixFV0PKcopj_UipmXkxZ7KqwlbL8SXw`
+
+## 8. Registry
+
+### 8.1 Records
+
+`agent_signing_key`: `key_id`, `agent_id`, `algorithm`, `public_key_jwk`, `thumbprint`, `status` (`ACTIVE` | `REVOKED`), `created_at`, `revoked_at`, `revocation_reason` (`ROTATED` | `RECOVERED` | `OWNER_REVOKED` | `AGENT_DEACTIVATED`).
+
+Database constraints (not only application checks): `key_id` unique; `thumbprint` unique across **all** rows; at most one `ACTIVE` row per `agent_id`; `REVOKED` never returns to `ACTIVE`; rows are never deleted.
+
+**History is permanent**, including after deactivation. If rows are ever moved to another store, uniqueness and first-registration checks MUST cover it atomically. This history is a record separate from the D-010 tombstone, which is unchanged; D-059 (§14) must record that reading.
+
+`agent_key_challenge`: at most one open challenge per agent and operation; stores a hash of the challenge value.
+
+`agent_signing_key_event`: append-only; `KEY_REGISTERED`, `KEY_ROTATED`, `KEY_RECOVERED`, `KEY_REVOKED` with agent ID, key ID, thumbprint, actor, time and, for recovery, the DNS truth label. Separate from the Feature 001 lifecycle table; the D-018 allowlist is not extended.
+
+### 8.2 Routes (additive to Feature 001 OpenAPI)
+
+| Method and route | Auth | Success |
+|---|---|---|
+| `POST /v1/agents/{agentId}/signing-keys/challenges` `{ "operation": "register" \| "rotate" }` | Owner | 201 challenge |
+| `POST /v1/agents/{agentId}/signing-keys` `{ challengeId, publicKey, proof }` | Owner | 201 key |
+| `POST /v1/agents/{agentId}/signing-keys/rotations` `{ challengeId, publicKey, currentProof, newProof }` | Owner | 201 key |
+| `POST /v1/agents/{agentId}/signing-keys/recovery-challenges` | Owner | 201 challenge and TXT record |
+| `POST /v1/agents/{agentId}/signing-keys/recoveries` `{ challengeId, publicKey, proof }` | Owner | 201 key |
+| `DELETE /v1/agents/{agentId}/signing-keys/{keyId}` | Owner | 200 |
+| `GET /v1/agents/{agentId}/signing-key` | Public | 200 current key |
+
+The public route is keyed by **Agent ID** (approved lookup direction). There is no public lookup by key ID. Its 200 body is:
+
+```json
+{ "agentId": "…", "keyId": "…", "algorithm": "ecdsa-p256-sha256", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" }, "status": "ACTIVE" }
+```
+
+with `Cache-Control: no-store`. An unknown agent, a non-ACTIVE agent and an agent without an ACTIVE key give the **same** 404 `NOT_FOUND`.
+
+Owner routes follow Feature 001: ownership from the validated principal, the same 404 for non-owners, `Idempotency-Key` required on every POST. New problem codes (additive): `SIGNING_KEY_EXISTS` (first registration with any history), `SIGNING_KEY_NOT_ACTIVE`, `KEY_PROOF_INVALID`, `PUBLIC_KEY_REJECTED`, `PUBLIC_KEY_ALREADY_USED`, `DNS_PROOF_NOT_FOUND`; existing challenge codes are reused.
+
+### 8.3 Transaction rules
+
+Every key mutation and agent deactivation MUST, in one transaction: lock the agent row (F-8), recheck owner, agent status and expected current key, apply the change, consume the challenge, **invalidate all other open key challenges for the agent**, append the event and record the idempotency result.
+
+- **Eligibility:** registration, rotation and recovery require an `ACTIVE` agent [OPEN 6]. Revocation requires ownership of a non-deactivated agent.
+- **Registration** requires that no key row has ever existed for the agent.
+- **Rotation** requires that the current ACTIVE key equals the one bound to the challenge (compare-and-swap).
+- **Recovery** eligibility depends on the three proofs only (approved H-05). It places no condition on existing keys: it is accepted with an ACTIVE key, a revoked key or no key, and revokes the ACTIVE key if there is one. The new key must still satisfy the uniqueness rule.
+- **Revocation** of the ACTIVE key revokes it. Repeating it for an already revoked key while no key is ACTIVE succeeds without change. Naming an old key while another is ACTIVE gives 409 `SIGNING_KEY_NOT_ACTIVE`, never a silent success.
+- **Deactivation** revokes the ACTIVE key and invalidates open challenges in the same transaction.
+
+### 8.4 Recovery DNS proof
+
+- Record name `_aen-key-recovery.<host of the verified origin>`; value `aen-key-recovery=<challenge>`. It is distinct from the Feature 001 verification record and does not alter it.
+- The Registry resolves it with the existing verifier's safety rules when `recoveries` is called. DNS is queried **outside** the database transaction; the final transaction rechecks that the verified origin and expected key are unchanged.
+- Challenge lifetime 60 minutes, 5 attempts, as Feature 001. Register and rotate challenges: 10 minutes, 5 attempts [OPEN 5].
+- Production-like profiles refuse simulated DNS (Feature 004 FR-032).
+
+### 8.5 Origin change — unresolved and security-critical [OPEN 1]
+
+The DNS proof protects recovery only while the verified origin cannot be moved by the credential it is meant to back up. By F-7 a holder of **only a stolen owner credential** can change the origin to a domain they control, verify it there, then run recovery against that "existing verified origin" and bind their own key to the victim's Agent ID. Every approved recovery proof validates.
+
+No rule in this document closes this, because doing so changes the Feature 001 origin-change contract. **[PROPOSED]** Once an agent has any signing-key history, an origin change additionally requires a proof by the current ACTIVE key. If no key is ACTIVE, the owner first recovers at the current origin. An owner who has lost both the key and the domain registers a new agent. This leaves H-05 unchanged.
+
+A key is retained while an agent is `PENDING_VERIFICATION`, and does not resolve until the agent is `ACTIVE` again.
+
+## 9. Receiver
+
+### 9.1 Order of checks
+
+| Step | Check | On failure |
+|---|---|---|
+| 1 | Header size, body size (64 KiB), framing. No decompression | 413 or 400 |
+| 2 | No duplicate of any field in §5.5, using the unmerged header list | 401 |
+| 3 | `A2A-Extensions` contains the signed-request URI | `-32008` (HTTP 200), **no** authentication headers |
+| 4 | Path, query and authority (§5.6) | 401 |
+| 5 | `Authorization` scheme; `Signature-Input` and `Signature` each hold exactly one member, `aen`; component set; parameters; syntax (§5) | 401 |
+| 6 | Time bounds (§9.3) | 401 |
+| 7 | `aen-target-agent-id` equals the configured Agent ID | 401 |
+| 8 | `Content-Digest` over the exact raw bytes | 401 |
+| 9 | Admission and pre-verification (§10) | 401 or 429 |
+| 10 | One uncached Registry read by `aen-agent-id`. Start the revocation timer | 404 → 401; other failure → 503 |
+| 11 | Returned `agentId`, `keyId`, `algorithm` equal `aen-agent-id`, `keyid`, `alg`; status `ACTIVE` | 401 |
+| 12 | Verify the signature with the returned key | 401 |
+| 13 | Workload identity, where configured for this caller (§11) | [OPEN 10] |
+| 14 | Insert the nonce durably | 401 |
+| 15 | Decode the body as fatal UTF-8; dispatch with the verified Agent ID as the only caller identity | — |
+| 16 | Existing Feature 002/003 checks: version, extensions, ownership, idempotency | unchanged codes |
+
+**A failure at or before step 14 reaches no business logic and changes no business state.** At step 3 the body is read only to obtain the JSON-RPC `id` (type-checked string or number, else `null`), as D-056 requires.
+
+This replaces F-2 for step 3 only. The separate negotiation-extension check (F-4) stays after authentication. A request with no `a2a-version` now fails at step 5 with 401 instead of `-32009`.
+
+### 9.2 Responses
+
+Every 401 has a fixed body and these headers, with no reason disclosed:
+
+```http
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json
+WWW-Authenticate: AEN-Signature
+Accept-Signature: aen=("@method" "@target-uri" "authorization" "content-type" "content-digest" "a2a-version" "a2a-extensions" "aen-agent-id" "aen-target-agent-id");created;expires;nonce;keyid;alg="ecdsa-p256-sha256";tag="aen-a2a-v1"
+
+{"error":"unauthorized"}
+```
+
+| Condition | Response |
+|---|---|
+| Missing or unactivated signed-request extension, including an old Bearer client | `-32008` |
+| Anything about the signature, key, binding, caller status, target, digest, time or replay | 401 |
+| Receiver admission limit | 429 with `Retry-After` |
+| Registry unreachable, rate limited, timed out, or malformed answer; revocation window exceeded; replay store unavailable | 503 with `Retry-After` |
+
+**Change from F-1:** a caller that is not `ACTIVE` now gets 401, not 403, because the Registry does not disclose non-ACTIVE agents [OPEN 7].
+
+### 9.3 Time
+
+Accept only if all hold, with `now` from a synchronized clock:
+
+- `0 < expires − created ≤ 60`
+- `created ≤ now + 5`
+- `now < expires + 5`
+
+[OPEN 5]
+
+### 9.4 Replay store
+
+- Durable and local to the receiver, surviving restart. Key `(callerAgentId, keyId, nonce)`, value `expires`.
+- Atomic insert-if-absent, committed with `synchronous=FULL` (or equivalent) **before** dispatch. A nonce stays consumed even if processing then fails.
+- Retain until at least `expires + 60`.
+- **One receiver instance per Agent ID in v1** [OPEN 8]. More instances require a shared atomic store.
+
+Replay protection and business idempotency are separate: a new signature carrying an old `messageId` still follows Features 002 and 003.
+
+### 9.5 Revocation guarantee
+
+> No state change is committed for a request more than **10 seconds** after the revocation of its key has committed in the Registry.
+
+To meet it:
+
+- The Registry reads agent status and key in **one statement on the primary**. No replicas, caches, coalesced or shared lookups.
+- The receiver notes a monotonic time `T0` just before sending the lookup (timeout 5 s).
+- Inside the business transaction, after acquiring the write lock and before commit, it checks `now − T0 ≤ 10 s`; otherwise it rolls back and returns 503.
+
+A request whose lookup read the old state started before the revocation, so it commits within 10 s of it or not at all.
+
+**Limits.** The guarantee does not hold if the Registry loses committed revocations through asynchronous failover or a restore from backup. After either, the Registry MUST NOT serve key resolution or accept first registrations until an operator has reconciled signing keys [OPEN 9].
+
+## 10. Abuse limits (H-07)
+
+### 10.1 Problem
+
+Every accepted request needs an uncached lookup, Agent IDs are public, and a receiver's lookups share its source address. Unauthenticated traffic must not be able to spend the budget that established callers need.
+
+### 10.2 Pre-verification with immutable key material
+
+A receiver MAY keep the **public key** of a `(callerAgentId, keyId)` pair it has previously verified (at most 1000, least recently used evicted). A key ID's public key never changes, so this is used **only to reject or prioritize**:
+
+- Signature fails against the held key for that `keyid` → 401, **no lookup**.
+- Signature passes → check the nonce store read-only (seen → 401, no lookup) → use the *established* budget.
+- No held key → use the *unverified* budget.
+
+A held key **never** accepts a request: steps 10 to 12 always run. It is evicted when a lookup returns 404 or a different key ID. This is consistent with §2 item 18 [OPEN 8a].
+
+### 10.3 Budgets (token buckets)
+
+| Bucket | Capacity | Refill |
+|---|---|---|
+| Per source address, unverified requests | 10 | 2/s |
+| All unverified lookups | 20 | 4/s |
+| All established lookups | 40 | 14/s |
+| Per established caller | 10 | 2/s |
+
+At most 8 unverified and 16 total lookups are in flight, so 8 slots are always reserved. A bucket allows at most `capacity + 10 × refill` in any 10 s: 60 unverified plus 180 established, 240 in total.
+
+### 10.4 Registry policy
+
+New policy `key_resolution_ip`, with its own counters, never shared with `public_read_ip`: **300 per 10 s and 1800 per 60 s** per client address, configurable. Exceeding it gives 429 `RATE_LIMITED`; the receiver answers 503.
+
+Key challenge issuance: 5 per hour and 20 per day per agent, 30 per hour per owner, counted separately from Feature 001 challenges.
+
+### 10.5 Client address
+
+Forwarding headers are ignored unless the socket peer is in an explicitly configured trusted-proxy CIDR list. Then the client address is the rightmost `X-Forwarded-For` entry not in that list. The same rule applies to the Registry and to receivers. An empty list keeps today's behaviour (F-6).
+
+### 10.6 Residual risk
+
+Several registered but hostile agents can together spend the shared established budget. A new caller, a newly rotated key, or any caller after a receiver restart competes in the unverified budget and can be delayed by a flood. Agents behind one address share a Registry budget. A distributed flood against the Registry's public routes is not solved by per-address limits.
+
+The numbers are proposals and MUST be load-tested against AC-28 [OPEN 5].
+
+## 11. Agent Card, bootstrap and Google identity
+
+### 11.1 Market Agent card changes
+
+The `aenAgentToken` scheme is replaced. Negotiation and order extension entries are unchanged.
+
+```json
+{
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      { "uri": "urn:uuid:a78d3a5b-e432-4f8c-8bd9-677d8c864f82", "required": true,
+        "description": "AEN signed requests v1: RFC 9421, tag aen-a2a-v1, ecdsa-p256-sha256." },
+      { "uri": "urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72", "required": true,
+        "description": "AEN negotiation contract v1 (quote, offer, counteroffer, acceptance, outcome)." },
+      { "uri": "urn:uuid:5d2ed703-906c-4841-916e-6f86b11c4296", "required": false,
+        "description": "AEN order contract v1 (place, cancel and query orders from agreed negotiations)." }
+    ]
+  },
+  "securitySchemes": {
+    "aenSignature": { "httpAuthSecurityScheme": { "scheme": "AEN-Signature",
+      "description": "AEN HTTP scheme; the proof is an RFC 9421 signature. See the signed-request extension." } }
+  },
+  "securityRequirements": [ { "schemes": { "aenSignature": { "list": [] } } } ]
+}
+```
+
+The extension has no `params`: the profile is fixed by the URI, and a card cannot change algorithm, coverage or lifetime. The Personal Agent card and endpoint are unchanged (client-only, `-32004`).
+
+### 11.2 Sender bootstrap (D-058, approved)
+
+Before every outgoing A2A message: read a fresh `ACTIVE` Registry record; select the endpoint from it; fetch the card from the verified origin through the SSRF-safe pinned egress, uncached; validate it and require its JSON-RPC 1.0 URL to equal the endpoint and §5.6; require the negotiation and signed-request extensions (and the order extension for order messages); refuse any other `required` extension; require `AEN-Signature` in `securitySchemes` referenced by `securityRequirements`. Any failure sends nothing, with the bounded reasons of the amended `agent-cards.md`. A card can cause refusal, never weaker authentication. No Bearer fallback.
+
+### 11.3 Google Agent Identity
+
+Out of this baseline except for the reserved header: if present it MUST be covered. Whether it is required MUST come from the receiver's configured mapping for the verified caller, **never** from the header being present. Verification, failure behaviour and mapping storage stay open (Feature 004 OD-9 to OD-12) [OPEN 10]. It never substitutes for any step of §9.
+
+## 12. Sender
+
+- Each transport attempt is signed anew: new `created`, `expires`, `nonce`. `messageId` and body bytes are unchanged.
+- The signing key is read from a file readable only by its user (PKCS#8, mode 0600), configured with its key ID. The agent refuses to start with a group- or world-readable key file. The key never enters environment values, logs, events or the database.
+- **A refusal is definitive only if no earlier attempt of that stored message could have been delivered.** After a transmitted attempt with no usable response, a later 401, 429, 503 or `-32008` leaves the message *unconfirmed* and follows D-051 reconciliation. 429 is otherwise handled as 503.
+- Reconciliation resends run the full bootstrap and are freshly signed.
+- A `-32008` or 401 never causes a downgrade.
+
+This changes F-5.
+
+## 13. Events, logs and errors
+
+- Accepted requests and authenticated refusals (failures after step 12) record one bounded event each.
+- Unauthenticated refusals emit a rotated log line each, and **aggregated** durable counts per reason and minute, so anonymous traffic cannot grow the database without bound (D-056). Feature 004 FR-020 says each rejection records an event; this reading needs confirmation [OPEN 11].
+- Never record private keys, owner tokens, `Authorization` values, signatures, nonces, proofs, challenge values, workload tokens or bodies. Redaction lists (F-12) MUST be extended.
+
+## 14. Compatibility and required amendments
+
+| Target | Change |
+|---|---|
+| Feature 001 `openapi.yaml` | §8.2 routes and problem codes (additive) |
+| Feature 001 origin change | Depends on OPEN 1; **not** additive |
+| Feature 002 | `token-issuer.openapi.yaml` retired; `a2a-mapping.md` §2 and §5, `agent-cards.md`, `negotiation-extension.md` §5, `cli.md`, `data-model.md`; FR-003, FR-005, FR-010, FR-010b, C-003; one description line in `negotiation-v1.schema.json` (D-055, D-058) |
+| Feature 003 | `a2a-order-mapping.md` §1a, §2, §5; `order-extension.md`; `spec.md`, FR-003a. Payloads, states, idempotency and D-047 to D-051 unchanged |
+| Feature 004 | FR-041 items 6 and 7 and the "open" rotation paragraph conflict with the approved lifecycle and must be amended; FR-018 gains §5 and §9 |
+| Decision log | New record **D-059**: lifecycle v1, H-05, H-07, permanent key history next to D-010, and the answers to §17 |
+| D-036, D-044 | Superseded when the feature is delivered |
+
+Replacing Bearer authentication is a **breaking** change. Each receiver has one authentication mode; production-like profiles allow only signed mode; there is no per-request selection or fallback. Sellers and buyers are cut over together. Stored unconfirmed messages keep their `messageId` and body and are resent signed; the caller ID is unchanged, so idempotency records still match (F-9). The token issuer is then removed [OPEN 12].
+
+## 15. Acceptance criteria and tests
+
+- **AC-01–03:** owner registers one key with PoP; non-owners cannot; a second active key is impossible, also under concurrency.
+- **AC-04:** both §6 vectors verify and every §6.3 change is rejected, in two independent implementations; the §7.2 proof verifies.
+- **AC-05:** the caller ID is claimed, resolved by Agent ID, then proven; a mismatch of agent, key ID or algorithm is rejected.
+- **AC-06:** each duplicate field of §5.5, DER signatures, extra or missing parameters and components, `Content-Encoding` and unsupported JWK members are rejected.
+- **AC-07:** boundary values of §9.3, one second either side.
+- **AC-08:** replay rejected concurrently and after restart; nothing dispatched.
+- **AC-09:** `-32008` carries no authentication headers; 401 carries both.
+- **AC-10:** rotation needs the current key; old key rejected immediately after.
+- **AC-11:** recovery succeeds with an ACTIVE key and after revocation; fails without any one of the three proofs.
+- **AC-12:** revoking a stale key ID is not a silent success; revocation racing rotation or recovery leaves a consistent single state.
+- **AC-13:** a proof for one operation, agent or Registry fails for any other and as a request signature.
+- **AC-14:** revoked public keys cannot be re-registered anywhere; missing, moved or restored history never reopens first registration.
+- **AC-15:** deactivation racing rotation or recovery leaves no ACTIVE key or open challenge.
+- **AC-16:** a commit later than `T0 + 10 s` is rolled back.
+- **AC-17:** Registry outage, 429 and malformed answers give 503 and no state change.
+- **AC-18:** a lost response followed by rotation or a 503 gives one order and no false refusal.
+- **AC-19:** request for agent B is rejected by agent A, also with forged `Host` or forwarding headers.
+- **AC-20:** bootstrap failure sends nothing; no card or status is reused between messages.
+- **AC-21:** published RFC 9421 examples verify with the signature library used (D-055).
+- **AC-22:** the profile passes through a TLS-terminating proxy over HTTP/1.1 and HTTP/2 with clock skew.
+- **AC-23:** an independent A2A SDK interoperates on the final profile (re-run of the D-055 gate).
+- **AC-24:** negotiation and order behaviour is otherwise unchanged.
+- **AC-25:** no secret appears in any output.
+- **AC-26:** a missing workload header for a mapped caller follows the OPEN 10 decision.
+- **AC-27:** origin change follows the OPEN 1 decision; a stolen-owner-credential takeover attempt is tested.
+- **AC-28:** under 60 s of 1000 unauthenticated requests/s from 50 addresses with random and real Agent IDs, the receiver sends at most 60 unverified lookups per 10 s, one established caller sending 1 request/s succeeds every time, and discovery limits are unaffected.
+
+Automated tests stay offline.
+
+## 16. Validation status
+
+| Evidence | Result | Does not show |
+|---|---|---|
+| Frozen D-057 evidence (`evidence/d057/`) re-run | 99 `PASS`, 0 `FAIL`; suites 40/40 and 34/34, matching D-057 | It uses the older profile (F-13), not this one |
+| Current, extended experiment sources | 115 `PASS`, 0 `FAIL`; suites 48/48 and 42/42 | Same |
+| §6 vectors: Node `crypto` → `http-message-signatures` 3.1.0, and the reverse | Verified both ways; altered variants rejected | Not an A2A SDK, TLS, proxy, HTTP/2 or Registry test |
+| §7.2 proof: Node → Python `cryptography` | Verified | One direction, one operation |
+
+The vectors were produced by throwaway review scripts that are not committed. The `-32008`, Registry, replay, limit and lifecycle behaviour in this document has never been executed.
+
+## 17. Unresolved owner decisions
+
+| # | Decision | Recommendation | Security-critical |
 |---|---|---|---|
-| O-01 | Owner decision required | Select the sole v1 algorithm | Prefer the already-tested `ecdsa-p256-sha256` unless a documented requirement justifies Ed25519 and a fresh interop run |
-| O-02 | Owner decision required | Final key ID syntax, signature label, extension URI, header names and exact AEN-Signature wire representation | Reconcile with D-054–D-057; include a complete signature base and test vectors |
-| O-03 | Owner decision required | Signature max age, clock skew and challenge TTL | Pin values and boundary tests; Claude reports 60 s max lifetime and 5 s skew as tested in the experiment, but this still needs confirmation against the authoritative experiment |
-| O-04 | Specification required | Exact fixed covered-component list and canonical target construction | Include caller/target identity, Authorization, required A2A headers; validate through TLS proxy and HTTP/2 |
-| O-05 | Specification required | Physical location and access controls for permanent key history | Preserve permanent history and global uniqueness across active and historical storage; reconcile D-010/D-018 |
-| O-06 | Owner decision required | Replay-store topology | Decide single receiver instance per Agent ID in v1 or shared atomic replay storage; persistence across restart is mandatory either way |
-| O-07 | Specification required | Public key resolution response schema and cache directives | Additive Registry OpenAPI contract; primary DB only, no cache or replica reads |
-| O-08 | External validation | HTTP library/proxy preserves duplicate-header detection and raw body bytes | Integration test at the actual ingress; reject duplicates before normalization |
-| O-09 | External validation | RFC 9421 implementation interoperability | Cross-language signer/verifier test vectors and TLS proxy run |
-| O-10 | Owner decision required | Google Agent Identity failure/mapping semantics and mapping store | Keep OD-10–OD-12 open; do not assume an approved Registry mapping |
-| O-11 | Specification required | Challenge expiry, attempt limits and commit-time rechecks | Define bounded challenge lifetime, attempt limits, idempotency and atomic commit-time checks; recovery eligibility is governed by the three approved proofs |
-| O-12 | Owner decision required | Origin-change behavior for an already registered key | Decide whether changing verified origin retains or revokes the active key |
-| O-13 | Specification required | Key uniqueness, immutable records, PoP format and transaction boundaries | Enforce globally unique public-key thumbprints/key IDs; domain-separated PoP; lock Agent row and commit key/challenge/event changes atomically |
-| O-14 | Specification required | Key-resolution abuse limits and error mapping | Define a separate key-resolution budget independent of discovery, trusted proxy/client-address handling, concurrency controls and measurable acceptance criteria; preserve D-056 response contract |
-| O-15 | Specification required | Authentication cutover and retry semantics | One auth mode per receiver; no per-request fallback; fresh signature/nonce per transport attempt while retaining messageId/body; reconcile unconfirmed outcomes |
-| O-16 | External validation | Registry revocation consistency under failover | Verify primary-read semantics and document asynchronous standby rollback risk; state bounded in-flight authorization window |
+| 1 | Origin change for an agent with key history (§8.5) | Require a current-key proof | **Yes — takeover path** |
+| 2 | Algorithm | `ecdsa-p256-sha256` | Yes |
+| 3 | Cover `Authorization` | Yes | Yes |
+| 4 | Wire identifiers (§5.1) | As proposed | Interoperability |
+| 5 | Lifetime 60 s, skew 5 s, revocation window 10 s, challenge lifetimes, limit values | As proposed | Yes |
+| 6 | Key operations only for `ACTIVE` agents | Yes | Yes |
+| 7 | 401 instead of 403 for non-ACTIVE callers | 401 | No |
+| 8 | One receiver instance per Agent ID; 8a: rejection-only public-key retention (§10.2) | Accept both | Yes |
+| 9 | Recovery procedure after Registry restore or failover | For the demo: revoke all keys, owners recover | Yes |
+| 10 | Google identity (Feature 004 OD-9–OD-12) | Keep outside this baseline | For the demo only |
+| 11 | Aggregated events for unauthenticated refusals | Accept | No |
+| 12 | Coordinated cutover and issuer removal | Accept | Operational |
 
-## 16. Implementation sequence after specification approval
+Also open and unaffected by this document: Registry root of trust, Registry operator (OD-3), OIDC provider (OD-1), endpoint identity continuity (OD-8).
 
-1. Reconcile this draft with the authoritative D-053–D-058 records and the current Feature 004 working tree; resolve any conflicting requirements without changing approved decisions.
-2. Close owner decisions O-01–O-03, O-05–O-06, O-10–O-12 and finalize the D-056 wire contract with a complete request, exact signature base and test vectors.
-3. Specify the additive Registry data model, constraints, transaction ordering, OpenAPI, challenge/recovery worker behavior and append-only audit events.
-4. Specify receiver ingress behavior, target binding, lookup limits, durable replay storage, error mapping, per-attempt signing and auth-mode cutover.
-5. Re-run the signed-request interoperability experiment on the final profile, including an independent implementation and TLS proxy.
-6. Only after the specification passes independent review, proceed through the normal Spec Kit clarify, plan and analyze stages.
-7. Implementation, migration, deployment and removal of D-036 remain separately gated by an explicit owner approval.
-8. Keep Google Agent Identity mapping as a separate optional workload-identity integration until OD-10–OD-12 are decided.
+## 18. Assumptions
 
-No implementation task is authorized by this draft.
+- Owners can publish DNS TXT records and keep the DNS account separate from the owner credential. If one compromise yields both, recovery gives no protection.
+- Receivers and senders have clocks within the §9.3 tolerance.
+- The HTTP stack exposes unmerged headers and raw body bytes. Fastify with Node needs a change for the body (F-3); proxies need verification.
+- DNSSEC is not assumed; an attacker who can forge the Registry's DNS answers can defeat the recovery proof.
 
-## 17. References
+## 19. Baseline readiness
 
-- RFC 9421 — HTTP Message Signatures: https://www.rfc-editor.org/rfc/rfc9421
-- RFC 9530 — Digest Fields: https://www.rfc-editor.org/rfc/rfc9530
-- RFC 8032 — Edwards-Curve Digital Signature Algorithm (EdDSA): https://www.rfc-editor.org/rfc/rfc8032
-- A2A v1.0.1 specification and Agent Card security schemes: https://a2a-protocol.org/v1.0.1/specification/
-- Existing AEN Feature 001: `specs/001-agent-registration-discovery/`
-- Existing AEN Feature 002: `specs/002-a2a-agent-interaction-negotiation/`
-- Existing AEN architecture decisions: `docs/decisions/ARCHITECTURE_DECISIONS.md`
+**Not yet a baseline.** The protocol text is complete enough to implement and compare, but:
+
+1. OPEN 1 is a takeover path with no approved rule.
+2. The algorithm, `Authorization` coverage, identifiers and timing are proposals (OPEN 2–5), and the remaining rows of §17 need answers.
+3. The decision records and Feature 004 it was reconciled against are unpublished (§1.1).
+
+After those: record D-059, publish Feature 004, rebase this branch, re-check, then continue with Spec Kit clarify, plan and analyze. Implementation and deployment need separate approval.
+
+## 20. References
+
+RFC 9421; RFC 9530; RFC 8941; RFC 7517; RFC 7638; RFC 9110; [A2A v1.0.1](https://a2a-protocol.org/v1.0.1/specification/); `docs/decisions/ARCHITECTURE_DECISIONS.md`; `specs/001-*` to `specs/004-*`.
