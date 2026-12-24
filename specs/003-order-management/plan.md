@@ -7,6 +7,10 @@ decisions OD-1 to OD-10 and Q-R1 were recorded on 2026-12-12, and architecture d
 D-052 were accepted the same day. The base is `main` at `801d709`
 (Features 001 and 002 merged).
 
+> **Amendment (D-058, 2026-12-22; approved, not implemented):** the D-052 card check becomes the common
+> [security bootstrap](../002-a2a-agent-interaction-negotiation/contracts/agent-cards.md#security-bootstrap-d-058).
+> This plan describes what was built.
+
 ## Summary
 
 A buyer's owner turns one of the buyer's `AGREED` Feature 002 negotiations into a real order with the

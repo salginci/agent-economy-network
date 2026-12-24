@@ -10,7 +10,7 @@
 - [x] All mandatory sections completed (User Scenarios, Requirements, Success Criteria, Assumptions)
 - [ ] No implementation details (languages, frameworks, APIs) — **partial**: this project's
       specifications cite inherited decisions and pinned versions (D-0xx, `jose`, Node, A2A) as binding
-      constraints, as Features 001–003 do. New requirements (FR-001 to FR-045) avoid prescribing
+      constraints, as Features 001–003 do. New requirements (FR-001 to FR-048) avoid prescribing
       mechanisms; the TLS-termination, supervision and issuer mechanisms are left to the plan.
 - [ ] Written for non-technical stakeholders — **partial**: the subject is network trust and hosting;
       §1, §3, §4 and §12 are written to be readable by the owner as decision material.
@@ -25,7 +25,7 @@
 - [ ] Requirements are testable and unambiguous — **partial**: the OD-2 signature profile's parameters are
       not specified and the prerequisite feature (D-055) is not yet created (FR-015, FR-016, FR-018), and the
       FR-041 same-origin boundary stands until OD-8 is approved or changed
-- [x] Success criteria are measurable (SC-001 to SC-026); SC-019 and SC-023 need the D-054 mechanism to be
+- [x] Success criteria are measurable (SC-001 to SC-028); SC-019 and SC-023 need the D-054 mechanism to be
       specified and built before they can be executed
 - [x] Success criteria are technology-agnostic where they describe outcomes (SC-010 cites existing
       suite counts as a regression bound, not an implementation choice)
@@ -75,7 +75,7 @@
       OD-4 were checked; the rest is from the owner-supplied research report and the owner's Visa TAP
       review
 
-## Requirement traceability (FR-001 to FR-045)
+## Requirement traceability (FR-001 to FR-048)
 
 One item per requirement: the observable outcome that accepts it, and the success criteria that measure it.
 
@@ -100,7 +100,7 @@ One item per requirement: the observable outcome that accepts it, and the succes
 - [x] **FR-019**: No private key appears in any output; rotation and remaining validity are documented. (SC-009, SC-017)
 - [x] **FR-020**: Each rejection reason produces an event without the credential. (SC-003, SC-009)
 - [x] **FR-021**: A deactivated or unknown seller receives nothing; `ACTIVE` is re-checked per message. (SC-002)
-- [x] **FR-022**: A card missing an extension or with a mismatched interface stops the send. (SC-002)
+- [x] **FR-022**: A card missing an extension or with a mismatched interface stops the send. (SC-002, SC-028)
 - [x] **FR-023**: Non-global, redirect, oversized, stalled and proxy cases are refused; test overrides are unreachable. (SC-002, SC-013, SC-025)
 - [x] **FR-024**: Remote results, errors and idempotency match loopback with unchanged schemas. (SC-004, SC-010)
 - [x] **FR-025**: A lost answer reconciles to one order and one decrement. (SC-005)
@@ -124,6 +124,9 @@ One item per requirement: the observable outcome that accepts it, and the succes
 - [x] **FR-043**: State survives restart and redeployment; Market stock and last-unit behaviour hold. (SC-021)
 - [x] **FR-044**: Report and export show fulfillment `SIMULATED` and payments `FUTURE` / `NOT_IMPLEMENTED`. (SC-012)
 - [x] **FR-045**: A database check is recorded for Cloud SQL, or `NOT APPLICABLE` plus the alternative's result. (SC-018)
+- [ ] **FR-046**: Google identity and signature resolve to one AEN Agent ID; mismatches are refused. (SC-027) Open: OD-9 to OD-12 and external validation.
+- [ ] **FR-047**: Every agent signs; the external agent needs nothing from Google. (SC-027) Open with FR-046.
+- [ ] **FR-048**: The export shows profile, subject, Agent ID and signature result, with no secrets. (SC-027) Open with FR-046.
 
 A checked box means the specification defines an observable acceptance outcome, not that anything was
 implemented or tested. Unchecked boxes wait on an owner decision or on what follows from one. The mapping was reviewed by reading each

@@ -6,8 +6,10 @@
 **Created:** 2026-12-18
 **Status:** Draft — specified and refined. Approved: OD-2 (D-054, signed requests; architectural direction,
 not implemented), its delivery in a prerequisite feature (D-055), OD-7 and the LIVE demonstration target (§2,
-D-053). The prerequisite's A2A v1.0.1 pre-planning gate is passed for the tested Python SDK (D-057). Six decisions are open: OD-1, OD-3
-(`[NEEDS CLARIFICATION]`), OD-4, OD-5 (proposals), OD-6, OD-8 (proposed decisions). No plan, tasks or code
+D-053). The prerequisite's A2A v1.0.1 pre-planning gate is passed for the tested Python SDK (D-057). Approved direction (D-058,
+not implemented): `AEN-Signature` baseline, Google Agent Identity for the initial demo, live card bootstrap.
+Ten decisions are open: OD-1, OD-3 (`[NEEDS CLARIFICATION]`), OD-4, OD-5 (proposals), OD-6, OD-8 (proposed
+decisions), OD-9 to OD-12 (Google identity). No plan, tasks or code
 exist yet.
 **Priority:** P0 (the "independently operated infrastructure" milestone of the demonstration roadmap)
 **Depends on:**
@@ -87,7 +89,8 @@ authenticate with the D-036 Bearer JWT. The approved target is signed requests w
 
 **Principle:** Google-first implementation, provider-independent AEN core. AEN MUST NOT depend on
 Google-only business contracts or agent communication protocols. These objectives guide choices; they
-do not add Google integrations or Last City features to Feature 004.
+do not add Google integrations or Last City features to Feature 004, **except Google Agent Identity, which
+D-058 makes part of the initial demonstration**.
 
 ## 2. Goals
 
@@ -128,7 +131,13 @@ external hosting boundary. SC-004 and SC-011 measure it.
 One Market Agent and one Personal Agent are sufficient. No Supplier Agent, second Personal Agent,
 multi-seller discovery, seller comparison, automatic product search or selection, or fallback between
 sellers is required or added. Payment, AP2, x402, USDC settlement, supplier procurement and fulfillment
-implementation remain future capabilities. Feature 001–003 contracts and agent behaviour are unchanged.
+implementation remain future capabilities. Feature 001–003 contracts and agent behaviour are unchanged by D-053 itself; the amendments of D-055 and D-058
+apply.
+
+**Identity and security in the demonstration (D-058).** The Personal Agent runs with Google Agent Identity,
+mapped to its AEN Agent ID. It checks the Market Agent's live Agent Card before each message and signs each
+request with `AEN-Signature`. The Market Agent verifies the signature and the Google identity and that both
+belong to one AEN agent. The run and its evidence show this visibly.
 
 **Environment independence is not operator independence.** Where this specification calls the external
 environment "independently operated", it requires independent infrastructure: not part of the primary Google
@@ -177,7 +186,8 @@ qualifying interface and tries no other.
 - High availability, autoscaling, disaster recovery and production compliance.
 - Kubernetes, Terraform or any cloud-specific infrastructure-as-code; deployment automation of any
   kind unless the owner approves it for a stated demonstration reason (see §11).
-- New negotiation or order behaviour, new A2A extensions, new commerce data.
+- New negotiation or order behaviour, new commerce data, and A2A extensions beyond the signed-request
+  extension of D-056.
 - Relaying, proxying or storing A2A messages in the Registry.
 - Google Agent Registry synchronization, Agent Gateway, Gemini reasoning, ADK integration, Pub/Sub or
   BigQuery analytics.
@@ -211,7 +221,7 @@ proposed here.
 | Concept | What it identifies | Current or candidate source |
 |---|---|---|
 | Human owner identity | The person who owns an agent in the Registry | OIDC `(issuer, subject)`; provider is OD-1 |
-| Workload identity | A running deployment on some infrastructure | Optional and provider-specific (for example Google Agent Identity, SPIFFE-based) |
+| Workload identity | A running deployment on some infrastructure | Provider-specific. Initial demo: Google Agent Identity (SPIFFE-based) for the Google Cloud-hosted agent (D-058). Other providers through their own trust profiles |
 | Canonical AEN Agent identity | The agent in AEN's domain model | AEN Agent ID, assigned and controlled by the AEN Registry only |
 | A2A request authentication | The caller of one request | Approved: request signature under a key the Registry binds to the AEN Agent ID (OD-2, D-054). Implemented today: short-lived agent token (D-036) |
 
@@ -258,6 +268,14 @@ unresolved.
 
 The owner then widened the proposed OD-8 deferral to two concerns: same-origin rebinding with its owner
 authorization, and caller-side verification of remote endpoint identity continuity. OD-8 stays unresolved.
+
+### Session 2026-12-22 (identity baseline, demo identity and card bootstrap; D-058)
+
+- Q: What authenticates agents? → A: `AEN-Signature` (RFC 9421) is the universal baseline.
+- Q: What is the initial demo's identity integration? → A: Google Agent Identity, centrally and visibly;
+  other providers stay possible through explicit trust profiles.
+- Q: Is the live Agent Card checked before negotiation messages too? → A: yes, before every outgoing A2A
+  message, with no cache and no fallback.
 
 ### Session 2026-12-22 (owner decision review)
 
@@ -665,9 +683,14 @@ across clouds.
 - **FR-021**: A Personal Agent MUST obtain a counterpart's identity, origin and interface only from the
   Registry's `ACTIVE` record, and MUST re-confirm `ACTIVE` before each message (existing behaviour,
   verified over the network).
-- **FR-022**: Before each A2A message the Personal Agent MUST fetch the counterpart's live Agent Card
-  over HTTPS through the SSRF-safe egress and verify the required extensions and that the interface URL
-  equals the Registry-selected endpoint (D-052 rule retained).
+- **FR-022**: Common security bootstrap (D-058). Before **every** outgoing A2A message the Personal Agent
+  MUST read a fresh `ACTIVE` Registry record, select the endpoint from its verified copy, fetch the live Agent
+  Card from the Registry-verified origin through the SSRF-safe pinned egress, validate its schema and that its
+  interface URL equals the selected endpoint, and require the negotiation and signed-request extensions (and
+  the order extension for order messages) and `AEN-Signature`. Cards MUST NOT be cached, and a card MUST NOT
+  weaken the AEN security baseline. Details:
+  [security bootstrap](../002-a2a-agent-interaction-negotiation/contracts/agent-cards.md#security-bootstrap-d-058).
+  D-052 introduced the check for order messages only; D-058 extends it.
 - **FR-023**: Every outbound fetch by the Registry or an agent MUST use the SSRF-safe egress: global
   addresses only, pinned connection, no redirects, no proxy environment, strict timeouts and size limits
   (D-014). No test-only override MUST be reachable in production-like profiles (D-026).
@@ -678,6 +701,8 @@ across clouds.
   independently hosted agents with the same request, response, error and idempotency semantics defined
   in Features 002 and 003, with no change to those contracts. The authentication amendments of D-055 belong
   to the prerequisite feature, not this one, and preserve negotiation and order behaviour.
+  Under D-058, a failed bootstrap step sends no A2A message, never falls back to cached data or a weaker
+  authentication method, and is recorded with a bounded reason observed by the buyer only.
 - **FR-025**: The D-051 reconciliation rules (stored unconfirmed messages, bounded retries, resend by
   `order status`) MUST hold over real network failures, including lost answers and timeouts.
 - **FR-026**: The system MUST NOT route, proxy, store or inspect A2A message content in the Registry or
@@ -792,6 +817,7 @@ across clouds.
   TLS certificate may still be accepted by callers that rely only on origin and TLS validation (OD-8).
 - **FR-042**: No Preview or Limited Preview service MAY be a mandatory dependency, requirement or
   success criterion of this feature.
+  D-058 does not waive this; see OD-9.
 - **FR-043**: A stateful component MUST NOT be deployed on a runtime that cannot keep its persistence
   guarantees. In particular, a component using the current SQLite single-writer store MUST NOT be deployed
   on ephemeral, network-mounted or multi-instance hosting.
@@ -871,6 +897,28 @@ another, and none of them adds a field or value to the Feature 001–003 contrac
 
 Nothing stands in for payment or settlement. No deployment or connectivity result changes the first two
 rows (FR-044).
+
+### Initial demo identity and provider independence (D-058)
+
+- **FR-046**: The initial demonstration MUST use Google Agent Identity for its Google Cloud-hosted agent, as
+  a real part of the authentication flow. The receiver MUST verify the Google-issued identity against a trust
+  profile and MUST require that its subject maps to the same canonical AEN Agent ID as the key that verified
+  `AEN-Signature`. A missing mapping or a mismatch is refused without state change. Whether a request that
+  carries no Google identity at all is refused is undecided (OD-10).
+- **FR-047**: Google Agent Identity MUST NOT replace `AEN-Signature`. Every agent, on any provider, uses
+  `AEN-Signature`; a provider identity is added through an explicit trust profile and subject-to-AEN-Agent-ID
+  mapping. The external non-Google Market Agent MUST NOT need a Google identity, account or SDK.
+- **FR-048**: The demonstration and its evidence export MUST show the trust profile, the verified provider
+  subject, the mapped AEN Agent ID and the signature result, without tokens or key material.
+
+The flow and its unvalidated parts are in
+[Google Agent Identity](../../docs/architecture/GOOGLE_AGENT_IDENTITY.md). Multi-provider trust profiles beyond
+the one needed for the demonstration are future scope; only the Google profile is in the initial demo.
+
+**Implementation sequence** (no plan or tasks exist yet): (1) prerequisite feature: signed requests, Registry
+key binding and the security bootstrap (D-055, D-058); (2) validate the Google items and decide OD-9 to
+OD-11; (3) Google identity mapping and verification (the delivering feature is undecided, OD-12);
+(4) Feature 004 deployment and the LIVE demonstration.
 
 ## 5. Dependencies on Features 001–003
 
@@ -1069,6 +1117,13 @@ product search or selection, fallback between sellers, and all Last City feature
   readiness alone, an attempted request, a timeout and an unsuccessful response each produce no
   `REMOTE_VERIFIED`; a successful remote A2A operation is `REMOTE_VERIFIED` only with every FR-038 field and
   evidence from both sides; and no export contains a secret. (FR-028, FR-038)
+- **SC-027**: In the LIVE run, the seller verifies both the Personal Agent's Google Agent Identity and its
+  `AEN-Signature`, both resolving to one AEN Agent ID, and the evidence shows it. A valid token with a wrong or
+  unmapped subject, a valid token without a valid signature, and an altered request are each refused with no
+  state change. (FR-046, FR-047, FR-048)
+- **SC-028**: For each of a negotiation message and an order message, a missing required extension, a card
+  without `AEN-Signature`, an endpoint mismatch or an unavailable card results in no A2A request and a bounded
+  buyer-only reason. (FR-022, FR-024)
 
 ## Assumptions
 
@@ -1117,7 +1172,7 @@ renewal tooling; monitoring and alerting; high availability; the production-like
 Future Work.
 Also deferred (proposed, pending OD-8): same-origin identity rebinding with its owner authorization, and
 caller-side verification of remote endpoint identity continuity.
-Also deferred: a one-way Google Agent Registry projection, Google Agent Identity and Agent Gateway
+Also deferred: a one-way Google Agent Registry projection, Agent Gateway
 integration, ADK integration, and the future directions in §14.
 
 ## 10. Observability
@@ -1160,6 +1215,10 @@ each is a **proposal**, labelled as such, and becomes a decision only when the o
 | OD-6 | How does the Market Agent persist data on hosted runtimes? | Unresolved |
 | OD-7 | Must a non-Google participant take part? | **Approved: A, required** |
 | OD-8 | Are same-origin identity rebinding and caller-side endpoint identity continuity added now or deferred? | Unresolved (recommended: defer) |
+| OD-9 | Where does the Google Cloud agent run, given that Agent Identity on Cloud Run is Preview and FR-042 forbids a mandatory Preview dependency: another runtime, or a stated exception? | Unresolved |
+| OD-10 | Is the Google identity verified on every request, and is a request without it refused? | Unresolved (proposed: yes to both, for the demo's Google-hosted agent) |
+| OD-11 | Where is the subject-to-AEN-Agent-ID mapping stored, and who may change it, including after a workload is recreated? | Unresolved |
+| OD-12 | Which feature delivers the Google identity integration: the prerequisite feature, this one, or another? | Unresolved |
 
 ### OD-1 — OIDC provider for real owner identity  `[NEEDS CLARIFICATION]`
 
@@ -1445,10 +1504,15 @@ future directions are **not** Feature 004 requirements or tasks.
 
 - The **AEN Registry is authoritative** for the canonical Agent ID, ownership and DNS proof.
 - **Google Agent Registry** is a possible future **one-way** governance projection from AEN.
-- **Google Agent Identity** is an optional workload identity integration.
+- **Google Agent Identity** is the identity integration of the initial demonstration (D-058). It is not
+  required of external agents and does not replace `AEN-Signature`.
 - **Agent Gateway** is optional and currently has Preview limitations.
 
-**Source of these findings:** a separate research conversation, supplied by the owner on 2026-12-19. The
+**Agent Identity re-checked 2026-12-22** against official pages; see
+[Google Agent Identity](../../docs/architecture/GOOGLE_AGENT_IDENTITY.md). Enabling it on Cloud Run is
+**Preview**, which conflicts with FR-042 (OD-9). Where that document and the table below differ, it is newer.
+
+**Source of the other findings:** a separate research conversation, supplied by the owner on 2026-12-19. The
 report itself is not in this repository, and the sources were **not re-checked** while editing this
 specification (except the two Cloud Run deployment pages cited in OD-4). "Not documented" means the report found no documentation, not that the capability is
 impossible. Re-check before planning.

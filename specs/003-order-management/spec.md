@@ -444,6 +444,9 @@ and the agreement cannot be ordered again.
   endpoint and that the card advertises the order extension. On any failure it MUST NOT send the
   message, and MUST record a bounded reason (D-052). Discovery, identity and endpoint selection stay
   Registry-only. URLs in the live card are never contacted.
+  - **Amendment (D-058, 2026-12-22; approved, not implemented):** this check becomes the common
+    [security bootstrap](../002-a2a-agent-interaction-negotiation/contracts/agent-cards.md#security-bootstrap-d-058),
+    which adds the negotiation and signed-request extensions and `AEN-Signature`. Order semantics are unchanged.
 - **FR-022a:** Every order request MUST activate the order extension through both A2A v1.0.1
   mechanisms: the `A2A-Extensions` HTTP header, and `Message.extensions`. The Market Agent MUST refuse
   an order request whose activation is incomplete or inconsistent with JSON-RPC `-32602` and reason

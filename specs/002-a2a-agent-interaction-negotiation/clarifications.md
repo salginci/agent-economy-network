@@ -37,6 +37,10 @@ detail*, *External validation*.
 > never fetches the live card.
 
 - The Personal Agent uses the Registry's verified Agent Card copy and does not fetch the live card.
+
+**Amendment (D-058, 2026-12-22; approved, not implemented):** C-003 is amended for negotiation. The live card is fetched before
+every outgoing A2A message for validation and security requirements; identity, discovery and endpoint selection
+stay with the Registry. The text above records the original decision and the implemented behaviour.
 - The Registry provides discovery and identity information and never relays messages.
 - The counterpart must be ACTIVE when an interaction starts.
 

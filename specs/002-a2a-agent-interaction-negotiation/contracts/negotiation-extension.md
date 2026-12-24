@@ -69,6 +69,11 @@ require the bearer scheme `aenAgentToken` (HTTP Bearer, JWT) in its card's `secu
 so clients rely on this specification for them. The served card MUST match it, and consistency tests
 enforce that.
 
+**Amendment (D-058, 2026-12-22; approved, not implemented):** the client no longer relies on this
+specification alone: before every message it also verifies the requirements on the live card
+([security bootstrap](agent-cards.md#security-bootstrap-d-058)). The required scheme becomes `AEN-Signature`
+when the prerequisite feature replaces the bearer token (D-054, D-056).
+
 ## 6. Versioning
 
 - **Strict v1:** v1 receivers accept only payloads with `version: "1.0"` and no unknown fields. Any

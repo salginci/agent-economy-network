@@ -56,6 +56,20 @@ AEN maintains a canonical agent identity and a commerce domain, while individual
 
 See [Architecture Overview](docs/architecture/OVERVIEW.md), [Technology Mapping](docs/architecture/TECHNOLOGY_MAPPING.md), and [Project Charter](docs/vision/PROJECT_CHARTER.md).
 
+## Initial demo identity and security (planned, not implemented)
+
+The first demonstration is centred on [Google Agent Identity](docs/architecture/GOOGLE_AGENT_IDENTITY.md):
+
+1. A buyer's Personal Agent runs in Google Cloud with its own Google Agent Identity, mapped to its AEN Agent ID.
+2. It finds an independently hosted, non-Google Market Agent in the AEN Registry and checks that agent's live
+   Agent Card.
+3. It signs every request with `AEN-Signature` (RFC 9421). The seller verifies the signature and the Google
+   identity, and that both belong to the same AEN agent.
+4. The two negotiate, order, check and cancel.
+
+`AEN-Signature` is the baseline for every AEN agent; other providers can be added through their own trust
+profiles. See decision D-058.
+
 ## Development workflow
 
 AEN follows Spec-Driven Development. The authoritative engineering constitution is the ratified [Spec Kit constitution](.specify/memory/constitution.md). See also the [SDD workflow](docs/SDD_WORKFLOW.md), [Claude Code instructions](CLAUDE.md) and [feature specifications](specs/README.md). The earlier [constitution draft](docs/SDD_CONSTITUTION.md) is kept only as historical source material.

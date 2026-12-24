@@ -57,6 +57,7 @@ observer can follow what happened.
   Option A. It uses the Registry's verified Agent Card copy and does not fetch the live card. The
   Registry is responsible for discovery and identity information, never message relaying. The
   counterpart must still be ACTIVE when an interaction starts.
+  - **Amendment (D-058, 2026-12-22; approved, not implemented):** the live card is also fetched before every A2A message.
 - Q: Which currency, and what is the status of commercial data? → A: USD. Products, inventory,
   USD prices, seller offers and buyer counteroffers are real commercial data from the Market Agent's
   actual owner-maintained catalog. No synthetic fixture prices, invented inventory or sample products
@@ -163,6 +164,9 @@ qualifying interface.
    the Personal Agent runs discovery, **Then** it selects that agent and records its AEN Agent ID,
    the endpoint and the Registry's ownership truth label. It makes no request to any other URL and
    does not fetch the live card.
+   - **Amendment (D-058, 2026-12-22; approved, not implemented):** the Personal Agent also fetches that agent's live card
+     before sending, and contacts no other URL from it. If the bootstrap fails, it sends no A2A message and the
+     negotiation ends `FAILED`, observed by the buyer only.
 2. **Given** discovery returns no matching agent, **When** the Personal Agent runs, **Then** it
    records "no counterpart found" and starts no negotiation.
 3. **Given** a Market Agent that is no longer ACTIVE (deactivated, or pending again after an origin
@@ -339,6 +343,11 @@ no negotiation state and no outbound request to an unverified URL.
 - **FR-003:** The Personal Agent MUST take the Market Agent's technical card information and A2A
   endpoint from the Registry's verified Agent Card copy. It MUST NOT fetch the live card from the
   agent.
+  - **Amendment (D-058, 2026-12-22; approved, not implemented):** the endpoint and discovery information still come from the
+    Registry's verified copy. In addition, before every outgoing A2A message the Personal Agent MUST fetch the
+    live card from the Registry-verified origin and run the security bootstrap of
+    [agent-cards.md](contracts/agent-cards.md#security-bootstrap-d-058). This replaces "MUST NOT fetch the live
+    card" once delivered.
 - **FR-004:** The A2A endpoint used MUST be a `supportedInterfaces` entry of the verified card that
   satisfies the Feature 001 rules (D-015, D-024): same verified authority as the registered origin,
   `protocolVersion` exactly `"1.0"`, and a binding the Personal Agent supports. If none qualifies,
@@ -346,6 +355,8 @@ no negotiation state and no outbound request to an unverified URL.
 - **FR-005:** Agents MUST NOT send any request to a URL supplied in a negotiation message or by a
   caller. Outbound A2A requests go only to endpoints selected under FR-004. The only other outbound
   calls are to the Registry and the local token issuer.
+  - **Amendment (D-058, 2026-12-22; approved, not implemented):** the bootstrap's card fetch from the Registry-verified
+    origin is a further allowed outbound call. URLs in a card are still never contacted.
 
 **A2A interaction**
 

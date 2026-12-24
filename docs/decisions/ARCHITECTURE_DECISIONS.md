@@ -1131,3 +1131,74 @@ scheme name has not been tested** and must be accepted by an implementation.
 experimental condition only); the extension URI and parameters and other profile values; key rotation and
 recovery; root of trust; the conflict between Feature 004 FR-022 and Feature 002 FR-003 on fetching the live
 card during negotiation; OD-1; OD-3; OD-8.
+
+## D-058 — Identity baseline, Google Agent Identity for the initial demo, and live card security bootstrap
+**Status:** Accepted (owner, 2026-12-22; Features 002–004). Architecture and specification direction only;
+**nothing in this record is implemented**, and the prerequisite feature (D-055) is still not created.
+
+**1. Authentication baseline**
+- RFC 9421 HTTP Message Signatures, declared as the `AEN-Signature` scheme (D-056), is the **universal AEN
+  authentication baseline** for every agent, on any provider.
+- The receiving agent verifies the signature and binds the signing public key to the canonical AEN Agent ID
+  through the AEN trust model (the Registry key binding of D-054).
+- The signature covers the HTTP components and request integrity data required by the AEN security profile.
+
+**2. Initial demo identity: Google Agent Identity**
+- The first AEN demonstration and launch are centred on **Google Agent Identity**. It is a real, visible part of
+  the application architecture and demo flow, not a later integration or a presentation mention.
+- Google Cloud-hosted agents in the initial demo use it.
+- It authenticates a workload/agent identity. It does **not** replace `AEN-Signature`, which authenticates
+  the sender and protects the integrity of each HTTP request.
+- The identity is associated with the canonical AEN Agent ID through an explicit trust profile and a
+  subject-to-Agent-ID mapping. The provider identifier never becomes, or derives, the AEN Agent ID (FR-041).
+- The integration and verification flow, and what is not yet validated, are in
+  `docs/architecture/GOOGLE_AGENT_IDENTITY.md`.
+
+**3. Provider independence**
+- AEN owns the canonical Agent ID and its trust model.
+- Agents on AWS, on-premises or elsewhere may use different identity providers, each integrated through an
+  explicit trust profile and subject-to-AEN-Agent-ID mapping.
+- Google Agent Identity is the primary identity integration of the initial demo only.
+
+**4. Live Agent Card security bootstrap**
+Before **every** outgoing A2A message:
+1. read a fresh `ACTIVE` Registry record;
+2. select the endpoint from the Registry's verified record;
+3. fetch the card from the Registry-verified origin through the existing SSRF-safe pinned egress;
+4. validate the card schema and that its interface equals the selected endpoint;
+5. require the negotiation and signed-request extensions, and the order extension for order messages;
+6. require `AEN-Signature`. A card can cause a refusal but never weakens the AEN baseline.
+
+Agent Cards are **not cached** in v1. If any step fails, no A2A message is sent, there is no fallback to cached
+data or a weaker method, and the buyer records a bounded reason, observed by the buyer only. The check is a
+technical prerequisite, not a commercial negotiation action. The Registry and endpoint selection keep their
+current authority; no URL from a card is contacted.
+
+**Effect on earlier records** (their text is not edited):
+
+| Record | Effect |
+|---|---|
+| Feature 002 C-003 | **Amended:** negotiation also fetches the live card, for validation and security requirements. The endpoint still comes from the Registry. |
+| D-052 | **Extended:** its check applies to every outgoing A2A message, not only order messages, with the added requirements above. Its "negotiation keeps C-003 exactly" no longer applies. Its egress, failure and no-cache rules stay. |
+| D-039 | **Partly superseded:** the Personal Agent no longer relies on the contract alone for security and extension requirements; it also verifies them on the live card. The Registry copy stays unchanged. |
+| D-055 | **Authorization extended** to the amendments listed below. |
+| D-056 | Its item "the prerequisite feature must define how a client discovers and validates the live Agent Card" is **answered** by section 4. |
+| D-057 | The conflict it lists as undecided (Feature 004 FR-022 against Feature 002 FR-003) is **resolved** by section 4. The gate result is unchanged and did not test this bootstrap. |
+| D-053 | Unchanged, and added to: the Google Cloud-hosted Personal Agent uses Google Agent Identity. |
+| D-054 | Unchanged. Its alternative "Google workload identity", not selected as the message authentication, stays not selected; Google Agent Identity is added **beside** signed requests. |
+| D-036, D-044 | Still describe the implemented mechanism; not amended here. |
+
+**Additional contract amendments authorized** (documentation is amended now; behaviour changes are delivered by
+the prerequisite feature): Feature 002 C-003, FR-003, FR-005, the affected scenario, `agent-cards.md`,
+`negotiation-extension.md`, `cli.md` and `data-model.md`; Feature 003 FR-003a and `a2a-order-mapping.md`,
+including the added security checks. Order semantics and D-047 to D-051 are preserved.
+
+- **Alternatives** (not selected): storing security fields in the Registry copy (stale for `ACTIVE` agents, and
+  Registry data would act as a trust source); caching a card from first contact (misses same-origin changes).
+- **Limitations:** the bootstrap proves where a card came from, not who holds that origin. Endpoint identity
+  continuity (OD-8) and the Registry root of trust stay unresolved. Each message costs one more request and
+  depends on the counterpart's card endpoint.
+- **Not decided:** where and when the Google identity is verified and how it travels; whether a missing Google
+  identity alone refuses a request; where the subject mapping is stored and how it changes; which feature
+  delivers the integration; how FR-042 applies to Preview parts of the Google runtime; whether
+  `Authorization` must be covered by the signature; key rotation and recovery; root of trust; OD-1; OD-3; OD-8.

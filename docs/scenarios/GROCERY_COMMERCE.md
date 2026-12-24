@@ -27,6 +27,14 @@ Demonstrate a buyer agent and an independently operated seller agent completing 
 12. Market Agent pays Supplier Agent using a real USDC transfer in the selected live flow.
 13. An event timeline shows negotiation, policy evaluation, authorization, transaction, and order events.
 
+## Identity and security in the initial demo (planned, D-058)
+
+The Personal Agent is hosted in Google Cloud and uses Google Agent Identity; the Market Agent is hosted outside
+Google Cloud. Before each message the buyer checks the seller's live Agent Card, and every request carries an
+`AEN-Signature`. The demo shows the verified Google identity, the AEN Agent ID it maps to, and the signature
+result. A wrong subject, altered request or weakened card is refused and visibly recorded. Details:
+[Google Agent Identity](../architecture/GOOGLE_AGENT_IDENTITY.md).
+
 ## Economic policy
 
 For a 100 USDC sale, the initial demonstration policy allocates 20 USDC to procurement. The remaining 80 USDC has no finalized accounting allocation at this project stage.

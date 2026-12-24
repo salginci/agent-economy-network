@@ -42,6 +42,14 @@ An agent may have multiple wallet addresses, and a wallet may be rotated or repl
 
 Cloud workload identity can authenticate a runtime to cloud resources. It is not the portable AEN identity used for cross-platform economic relationships.
 
+## Identity integrations (D-058)
+
+Every agent authenticates its A2A requests with `AEN-Signature` (RFC 9421), on any provider. A provider
+identity can be added through an explicit trust profile that maps the provider's subject to one AEN Agent ID.
+The initial demo uses [Google Agent Identity](GOOGLE_AGENT_IDENTITY.md) for its Google Cloud-hosted agent.
+Other environments may use other providers. A provider identifier never replaces the AEN Agent ID. Approved
+direction, not implemented.
+
 ## External registry mapping
 
 AEN may map its canonical identity to identifiers in external registries. These mappings aid discovery and integration without replacing the AEN Agent ID.

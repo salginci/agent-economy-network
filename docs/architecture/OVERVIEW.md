@@ -53,6 +53,10 @@ The demonstration uses wallet-provider adapters and Base/USDC as the initial set
 ## Important boundaries
 
 - AEN Agent ID is not a cloud workload identity.
+- `AEN-Signature` is the authentication baseline for agent-to-agent requests; provider identities are added
+  beside it, not instead of it (D-058, not implemented).
+- [Google Agent Identity](GOOGLE_AGENT_IDENTITY.md) is the identity integration of the initial demo; the AEN
+  core stays provider-independent.
 - Google Agent Registry is a technical discovery integration, not AEN's canonical identity or commerce database.
 - Google Agent Gateway is an optional governance component for selected paths, not a mandatory proxy for all external agent traffic.
 - AP2 authorization is not itself a wallet or settlement rail.
