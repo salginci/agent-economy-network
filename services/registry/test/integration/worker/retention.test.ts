@@ -1,7 +1,10 @@
 // D-068: expired temporary records are removed in batches; active ones and permanent history stay.
 import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RateLimiter } from '../../../src/api/rateLimit.js';
+import { sweepExpiredChallenges } from '../../../src/worker/expirySweeper.js';
+import { reapExpiredLeases } from '../../../src/worker/leaseReaper.js';
 import { runRetention } from '../../../src/worker/retention.js';
 import { startPostgres, type TestDatabase } from '../../support/postgres.js';
 
@@ -68,5 +71,23 @@ describe('retention', () => {
       idempotencyRecords: 2,
     });
     await runRetention(db.pool);
+  });
+});
+
+describe('the application role (D-068)', () => {
+  it('is enough for the worker: retention, lease reaping and expiry sweeping', async () => {
+    const pool = new pg.Pool({
+      connectionString: db.connectionUri,
+      options: '-c role=aen_registry_app',
+    });
+    try {
+      await idempotency('-1 hour');
+      await keyChallenge('-2 days');
+      expect(await runRetention(pool)).toMatchObject({ idempotencyRecords: 1, keyChallenges: 1 });
+      await reapExpiredLeases(pool);
+      await sweepExpiredChallenges(pool);
+    } finally {
+      await pool.end();
+    }
   });
 });
