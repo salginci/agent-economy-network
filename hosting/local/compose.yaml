@@ -21,7 +21,7 @@ x-registry-env: &registry-env
   AEN_REGISTRY_PUBLIC_URL: ${AEN_REGISTRY_PUBLIC_URL:-https://registry.invalid}
 
 x-registry: &registry
-  image: aen/registry:local
+  image: ${AEN_IMAGE_PREFIX:-aen}/registry:local
   build: { context: ../.., dockerfile: hosting/Dockerfile, target: registry }
   environment: *registry-env
   init: true
@@ -71,6 +71,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?run ./init.sh}
       AEN_APP_DB_PASSWORD: ${AEN_APP_DB_PASSWORD:?run ./init.sh}
     volumes: ['./app-role.sql:/app-role.sql:ro']
+    tmpfs: [/var/lib/postgresql] # this client stores nothing; without this it leaves a volume behind
     command: ['psql', '-v', 'ON_ERROR_STOP=1', '-f', '/app-role.sql']
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -110,7 +111,7 @@ services:
 
   market:
     <<: *agent
-    image: aen/market:local
+    image: ${AEN_IMAGE_PREFIX:-aen}/market:local
     build: { context: ../.., dockerfile: hosting/Dockerfile, target: market }
     volumes:
       - ./config/market.env:/config/market.env:ro
@@ -119,7 +120,7 @@ services:
 
   personal:
     <<: *agent
-    image: aen/personal:local
+    image: ${AEN_IMAGE_PREFIX:-aen}/personal:local
     build: { context: ../.., dockerfile: hosting/Dockerfile, target: personal }
     volumes:
       - ./config/personal.env:/config/personal.env:ro
