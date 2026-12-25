@@ -1521,3 +1521,32 @@ registration metadata apart from key material and without secrets.
 **Unchanged:** D-055 §12 for the AEN agents (key file, mode 0600, never in environment, logs, events or a
 database), D-060 and the key lifecycle: no rotation, recovery or migration. A store whose key is not a file
 is an extension point only; using one for the AEN agents would need a decision amending §12.
+
+## D-068 — Developer preview hardening: fair budgets, retention and safe defaults
+**Status:** Implemented under the owner's remediation mandate of 2026-12-25. The parameter values are the
+implementer's choice and open to the owner's change. Amends D-064 (default of `AEN_AGENT_SIGNING_KEYS`) and
+D-065 (admission budgets; the Registry may now read forwarding headers from configured proxies).
+
+1. **Budgets are shared by owner and address prefix.** The Registry's key answer carries an opaque
+   `ownerGroup` (HMAC of the owner's issuer and subject under the cursor key). A receiver gives all agents of
+   one group one budget. IPv6 sources are counted per /64.
+2. **Part of each shared budget is reserved** (50%) for keys that have used little: a priority allowance of 6
+   requests, refilling at one per 5 s, per owner; 2, refilling at one per 30 s, per unverified source.
+3. **Unchanged:** every accepted request needs a fresh Registry lookup. A held key or group only sorts
+   requests into budgets; it never authorizes.
+4. **The mock sign-in is served on loopback only.** Startup fails otherwise.
+5. **New agents need a signing key by default.** `AEN_AGENT_SIGNING_KEYS=optional` is the explicit
+   compatibility setting; it changes nothing for agents already registered.
+6. **Trusted proxies are opt-in** for the Registry and SDK agents (`AEN_TRUSTED_PROXIES`); default none.
+7. **Retention:** the worker deletes rate buckets after 25 h, idempotency records and replay secrets at
+   expiry, and key challenges 24 h after expiry, in batches of 1000. Agents, keys, key events, lifecycle
+   events and verification attempts are kept.
+8. **Local hosting** runs the Registry as a non-superuser login holding only the migrations' role.
+
+**Rejected:** a central token issuer, proof of work, invitations and a shared limiter service (new protocol
+or infrastructure, out of preview scope).
+
+**Residual:** fairness is per owner, so it depends on owners being costly to create. About 20 owners active
+in the same instant, or about 70 owners at their sustained allowance, can use up the reserve. A flood from
+many addresses still blocks first contact. SEC-2 therefore stays a public-release blocker for anything
+beyond a local preview.

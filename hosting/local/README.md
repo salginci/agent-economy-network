@@ -28,7 +28,7 @@ password and the replay-secret key in it belong to that data.
 |---|---|---|---|
 | `registry-api` | `aen/registry` | `127.0.0.1:8080` | `GET /v1/agents?skillId=…` (reads the database) |
 | `registry-worker` | `aen/registry` | none | database connection only |
-| `migrate` | `aen/registry` | none | runs once, then exits |
+| `migrate`, `grant` | `aen/registry`, `postgres` | none | run once, then exit |
 | `postgres` | `postgres:18.7` | not published | `pg_isready` |
 
 | `market` | `aen/market` | `127.0.0.1:8081` | `GET /.well-known/agent-card.json` |
@@ -47,7 +47,8 @@ in `/data`), and `proxy-data` (certificates). Compose prefixes them with `aen-ho
 
 | Variable | Meaning |
 |---|---|
-| `POSTGRES_PASSWORD` | Database password, generated |
+| `POSTGRES_PASSWORD` | Database owner password, used by migrations only; generated |
+| `AEN_APP_DB_PASSWORD` | Password of `aen_app`, the non-superuser login the Registry runs as; generated |
 | `AEN_REPLAY_SECRET_KEYS`, `AEN_REPLAY_SECRET_ACTIVE_KEY_ID` | Encryption key for idempotent replays, generated |
 | `AEN_CURSOR_SIGNING_KEY` | Discovery cursor key, generated |
 | `AEN_AUTH_ISSUER_ALLOWLIST`, `AEN_AUTH_AUDIENCE`, `AEN_AUTH_JWKS_URL` | Your OIDC provider. The generated `.invalid` values reject every token |
@@ -55,7 +56,7 @@ in `/data`), and `proxy-data` (certificates). Compose prefixes them with `aen-ho
 | `REGISTRY_HOST`, `MARKET_HOST`, `PERSONAL_HOST`, `AEN_TLS` | Proxy profile only; see `Caddyfile` |
 
 The Registry also reads `AEN_ENVIRONMENT_PROFILE`, `AEN_HTTP_HOST`, `AEN_HTTP_PORT` and `DATABASE_URL`, set in
-`compose.yaml`.
+`compose.yaml`. After upgrading, run `./init.sh` again: it adds missing settings.
 
 `config/market.env`, `config/personal.env` (one per process, format as in
 `services/agents/config/*.example`): profile, Registry URL, listen address, and for the agents
@@ -87,8 +88,9 @@ needs real DNS names, public ports 80 and 443, and publicly trusted certificates
 - **Key rotation, recovery and signed origin changes** (parts of D-055 to D-062) are not implemented. A
   lost or compromised key means deactivating the agent and registering it again.
 - **Google Agent Identity** (D-058) is not integrated.
-- **Rate limits behind the proxy:** the Registry does not trust forwarded headers, so all clients behind
-  Caddy share one per-address limit.
-- **Database role:** the Registry connects as the database owner, not as a least-privilege role.
+- **Rate limits behind the proxy:** by default the Registry trusts no forwarded header, so all clients behind
+  Caddy share one per-address limit. To limit clients separately, set `AEN_TRUSTED_PROXIES` in `.env` to the
+  proxy's address on the `frontend` network (`docker compose ps -q proxy`, then `docker inspect`). Do not use
+  the whole network range: the agents are on it and could then claim any client address.
 - **Secrets** are environment variables and a local file. Use a secret store in the cloud.
 - **One instance of each service**; agent data is SQLite and needs a persistent disk.

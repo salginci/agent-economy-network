@@ -12,6 +12,10 @@ AEN is a research-driven, open-source live demonstration project exploring how a
 
 The immediate goal is to demonstrate these ideas working together in observable end-to-end scenarios. AEN is not currently focused on launching a commercial product.
 
+> **Experimental developer preview.** For running and studying on your own machine. It is **not**
+> production software or a hosted service, has had no independent security review and moves no money.
+> See [SECURITY.md](SECURITY.md).
+
 ## What works today
 
 | Capability | State |
@@ -23,7 +27,7 @@ The immediate goal is to demonstrate these ideas working together in observable 
 | Owner sign-in and DNS ownership proof in the local network | **SIMULATED**, development only |
 | Wallets, payments, USDC transfers on Base, x402, AP2 | **Planned. Not implemented** |
 | Node.js SDK and example Buyer and Seller agents, seller selection, status and deactivation | **Implemented** (installable from locally built tarballs; not published) |
-| Abuse limits on a seller: known callers keep a reserved allowance | **Implemented**; first contact is [not protected](docs/guides/BRING_YOUR_OWN_AGENT.md#5-your-security-responsibilities) from a distributed flood |
+| Abuse limits on a seller: budgets shared by owner, part reserved for quiet callers | **Implemented**, with [limits](docs/guides/BRING_YOUR_OWN_AGENT.md#5-your-security-responsibilities): many owners or many addresses can still crowd callers out |
 | SDKs in other languages | **Not available**; [protocol and test vectors](docs/protocol/AEN_A2A_PROTOCOL.md) only |
 | MCP tool access, spending limits and human approval, Supplier Agent | **Planned. Not implemented** |
 | Google Agent Identity | **Planned.** Not verified by any code yet |
@@ -31,6 +35,8 @@ The immediate goal is to demonstrate these ideas working together in observable 
 | Physical fulfillment and delivery | Not performed |
 
 ## What AEN aims to demonstrate
+
+These are goals, not features. The table above says what exists.
 
 - Persistent agent identities and independently controlled policies.
 - Discovery and interaction across separately operated agents.
@@ -66,7 +72,7 @@ The immediate goal is to demonstrate these ideas working together in observable 
 | Google Agent Registry | External technical discovery integration | Planned |
 | Google Agent Gateway | Optional traffic governance | Planned |
 | Base + USDC | On-chain settlement | Planned |
-| AEN SDK | Cloud-agnostic agent integration layer | Planned |
+| AEN SDK | Cloud-agnostic agent integration layer | Node.js SDK implemented, not published |
 
 AP2 authorization, x402 paid API access, and USDC settlement are distinct mechanisms. See the protocol notes in `docs/protocols/`.
 
@@ -103,6 +109,7 @@ A local reference implementation, not yet a public release. Code:
 - [TODO and demonstration roadmap](TODO.md)
 - [Known limitations and future work](docs/future-work/README.md)
 - [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## License
 

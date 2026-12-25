@@ -259,3 +259,11 @@ that is not a deployment to any environment. In `production` or
 replay-secret keys, the cursor signing key and a database URL. The startup guard refuses every
 local-only switch there (section 4). The `start:*` scripts and the tools in `tools/` are not a
 production deployment method.
+
+## Preview defaults (D-068)
+
+- `AEN_AGENT_SIGNING_KEYS` is `required` by default and needs `AEN_REGISTRY_PUBLIC_URL`; `optional` is for
+  old clients only.
+- `AEN_AUTH_MOCK_PRINCIPAL_ENABLED` works only with a loopback `AEN_HTTP_HOST`.
+- `AEN_TRUSTED_PROXIES` (default empty) names the proxies whose `X-Forwarded-For` is believed.
+- The worker removes expired temporary records; run it.

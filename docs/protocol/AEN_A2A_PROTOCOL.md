@@ -164,6 +164,9 @@ Check in this order, and change nothing on any failure: size (64 KiB); no repeat
 signed-request extension is activated (else JSON-RPC `-32008`); path and authority; signature syntax;
 times; target; `Content-Digest` over the raw bytes; admission limits; **a fresh, uncached**
 `GET /v1/agents/{caller}/signing-key`; key ID and algorithm match; signature; then store the nonce durably.
+
+The key answer may carry `ownerGroup`, an opaque string shared by all agents of one owner. A receiver may use
+it only to divide its own capacity, never to authorize.
 Commit no state change more than 10 seconds after that lookup began.
 
 | Status | Meaning | Sender does |

@@ -4,7 +4,7 @@
 production-grade key management.
 
 **Scope:** the Registry, the Market and Personal Agents, and agents built on `packages/agent-sdk`, at
-Feature 006 (D-064 to D-067). **Status:** written by the implementer to prepare a review. **No
+Feature 007 (D-064 to D-068). **Status:** written by the implementer to prepare a review. **No
 independent security review has taken place.** No penetration test or load test has been run. There are no
 payments and no hosted deployment, so neither is assessed.
 
@@ -18,7 +18,7 @@ ability to serve its callers; the Registry's availability; the logs' and stores'
 | Boundary | Trusted for | Not trusted for |
 |---|---|---|
 | Registry → agents | Which key and card belong to an Agent ID, and whether it is ACTIVE | It is never in the message path |
-| Caller → receiver | Nothing until the signature verifies | Source address headers, Agent ID claims, message content |
+| Caller → receiver | Nothing until the signature verifies | Source address headers (except from a configured proxy), Agent ID claims, message content |
 | Owner → Registry | What the OIDC token says (**simulated** locally) | A caller-supplied owner ID |
 | Domain → Registry | Control shown by a DNS TXT record (**simulated** locally) | Anything about who operates it |
 
@@ -29,8 +29,8 @@ Evidence names test files; `SDK` is `packages/agent-sdk/test`, `AG` is `services
 
 | # | Threat | Mitigation | Evidence | Residual risk |
 |---|---|---|---|---|
-| T1 | **Registry abuse through a receiver:** unsigned requests make it spend its lookup allowance | Unverified lookups limited per source (10, 2/s) and in total (20, 4/s); in-flight caps; refusals cause no lookup | AG `security/lookupAbuse`; SDK `receiver` | Each receiver is bounded, many receivers or direct traffic to the Registry are not. Registry limits are per source address; a distributed flood of the Registry itself is not addressed |
-| T2 | **First-contact flooding** keeps a new caller out | Known callers have a separate budget. One source can take only half the unknown budget | SDK `receiver` ("accepted limitation…", "one flooding address leaves room…"); AG `lookupAbuse` | **Open. Public-release blocker.** Two or more addresses, or one shared with the attacker, block any caller not seen in the last 15 minutes, and every caller after a restart |
+| T1 | **Registry abuse through a receiver:** unsigned requests make it spend its lookup allowance | Unverified lookups limited per source (10, 2/s) and in total (20, 4/s), part reserved for quiet sources; in-flight caps; refusals cause no lookup | AG `security/lookupAbuse`; SDK `receiver` | Each receiver is bounded; many receivers or direct traffic to the Registry are not. Registry limits are per source address; a distributed flood of the Registry itself is not addressed |
+| T2 | **First-contact flooding** keeps a new caller out | Separate budget for known callers; half the unknown budget reserved for sources that have used little; an IPv6 /64 is one source | SDK `receiver` ("a first contact gets through…", "residual risk: a flood from many addresses…") | **Reduced, still open.** A flood from many addresses, or from the caller's own address, blocks first contact, including after a restart or 15 idle minutes. **Public-release blocker** |
 | T3 | **Forged or altered request** | RFC 9421 over method, target, body digest and both Agent IDs; `ecdsa-p256-sha256`; target built from configuration | AG `security/marketAuth`; SDK `protocolVectors` | The SDK is the only implementation run against the vectors |
 | T4 | **Revoked or deactivated key still accepted** | Fresh Registry lookup for every accepted request; 10 s commit window; a held key never authorizes | SDK `receiver` ("revoked caller…", "no longer ACTIVE…"); AG `integration/sdkInterop` | A request whose lookup preceded the revocation may commit within 10 s. A stolen key works until the owner deactivates |
 | T5 | **Replay** | Nonce stored durably before dispatch; 60 s lifetime, 5 s skew; identical in-flight copies refused; `messageId` idempotency | AG `security/marketAuth` ("replay"), `integration/orderIdempotency`; SDK `receiver` | Replay protection is per instance: two instances for one Agent ID would each accept a copy. Losing the nonce file reopens a 65 s window |
@@ -45,6 +45,11 @@ Evidence names test files; `SDK` is `packages/agent-sdk/test`, `AG` is `services
 | T14 | **Key or credential leakage** | Owner-only files; git-ignore rules; redacted secrets type | AG `unit/keyFile`, `security/secrets`; SDK `persistence`, `agentHome` | Keys are unencrypted on disk: any process of the same user can sign as the agent. No KMS store exists. A consumer can still log its own secrets |
 | T15 | **Key or registration file tampering and races** (`fileKeyStore` and registration) | Atomic create without replace; links, other owners and open directories refused; registration lock; a damaged record is an error | SDK `persistence`, `agentHome` | A process of the same user can replace files. A crash can leave a lock or a temporary key file |
 | T16 | **Weaker checks on the legacy key path** (D-055 `loadOrCreateKey`, used by the Personal and Market Agents and exported by the SDK) | Created atomically, mode 0600, never overwritten; a group- or world-readable file is refused | AG `unit/keyFile`; SDK `persistence` | **Weaker than `fileKeyStore`:** follows symbolic links, checks neither the file’s owner nor its directory, leaves an existing directory’s permissions as they are, and accepts any configured path. Whoever can write that directory can swap the key. New applications should use `fileKeyStore` |
+| T17 | **Registered callers monopolize the budget** of known callers | All agents of one owner share one budget (2/s); half the total is reserved for owners that have used little | SDK `receiver` ("registered callers cannot take the whole budget") | Fairness is per owner. About 20 owners active at once, or about 70 at their sustained allowance, use up the reserve. A quiet caller is guaranteed only one request per 5 s (burst 6) |
+| T18 | **Temporary records grow without limit** | The worker deletes expired records in batches; capped request logs | REG `integration/worker/retention` | Cleanup needs the worker running. Lifecycle events, verification attempts, agent stores and audit events have no retention limit |
+| T19 | **Shared limit behind a proxy:** all clients of a proxied Registry share one allowance | `AEN_TRUSTED_PROXIES` (opt-in) | REG `unit/config/startupGuard`; SDK `receiver` (proxy cases) | Unset behind a proxy, one client can exhaust everyone's allowance. The Registry's proxy path has no end-to-end test behind a real proxy |
+| T20 | **Responses are not signed; the Registry is the root of trust** | TLS outside loopback; verified origins | — | A compromised Registry or TLS terminator can impersonate any agent |
+
 
 ## 4. SDK consumer responsibilities
 
@@ -57,18 +62,21 @@ The SDK does **not** do these. An application that skips them is exposed even th
    authorization.
 4. Keep business state and the `MessageStore` durable, and commit a change with its answer.
 5. Treat names and text from counterparts as untrusted data.
-6. Run one instance per Agent ID; configure `trustedProxies` correctly; serve over TLS beyond loopback.
+6. Run one instance per Agent ID; set `AEN_TRUSTED_PROXIES` to your own proxy and nothing wider; serve over TLS beyond loopback.
 7. Call `assertFresh()` before committing slow work.
 
 ## 5. Public-release blockers from this model
 
 - **SEC-2 / T2**, first-contact flooding.
+- **T17**, owner-level fairness without a cost for creating owners.
+- T16 and T20; key rotation and recovery.
 - T11 and T12 if anything but a local preview is offered: real owner sign-in and domain proof are unproven.
 - An independent review of this model and the code.
 
 ## 6. Questions for a reviewer
 
 - Is a 10-second commit window after the key lookup acceptable?
+- Are the reserve and allowance values of D-068 right?
 - Which first-contact defence fits: per-caller invitation, proof of work, Registry-issued short-lived
   assertions, or network-level filtering?
 - Should the Registry limit key lookups per receiver identity, not per source address?

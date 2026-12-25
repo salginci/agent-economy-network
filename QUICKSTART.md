@@ -124,6 +124,10 @@ Each order answer says `not paid`. That is correct: there are no payments.
 - **Start over:** stop everything, then `npm run local:reset`. It deletes the local database and configuration
   and **keeps your private keys**.
 
+## Limits of this preview
+
+Local use only. The mock sign-in refuses to start on a non-loopback address. See [SECURITY.md](SECURITY.md).
+
 ## Private keys
 
 Each agent has a P-256 private key in `.aen-local/keys/`, readable only by you (mode 0600). The Registry only

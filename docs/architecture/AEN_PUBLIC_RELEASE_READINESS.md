@@ -8,7 +8,16 @@
 > register and verify only (no status or deactivate command). The rest of this audit describes `89c992e`, before
 > those changes. SEC-2 and REL-1 remain release blockers.
 
-> **Update, 2026-12-24 (M2, approved by the owner; D-065, uncommitted at the time of writing):**
+> **Update, 2026-12-25 (D-068):** developer preview hardening. SEC-2 is reduced further and **stays open**.
+> Owner actions still needed before the branch is presented publicly:
+> 1. Review and merge into `main`, which is stale.
+> 2. `LICENSE` holds only the Apache 2.0 *notice*, not the licence text. If Apache 2.0 is intended, replace it
+>    with the full text from <https://www.apache.org/licenses/LICENSE-2.0.txt>. Left unchanged here.
+> 3. Enable GitHub private vulnerability reporting.
+> 4. Claim the `@aen` npm scope or rename the packages before anything is published.
+> 5. Older commits carry a personal email address in public history. History was not rewritten.
+
+> **Update, 2026-12-24 (M2, approved by the owner; D-065, committed):**
 >
 > - **SEC-2 (public-release blocker, D-066):** reproduced by a test, then bounded. Callers a seller already knows keep communicating during a
 >   flood, and the seller's Registry allowance survives. **Still open:** first contact (a new caller, or any

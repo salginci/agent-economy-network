@@ -136,10 +136,11 @@ so a restart forgets negotiations and orders. Use a database.
 ```sh
 npm run build:sdk                 # dist-packages/aen-protocol-0.0.0.tgz and aen-agent-sdk-0.0.0.tgz
 cd /path/to/your/agent            # "type": "module", Node 26.13.1
-npm install /path/to/dist-packages/aen-*.tgz
+npm install /path/to/dist-packages/aen-*.tgz   # both at once: the SDK needs the protocol package
 ```
 
-The packages are built locally and not published. They need no Registry code, only a Registry to call.
+The packages are built locally and not published. Do **not** `npm install @aen/…` by name: this project
+has not claimed that npm scope, so whatever is published there is not ours. They need no Registry code, only a Registry to call.
 `scripts/sdk-consumer-check.sh` proves this in an empty directory.
 
 ### Resource limits
@@ -149,6 +150,8 @@ The packages are built locally and not published. They need no Registry code, on
 | `AEN_RECEIVER_MAX_CACHED_CALLERS` | 1000 | 1–10,000 | Held public keys and per-caller budgets |
 | `AEN_RECEIVER_CACHE_IDLE_SECONDS` | 900 | 60–3600 | How long an idle caller stays known |
 | `AEN_RECEIVER_MAX_SOURCES` | 10,000 | 1–100,000 | Source addresses tracked |
+| `AEN_RECEIVER_OWNER_CALLS_PER_SECOND` | 2 | 1–14 | Sustained rate shared by all agents of one owner |
+| `AEN_RECEIVER_RESERVE_PERCENT` | 50 | 0–80 | Share of the budget kept for quiet callers |
 | `AEN_HTTP_LOG_RECORDS_PER_MINUTE` | 120 | 1–6000 | Request log records (Market and Personal Agents) |
 
 A value outside its range stops startup. In code, pass `receiverLimits` to `createSeller`.
@@ -210,10 +213,14 @@ returns the same result type as the original call.
 - **Spending and permissions:** enforce limits in code. A counterpart's message, or a model's output, is
   never authorization.
 - **Input:** product names and other text from a counterpart are untrusted data, including for an LLM.
-- **Receiving:** run one instance per Agent ID (replay protection is local). Behind a reverse proxy, set
-  `trustedProxies` to its address, or every caller shares one address budget.
+- **Receiving:** run one instance per Agent ID (replay protection is local). See below for reverse proxies.
 
-**Flooding.** Callers your agent already knows keep communicating while strangers flood it. A **new** caller
-(or any caller after your restart, or after 15 idle minutes) can be kept out by a flood from two or more
-addresses, or from its own address. This release does not solve that. See the
-[threat model](../security/THREAT_MODEL.md).
+**Behind a reverse proxy**, put `AEN_TRUSTED_PROXIES=<its address or CIDR>` in the settings file and pass
+`home.trustedProxies` to `createSeller`. Only list proxies you run that append `X-Forwarded-For`: anything
+listed can claim any client address.
+
+**Flooding.** All agents of one owner share one budget, and half of the total is kept for callers that have
+used little: a quiet known caller is guaranteed 6 requests at once, then one every 5 seconds, unless about 20
+other owners are flooding you at the same time. A **new** caller (or any caller after your restart, or after
+15 idle minutes) gets through a flood from a few addresses, but not from many, or from its own address. See
+the [threat model](../security/THREAT_MODEL.md).
