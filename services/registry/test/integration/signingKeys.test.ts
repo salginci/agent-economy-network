@@ -222,7 +222,13 @@ describe('the key of an agent', () => {
       algorithm: 'ecdsa-p256-sha256',
       publicKey: publicJwkOf(a.key),
       status: 'ACTIVE',
+      ownerGroup: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
     });
+    // The group follows the owner and names neither the issuer nor the subject (D-068).
+    const group = async (id: string) => (await lookup(id)).json().ownerGroup as string;
+    expect(await group((await registerActive('heidi')).agentId)).toBe(await group(a.agentId));
+    expect(await group((await registerActive('ivan')).agentId)).not.toBe(await group(a.agentId));
+    expect(found.body).not.toContain('heidi');
     await expect(
       db.pool.query('DELETE FROM agent_signing_key WHERE key_id = $1', [a.keyId]),
     ).rejects.toThrow(/permanent/);

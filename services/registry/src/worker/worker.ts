@@ -9,6 +9,7 @@ import {
   type ExecutionResult,
 } from './executeAttempt.js';
 import { reapExpiredLeases } from './leaseReaper.js';
+import { runRetention } from './retention.js';
 import { sweepExpiredChallenges } from './expirySweeper.js';
 
 export interface WorkerOptions {
@@ -24,6 +25,7 @@ export class VerificationWorker {
   private timer: NodeJS.Timeout | undefined;
   private maintenance: NodeJS.Timeout | undefined;
   private stopping = false;
+  private retaining: Promise<void> | undefined;
   public readonly concurrency: number;
   public readonly leaseMs: number;
 
@@ -105,13 +107,24 @@ export class VerificationWorker {
     this.maintenance = setInterval(() => {
       void reapExpiredLeases(this.deps.pool).catch(() => undefined);
       void sweepExpiredChallenges(this.deps.pool).catch(() => undefined);
+      this.retain();
     }, this.options.maintenanceIntervalMs ?? 10_000);
+    this.retain();
+  }
+
+  /** One retention run at a time; a failure is logged and tried again on the next tick. */
+  private retain(): void {
+    if (this.retaining !== undefined) return;
+    this.retaining = runRetention(this.deps.pool)
+      .then(() => undefined)
+      .catch((error: unknown) => this.deps.logger?.error({ err: error }, 'retention failed'))
+      .finally(() => (this.retaining = undefined));
   }
 
   public async stop(): Promise<void> {
     this.stopping = true;
     if (this.timer) clearTimeout(this.timer);
     if (this.maintenance) clearInterval(this.maintenance);
-    await Promise.allSettled(this.running.values());
+    await Promise.allSettled([...this.running.values(), this.retaining]);
   }
 }

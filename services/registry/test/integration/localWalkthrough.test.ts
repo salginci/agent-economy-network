@@ -44,6 +44,8 @@ beforeAll(async () => {
     AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
     AEN_AUTH_MOCK_PRINCIPAL_ENABLED: 'true',
     AEN_DNS_SIMULATED_ENABLED: 'true',
+    // This walkthrough registers without a key (Feature 001); signing keys have their own tests.
+    AEN_AGENT_SIGNING_KEYS: 'optional',
     DATABASE_URL: db.connectionUri,
     AEN_REPLAY_SECRET_KEYS: `local1:${randomBytes(32).toString('base64')}`,
     AEN_REPLAY_SECRET_ACTIVE_KEY_ID: 'local1',

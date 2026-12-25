@@ -126,3 +126,31 @@ describe('startup guard', () => {
     }
   });
 });
+
+describe('simulated sign-in stays on loopback (D-068)', () => {
+  const local = (overrides: Env) =>
+    loadConfig({
+      AEN_ENVIRONMENT_PROFILE: 'local',
+      AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
+      AEN_AUTH_MOCK_PRINCIPAL_ENABLED: 'true',
+      ...overrides,
+    });
+
+  it.each(['127.0.0.1', '::1', 'localhost'])('allows %s', (host) => {
+    expect(startupRefusalReasons(local({ AEN_HTTP_HOST: host }))).toEqual([]);
+  });
+
+  it.each(['0.0.0.0', '::', '192.168.1.10', '127.evil.example'])('refuses %s', (host) => {
+    expect(() => assertStartupAllowed(local({ AEN_HTTP_HOST: host }))).toThrow(/loopback/);
+  });
+
+  it('requires signing keys unless the old behaviour is asked for', () => {
+    expect(loadConfig({}).agentSigningKeys).toBe('required');
+    expect(loadConfig({ AEN_AGENT_SIGNING_KEYS: 'optional' }).agentSigningKeys).toBe('optional');
+  });
+
+  it('trusts no proxy by default and refuses a bad entry', () => {
+    expect(loadConfig({}).trustedProxies).toEqual([]);
+    expect(() => loadConfig({ AEN_TRUSTED_PROXIES: '0.0.0.0/0' })).toThrow(ConfigError);
+  });
+});

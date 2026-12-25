@@ -56,6 +56,20 @@ export function hashSubject(subject: string): string {
   return createHash('sha256').update(subject, 'utf8').digest('hex').slice(0, 40);
 }
 
+/** Deletes at most `limit` buckets whose window started before `cutoff`. */
+export async function pruneRateBuckets(
+  client: Queryable,
+  cutoff: Date,
+  limit: number | null = null,
+): Promise<number> {
+  const result = await client.query(
+    `DELETE FROM rate_limit_bucket WHERE ctid = ANY(ARRAY(
+       SELECT ctid FROM rate_limit_bucket WHERE window_start < $1 LIMIT $2))`,
+    [cutoff, limit],
+  );
+  return result.rowCount ?? 0;
+}
+
 export class RateLimiter {
   private readonly policies: RatePolicies;
   private readonly metrics: Metrics | undefined;
@@ -114,9 +128,6 @@ export class RateLimiter {
   /** Deletes buckets whose window ended more than `graceSeconds` ago (longest window is 24 h). */
   public async prune(client: Queryable, graceSeconds = 86_400): Promise<number> {
     const cutoff = new Date(this.now().getTime() - (86_400 + graceSeconds) * 1000);
-    const result = await client.query('DELETE FROM rate_limit_bucket WHERE window_start < $1', [
-      cutoff,
-    ]);
-    return result.rowCount ?? 0;
+    return pruneRateBuckets(client, cutoff);
   }
 }

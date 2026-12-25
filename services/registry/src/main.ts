@@ -8,6 +8,8 @@ import { loadConfig, type Env, type RegistryConfig } from './config/config.js';
 import { assertStartupAllowed, simulationNotices } from './config/startupGuard.js';
 import { IdempotencyService } from './api/idempotency.js';
 import { RateLimiter } from './api/rateLimit.js';
+import { createClientKey } from './api/clientAddress.js';
+import { REQUEST_LOG_RECORDS_PER_MINUTE } from '@aen/protocol/logBudget';
 import { registerFeatureRoutes } from './api/routes/index.js';
 import { buildServer } from './api/server.js';
 import { createReplaySecretCipher } from './crypto/replaySecret.js';
@@ -52,10 +54,16 @@ export async function createApiServer(
   if (config.cursorSigningKey === undefined) throw new Error('AEN_CURSOR_SIGNING_KEY is required');
   const logger = options.logger ?? createLogger({ level: config.logLevel });
   for (const notice of simulationNotices(config)) logger.warn(notice);
-  if (config.publicOrigin === undefined)
+  if (config.publicOrigin === undefined) {
+    if (config.agentSigningKeys === 'required')
+      throw new Error(
+        'AEN_REGISTRY_PUBLIC_URL is required: new agents must register a signing key. ' +
+          '(AEN_AGENT_SIGNING_KEYS=optional keeps keyless registration for old clients.)',
+      );
     logger.warn(
       'AEN_REGISTRY_PUBLIC_URL is not set: agents cannot register signing keys until it is',
     );
+  }
   // Fails fast if the vendored IANA snapshot was modified (FR-023).
   const specialUseRegistry = loadSpecialUseRegistry();
   const pool = createApiPool(config.databaseUrl, logger);
@@ -70,10 +78,12 @@ export async function createApiServer(
     cursorSigningKey: config.cursorSigningKey,
     metrics,
     signingKeys: config.agentSigningKeys,
+    clientKey: createClientKey(config.trustedProxies),
     ...(config.publicOrigin !== undefined ? { registryOrigin: config.publicOrigin } : {}),
   };
   const server = await buildServer({
     logger,
+    logRecordsPerMinute: REQUEST_LOG_RECORDS_PER_MINUTE,
     principalVerifier: createPrincipalVerifier(config),
     registerRoutes: (app) => registerFeatureRoutes(app, routeDeps),
   });

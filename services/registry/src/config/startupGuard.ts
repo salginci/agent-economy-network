@@ -1,6 +1,7 @@
 // Startup guard (T010; R-12, FR-022, C-001, Constitution VIII).
 // Refuses to start a production or staging process with any local-only switch enabled, and refuses
 // to start a production-like process without the configuration it needs.
+import { isIPv4 } from 'node:net';
 import { isProductionLike, type RegistryConfig } from './config.js';
 
 export class StartupRefusedError extends Error {
@@ -31,8 +32,16 @@ export function startupRefusalReasons(config: RegistryConfig): string[] {
     if (config.cursorSigningKey === undefined) reasons.push('no cursor signing key is configured');
     if (config.databaseUrl === undefined) reasons.push('no database URL is configured');
   }
+  // D-068: the simulated sign-in lets any caller claim any owner, so it is served on loopback only.
+  if (config.mockPrincipalEnabled && !isLoopbackHost(config.http.host))
+    reasons.push(
+      'the mock principal adapter is enabled and AEN_HTTP_HOST is not a loopback address (use 127.0.0.1, ::1 or localhost)',
+    );
   return reasons;
 }
+
+const isLoopbackHost = (host: string): boolean =>
+  host === 'localhost' || host === '::1' || (isIPv4(host) && host.startsWith('127.'));
 
 /** One line per simulation that is switched on, for the start-up log. Empty in production. */
 export function simulationNotices(config: RegistryConfig): string[] {

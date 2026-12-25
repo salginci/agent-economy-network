@@ -9,6 +9,7 @@ import {
   resolveProfile,
   type EnvironmentProfile,
 } from '@aen/protocol/profile';
+import { createSourceResolver } from '@aen/protocol/sourceAddress';
 export { ENVIRONMENT_PROFILES, isProductionLike, resolveProfile, type EnvironmentProfile };
 export class ConfigError extends Error {
   public constructor(message: string) {
@@ -41,6 +42,8 @@ export interface RegistryConfig {
   readonly cursorSigningKey: Buffer | undefined;
   /** AEN_AGENT_SIGNING_KEYS (D-064). */
   readonly agentSigningKeys: 'optional' | 'required';
+  /** AEN_TRUSTED_PROXIES: proxies whose X-Forwarded-For names the client. Default none. */
+  readonly trustedProxies?: readonly string[];
   /** AEN_REGISTRY_PUBLIC_URL: this Registry's own origin, named in key proofs. */
   readonly publicOrigin: string | undefined;
 }
@@ -88,7 +91,7 @@ function parseReplaySecretKeys(env: Env): ReplaySecretKeyConfig | undefined {
 }
 
 function parseSigningKeys(env: Env): 'optional' | 'required' {
-  const value = env['AEN_AGENT_SIGNING_KEYS']?.trim() || 'optional';
+  const value = env['AEN_AGENT_SIGNING_KEYS']?.trim() || 'required';
   if (value !== 'optional' && value !== 'required')
     throw new ConfigError('AEN_AGENT_SIGNING_KEYS must be "optional" or "required"');
   return value;
@@ -114,6 +117,19 @@ function parsePublicOrigin(env: Env, profile: EnvironmentProfile): string | unde
   return url.origin;
 }
 
+function parseTrustedProxies(env: Env): string[] {
+  const list = (env['AEN_TRUSTED_PROXIES'] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  try {
+    createSourceResolver(list);
+  } catch (error) {
+    throw new ConfigError(`AEN_TRUSTED_PROXIES: ${(error as Error).message}`);
+  }
+  return list;
+}
+
 function parsePort(env: Env): number {
   const raw = env['AEN_HTTP_PORT'] ?? '8080';
   const port = Number(raw);
@@ -136,11 +152,13 @@ export function loadConfig(env: Env): RegistryConfig {
   const agentSigningKeys = parseSigningKeys(env);
   const profile = resolveProfile(env['AEN_ENVIRONMENT_PROFILE']);
   const publicOrigin = parsePublicOrigin(env, profile);
-  if (agentSigningKeys === 'required' && publicOrigin === undefined)
+  // Only an explicit setting fails here: the worker needs no public URL. The API checks the default.
+  if (env['AEN_AGENT_SIGNING_KEYS']?.trim() === 'required' && publicOrigin === undefined)
     throw new ConfigError('AEN_REGISTRY_PUBLIC_URL is required when signing keys are required');
   return {
     agentSigningKeys,
     publicOrigin,
+    trustedProxies: parseTrustedProxies(env),
     profile,
     localDevelopmentEnabled: parseBoolean(env, 'AEN_LOCAL_DEVELOPMENT_ENABLED'),
     mockPrincipalEnabled: parseBoolean(env, 'AEN_AUTH_MOCK_PRINCIPAL_ENABLED'),

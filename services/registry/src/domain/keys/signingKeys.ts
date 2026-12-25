@@ -242,13 +242,15 @@ export interface PublicSigningKey {
 export async function findActiveSigningKey(
   client: Queryable,
   agentId: string,
-): Promise<PublicSigningKey | null> {
+): Promise<(PublicSigningKey & { ownerIssuer: string; ownerSubject: string }) | null> {
   const { rows } = await client.query<{
     key_id: string;
     algorithm: string;
     public_key_jwk: PublicJwk;
+    owner_issuer: string;
+    owner_subject: string;
   }>(
-    `SELECT k.key_id, k.algorithm, k.public_key_jwk
+    `SELECT k.key_id, k.algorithm, k.public_key_jwk, a.owner_issuer, a.owner_subject
        FROM agent a JOIN agent_signing_key k ON k.agent_id = a.agent_id AND k.status = 'ACTIVE'
       WHERE a.agent_id = $1 AND a.status = 'ACTIVE'`,
     [agentId],
@@ -262,5 +264,7 @@ export async function findActiveSigningKey(
     algorithm: row.algorithm,
     publicKey: { kty, crv, x, y },
     status: 'ACTIVE',
+    ownerIssuer: row.owner_issuer,
+    ownerSubject: row.owner_subject,
   };
 }

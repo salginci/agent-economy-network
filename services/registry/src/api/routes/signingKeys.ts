@@ -1,5 +1,6 @@
 // POST /v1/agents/registration-challenges (owner) and GET /v1/agents/{agentId}/signing-key (public;
 // contracts/openapi.yaml `createRegistrationChallenge`, `getAgentSigningKey`; D-064).
+import { createHmac } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { parseAgentId } from '../../domain/ids.js';
@@ -8,6 +9,7 @@ import {
   issueRegistrationChallenge,
   type ChallengeDependencies,
 } from '../../domain/keys/signingKeys.js';
+import { directClientKey, type ClientKey } from '../clientAddress.js';
 import { ProblemError } from '../problems.js';
 import type { RateLimiter } from '../rateLimit.js';
 
@@ -36,21 +38,46 @@ export function registerRegistrationChallengeRoute(
   );
 }
 
+/**
+ * The same opaque value for every agent of one owner, so a receiver can share one budget among them
+ * (D-068). It is keyed with a Registry secret and reveals nothing about the owner except which agents
+ * share it.
+ */
+export function ownerGroupOf(secret: Buffer, issuer: string, subject: string): string {
+  return createHmac('sha256', secret)
+    .update(`aen-owner-group\n${JSON.stringify([issuer, subject])}`)
+    .digest('base64url')
+    .slice(0, 22);
+}
+
 export function registerSigningKeyRoute(
   app: FastifyInstance,
-  deps: { readonly pool: pg.Pool; readonly rateLimiter: RateLimiter },
+  deps: {
+    readonly pool: pg.Pool;
+    readonly rateLimiter: RateLimiter;
+    readonly cursorSigningKey: Buffer;
+    readonly clientKey?: ClientKey;
+  },
 ): void {
   app.get<{ Params: { agentId: string } }>(
     '/v1/agents/:agentId/signing-key',
     { config: { auth: 'public' } },
     async (request, reply) => {
       // Its own budget, never shared with discovery (H-07).
-      await deps.rateLimiter.enforce(deps.pool, 'key_resolution_ip', request.ip);
+      await deps.rateLimiter.enforce(
+        deps.pool,
+        'key_resolution_ip',
+        (deps.clientKey ?? directClientKey)(request),
+      );
       const agentId = parseAgentId(request.params.agentId);
       const key = agentId === null ? null : await findActiveSigningKey(deps.pool, agentId);
       reply.header('cache-control', 'no-store');
       if (key === null) throw new ProblemError('NOT_FOUND');
-      return key;
+      const { ownerIssuer, ownerSubject, ...view } = key;
+      return {
+        ...view,
+        ownerGroup: ownerGroupOf(deps.cursorSigningKey, ownerIssuer, ownerSubject),
+      };
     },
   );
 }
