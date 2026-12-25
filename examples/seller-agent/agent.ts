@@ -12,6 +12,7 @@ import {
 } from '@aen/agent-sdk';
 import path from 'node:path';
 import { handlers, setSellerId } from './shop.js';
+import { memoryMessageStore } from './messages.js';
 
 // AEN_AGENT_SETTINGS names another settings file, so that one copy of the code can run several agents.
 const home = loadAgentHome(
@@ -24,16 +25,13 @@ const say = (line: string) => process.stdout.write(`${line}\n`);
 async function serve(): Promise<void> {
   const { agentId } = await agentCredentials(home);
   setSellerId(agentId);
-  const answered = new Map<string, { digest: string; result: unknown }>();
-  const messages: MessageStore = {
-    get: (caller, messageId) => answered.get(`${caller} ${messageId}`),
-    put: (caller, messageId, entry) => void answered.set(`${caller} ${messageId}`, entry),
-  };
+  const messages: MessageStore = memoryMessageStore();
   const seller = createSeller({
     agentId,
     agentOrigin: home.origin,
     registry: home.registry,
     receiverLimits: home.receiverLimits,
+    trustedProxies: home.trustedProxies,
     nonces: openNonceStore(home.noncePath),
     handlers,
     messages,

@@ -36,6 +36,25 @@ interface Negotiation {
 const byTask = new Map<string, Negotiation>();
 const byId = new Map<string, Negotiation>();
 
+/** Bounds on the example's memory. A negotiation with a placed order is never dropped. */
+export const MAX_NEGOTIATIONS = 1000;
+export const MAX_NEGOTIATIONS_PER_BUYER = 20;
+
+/** Makes room for one more negotiation of `buyer`, dropping the oldest without an order. */
+function makeRoom(buyer: string): void {
+  const drop = (n: Negotiation) => {
+    byTask.delete(n.taskId);
+    byId.delete(n.negotiationId);
+  };
+  const oldest = (list: Negotiation[]) => list.find((n) => n.order === undefined);
+  const own = [...byTask.values()].filter((n) => n.buyer === buyer);
+  const full = own.length >= MAX_NEGOTIATIONS_PER_BUYER;
+  if (!full && byTask.size < MAX_NEGOTIATIONS) return;
+  const victim = oldest(full ? own : [...byTask.values()]);
+  if (victim === undefined) throw rpcErrors.internal();
+  drop(victim);
+}
+
 const envelope = (negotiationId: string) =>
   ({ contract: 'aen.negotiation', version: '1.0', negotiationId, truthLabel: 'LIVE' }) as const;
 
@@ -119,6 +138,7 @@ export const handlers: SellerHandlers = {
         quantity: payload.quantity,
         round: 0,
       };
+      makeRoom(callerAgentId);
       const n: Negotiation = {
         ...base,
         payload:
