@@ -15,7 +15,7 @@ This feature adds no commerce behaviour, payment or new protocol.
 | HR-06 | The Registry API and cleanup work with the application database role | Registry suite (`support/registryApp`), retention test |
 | HR-07 | Mock sign-in on a non-loopback address refuses to start | Registry `unit/config/startupGuard` |
 | HR-08 | Signing keys are required by default, with an explicit `optional` setting | Registry `unit/config/startupGuard`, `integration/signingKeys` |
-| HR-09 | Forwarding headers are read only from configured proxies | SDK `receiver`, `agentHome`; Registry `unit/config/startupGuard` |
+| HR-09 | Forwarding headers are read only from configured proxies | SDK `receiver`, `agentHome`; Registry `unit/config/startupGuard`, `unit/api/clientAddress` |
 | HR-10 | A packaged consumer installs from the two tarballs alone | `scripts/sdk-consumer-check.sh` |
 | HR-11 | The hosted-style Compose stack builds, is healthy and keeps its data | `scripts/compose-check.sh` |
 
