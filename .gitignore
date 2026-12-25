@@ -16,3 +16,9 @@ node_modules/
 /services/agents/data/
 # Locally built SDK tarballs (npm run build:sdk).
 dist-packages/
+
+# Environment files hold credentials; only the examples are committed.
+.env
+.env.*
+!.env.example
+!*.env.example

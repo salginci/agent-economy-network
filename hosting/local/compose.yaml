@@ -6,7 +6,8 @@ x-registry-env: &registry-env
   AEN_ENVIRONMENT_PROFILE: production
   AEN_HTTP_HOST: 0.0.0.0
   AEN_HTTP_PORT: '8080'
-  DATABASE_URL: postgres://aen:${POSTGRES_PASSWORD:?run ./init.sh}@postgres:5432/aen_registry
+  # The application login has no rights beyond those the migrations grant to aen_registry_app.
+  DATABASE_URL: postgres://aen_app:${AEN_APP_DB_PASSWORD:?run ./init.sh}@postgres:5432/aen_registry
   AEN_AUTH_ISSUER_ALLOWLIST: ${AEN_AUTH_ISSUER_ALLOWLIST:?set in .env}
   AEN_AUTH_AUDIENCE: ${AEN_AUTH_AUDIENCE:?set in .env}
   AEN_AUTH_JWKS_URL: ${AEN_AUTH_JWKS_URL:?set in .env}
@@ -15,6 +16,8 @@ x-registry-env: &registry-env
   AEN_CURSOR_SIGNING_KEY: ${AEN_CURSOR_SIGNING_KEY:?run ./init.sh}
   # Registration needs a signing key and proof of possession (D-064).
   AEN_AGENT_SIGNING_KEYS: required
+  # Empty trusts no proxy. See README.md before setting it.
+  AEN_TRUSTED_PROXIES: ${AEN_TRUSTED_PROXIES:-}
   AEN_REGISTRY_PUBLIC_URL: ${AEN_REGISTRY_PUBLIC_URL:-https://registry.invalid}
 
 x-registry: &registry
@@ -49,16 +52,35 @@ services:
   migrate:
     <<: *registry
     command: ['npm', 'run', 'db:migrate']
+    environment:
+      <<: *registry-env
+      DATABASE_URL: postgres://aen:${POSTGRES_PASSWORD:?run ./init.sh}@postgres:5432/aen_registry
     restart: 'no'
     depends_on:
       postgres: { condition: service_healthy }
+    networks: [database]
+
+  # Creates or updates the application login after the migrations have created its role.
+  grant:
+    image: postgres:18.7
+    restart: 'no'
+    environment:
+      PGHOST: postgres
+      PGDATABASE: aen_registry
+      PGUSER: aen
+      PGPASSWORD: ${POSTGRES_PASSWORD:?run ./init.sh}
+      AEN_APP_DB_PASSWORD: ${AEN_APP_DB_PASSWORD:?run ./init.sh}
+    volumes: ['./app-role.sql:/app-role.sql:ro']
+    command: ['psql', '-v', 'ON_ERROR_STOP=1', '-f', '/app-role.sql']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     networks: [database]
 
   registry-api:
     <<: *registry
     restart: unless-stopped
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      grant: { condition: service_completed_successfully }
     ports: ['127.0.0.1:8080:8080']
     healthcheck:
       # Public discovery reads the database. There is no dedicated health endpoint.
@@ -75,7 +97,7 @@ services:
     command: ['node', '--import', 'tsx', 'src/worker/main.ts']
     restart: unless-stopped
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      grant: { condition: service_completed_successfully }
     healthcheck:
       # The worker has no HTTP endpoint. This shows that it can reach its database, not that it is working.
       test: ['CMD', 'node', '-e', "const pg=require('pg');const c=new pg.Client({connectionString:process.env.DATABASE_URL});c.connect().then(()=>c.query('select 1')).then(()=>c.end()).then(()=>process.exit(0),()=>process.exit(1))"]
