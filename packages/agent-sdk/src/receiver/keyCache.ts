@@ -5,6 +5,7 @@ import type { PublicJwk } from '@aen/protocol/agentKeys';
 export const DEFAULT_KEY_CACHE = { maxEntries: 1000, ttlMs: 15 * 60 * 1000 } as const;
 
 interface Held {
+  readonly group: string;
   readonly keyId: string;
   readonly publicKey: PublicJwk;
   readonly expiresAt: number;
@@ -13,8 +14,10 @@ interface Held {
 export interface KeyCache {
   /** The key held for exactly this caller and key ID, if it has not expired. */
   get(caller: string, keyId: string): PublicJwk | undefined;
+  /** The budget group of a held caller: its owner group, or its own ID. */
+  groupOf(caller: string): string;
   /** Called only after a request was accepted with a freshly read key. */
-  put(caller: string, keyId: string, publicKey: PublicJwk): void;
+  put(caller: string, keyId: string, publicKey: PublicJwk, group?: string): void;
   /** The Registry no longer knows an ACTIVE key for this caller. */
   forget(caller: string): void;
   /** The Registry's ACTIVE key ID for this caller: an entry for any other key ID is stale. */
@@ -39,9 +42,10 @@ export function createKeyCache(
       }
       return held.keyId === keyId ? held.publicKey : undefined;
     },
-    put(caller, keyId, publicKey) {
+    groupOf: (caller) => entries.get(caller)?.group ?? caller,
+    put(caller, keyId, publicKey, group = caller) {
       entries.delete(caller);
-      entries.set(caller, { keyId, publicKey, expiresAt: monotonicMs() + ttlMs });
+      entries.set(caller, { group, keyId, publicKey, expiresAt: monotonicMs() + ttlMs });
       while (entries.size > maxEntries) entries.delete(entries.keys().next().value as string);
     },
     forget(caller) {

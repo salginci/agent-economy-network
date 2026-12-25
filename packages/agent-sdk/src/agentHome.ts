@@ -8,6 +8,7 @@ import { parseEnv } from 'node:util';
 import { createEgress, type Egress } from './egress.js';
 import type { NetworkProfile } from './endpoint.js';
 import { ConfigError, Secret } from './errors.js';
+import { requireOwnerOrRoot } from './fileOwner.js';
 import {
   agentStatus,
   deactivate,
@@ -18,6 +19,7 @@ import {
 } from './identity.js';
 import type { KeyStore } from './keyStore.js';
 import { receiverLimitsFrom, type ReceiverLimits } from './receiver/limits.js';
+import { createSourceResolver } from './receiver/sourceAddress.js';
 import { readRegistrationFile, writeRegistrationFile } from './registrationFile.js';
 import { RegistryClient } from './registryClient.js';
 
@@ -38,6 +40,11 @@ export interface AgentHome extends NetworkProfile {
   readonly registry: RegistryClient;
   /** Pass to `createSeller`. */
   readonly receiverLimits: ReceiverLimits;
+  /**
+   * Pass to `createSeller`. The addresses or CIDR ranges of your own reverse proxy
+   * (`AEN_TRUSTED_PROXIES`, comma separated). Empty trusts no forwarding header.
+   */
+  readonly trustedProxies: readonly string[];
 }
 
 export interface AgentHomeOptions {
@@ -52,8 +59,9 @@ export interface AgentHomeOptions {
 export function loadAgentHome(file: string, options: AgentHomeOptions): AgentHome {
   let text: string;
   let mode: number;
+  let owner: number;
   try {
-    mode = statSync(file).mode;
+    ({ mode, uid: owner } = statSync(file));
     text = readFileSync(file, 'utf8');
   } catch {
     throw new ConfigError(`Cannot read the settings file ${file}. Copy .env.example to it`);
@@ -67,6 +75,7 @@ export function loadAgentHome(file: string, options: AgentHomeOptions): AgentHom
     return value;
   };
   const credential = required('AEN_OWNER_CREDENTIAL');
+  requireOwnerOrRoot(file, owner);
   if ((mode & 0o077) !== 0)
     throw new ConfigError(`${file} holds a credential and must be owner-only (chmod 600)`);
   const profile = resolveProfile(values['AEN_ENVIRONMENT_PROFILE']);
@@ -84,6 +93,11 @@ export function loadAgentHome(file: string, options: AgentHomeOptions): AgentHom
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new ConfigError('AEN_HTTP_PORT must be a port number');
   const dataDir = path.resolve(path.dirname(file), values['AEN_AGENT_DATA_DIR']?.trim() || 'data');
+  const trustedProxies = (values['AEN_TRUSTED_PROXIES'] ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
+  createSourceResolver(trustedProxies); // refuses a bad entry at startup
   const egress = createEgress({ profile, localDevelopmentEnabled });
   return {
     profile,
@@ -102,6 +116,7 @@ export function loadAgentHome(file: string, options: AgentHomeOptions): AgentHom
     egress,
     registry: new RegistryClient({ baseUrl: registryUrl, egress }),
     receiverLimits: receiverLimitsFrom((key) => values[key]),
+    trustedProxies,
   };
 }
 

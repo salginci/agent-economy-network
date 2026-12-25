@@ -5,6 +5,7 @@ import { A2A_JSONRPC_PATH, AGENT_CARD_PATH } from './card.js';
 import type { createSeller } from './seller.js';
 
 export const MAX_BODY_BYTES = 64 * 1024;
+export const MAX_CONNECTIONS = 256;
 
 export async function serveAgent(options: {
   readonly port: number;
@@ -45,6 +46,8 @@ export async function serveAgent(options: {
     request.on('error', () => response.destroy());
   });
   server.requestTimeout = 15_000;
+  server.headersTimeout = 10_000;
+  server.maxConnections = MAX_CONNECTIONS;
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(options.port, options.host ?? '127.0.0.1', resolve);

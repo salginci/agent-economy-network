@@ -24,6 +24,7 @@ interface Agent {
   agentId: string;
   keyId: string;
   privateKey: KeyObject;
+  group?: string;
 }
 const agent = (): Agent => ({
   agentId: randomUUIDv7(),
@@ -53,6 +54,7 @@ function setup(options: Partial<Parameters<typeof createAuthenticator>[0]> = {})
           algorithm: 'ecdsa-p256-sha256',
           status: 'ACTIVE',
           publicKey: publicJwkOf(known.privateKey),
+          ...(known.group === undefined ? {} : { ownerGroup: known.group }),
         },
       };
     },
@@ -150,19 +152,48 @@ describe('unverified callers', () => {
     expect(s.lookups).toHaveLength(24);
   });
 
-  it('accepted limitation: two flooding addresses keep a never-seen caller out', async () => {
+  it.each([
+    ['two addresses', ['203.0.113.1', '203.0.113.2']],
+    ['twenty addresses', Array.from({ length: 20 }, (_, i) => `203.0.113.${i}`)],
+  ])('a first contact gets through a flood from %s', async (_name, addresses) => {
     const s = setup();
-    const buyer = s.register();
     const template = s.sign(agent());
-    const results = [];
-    for (let second = 0; second < 30; second++) {
-      for (let i = 0; i < 50; i++)
-        await s.status(relabel(template, randomUUIDv7(), `203.0.113.${1 + (i % 2)}`));
-      results.push(await s.status(s.sign(buyer)));
+    for (let second = 0; second < 120; second++) {
+      for (let i = 0; i < 100; i++)
+        await s.status(
+          relabel(template, randomUUIDv7(), addresses[i % addresses.length] as string),
+        );
       s.advance(1000);
     }
-    // The first second still has the burst available; afterwards the flood takes every refill.
-    expect(results.slice(5).every((x) => x === 429)).toBe(true);
+    expect(await s.status(s.sign(s.register(), '192.0.2.1'))).toBe(200);
+  });
+
+  it('one IPv6 /64 counts as one source', async () => {
+    const s = setup();
+    const template = s.sign(agent());
+    const results = [];
+    for (let i = 0; i < 15; i++)
+      results.push(await s.status(relabel(template, randomUUIDv7(), `2001:db8:1:2::${i + 1}`)));
+    expect(results.filter((x) => x === 401)).toHaveLength(10);
+    expect(await s.status(relabel(template, randomUUIDv7(), '2001:db8:1:3::1'))).toBe(401);
+  });
+
+  it('residual risk: a flood from many addresses still keeps a first contact out', async () => {
+    const s = setup();
+    const template = s.sign(agent());
+    let next = 0;
+    const flood = async () => {
+      for (let i = 0; i < 100; i++) {
+        next++;
+        await s.status(relabel(template, randomUUIDv7(), `10.${next >> 8}.${next & 255}.1`));
+      }
+    };
+    for (let second = 0; second < 30; second++) {
+      await flood();
+      s.advance(1000);
+    }
+    await flood();
+    expect(await s.status(s.sign(s.register(), '192.0.2.1'))).toBe(429);
   });
 
   it('one flooding address leaves room for a never-seen caller', async () => {
@@ -275,6 +306,75 @@ describe('established callers', () => {
   });
 });
 
+describe('registered callers cannot take the whole budget (SEC-10)', () => {
+  /** Makes each caller known to the receiver, in an owner group, without exhausting any budget. */
+  async function meet(s: ReturnType<typeof setup>, callers: Agent[]) {
+    for (const [i, caller] of callers.entries()) {
+      expect(await s.status(s.sign(caller, `198.51.100.${i}`))).toBe(200);
+      s.advance(1000);
+    }
+    s.advance(60_000);
+  }
+
+  /**
+   * Every attacker sends five a second, ahead of the legitimate callers. Each legitimate caller sends
+   * once in six seconds, inside the guaranteed rate. Counting starts after `warmUp` seconds.
+   */
+  async function attack(
+    s: ReturnType<typeof setup>,
+    attackers: Agent[],
+    legitimate: Agent[],
+    warmUp: number,
+  ) {
+    await meet(s, [...legitimate, ...attackers]);
+    let sent = 0;
+    let accepted = 0;
+    for (let second = 0; second < warmUp + 60; second++) {
+      for (const a of attackers) for (let i = 0; i < 5; i++) await s.status(s.sign(a));
+      const caller = legitimate[(second / 3) % legitimate.length];
+      if (caller !== undefined && second >= warmUp) {
+        sent++;
+        if ((await s.status(s.sign(caller, '192.0.2.200'))) === 200) accepted++;
+      }
+      s.advance(1000);
+    }
+    return { sent, accepted };
+  }
+
+  it('forty agents of one owner share one owner budget, from the first second', async () => {
+    const s = setup();
+    const attackers = Array.from({ length: 40 }, () =>
+      s.register({ ...agent(), group: 'attacker-owner-group' }),
+    );
+    const { sent, accepted } = await attack(s, attackers, [s.register(), s.register()], 0);
+    expect(sent).toBeGreaterThan(15);
+    expect(accepted).toBe(sent);
+  });
+
+  it('fifteen busy owners cannot use the reserve of a quiet caller', async () => {
+    const s = setup();
+    const attackers = Array.from({ length: 15 }, () => s.register());
+    const { sent, accepted } = await attack(s, attackers, [s.register(), s.register()], 20);
+    expect(accepted).toBe(sent);
+  });
+
+  it('residual risk: a hundred busy owners still crowd a quiet caller out', async () => {
+    const s = setup();
+    const attackers = Array.from({ length: 100 }, () => s.register());
+    const { sent, accepted } = await attack(s, attackers, [s.register(), s.register()], 20);
+    expect(accepted).toBeLessThan(sent);
+  });
+
+  it('a Registry answer without an owner group gives each agent its own budget', async () => {
+    const s = setup();
+    const busy = s.register();
+    await s.status(s.sign(busy));
+    for (let i = 0; i < 40; i++) await s.status(s.sign(busy));
+    expect(await s.status(s.sign(busy))).toBe(429);
+    expect(await s.status(s.sign(s.register(), '192.0.2.2'))).toBe(200);
+  });
+});
+
 describe('the cache never decides', () => {
   it('a revoked caller is refused on its next request and forgotten', async () => {
     const s = setup();
@@ -331,6 +431,9 @@ describe('the cache never decides', () => {
       maxInFlight: 16,
       maxSources: 100,
       maxCallers: 10,
+      unverifiedPriority: { capacity: 1, perSecond: 1 },
+      establishedPriority: { capacity: 1, perSecond: 1 },
+      reserve: 0.5,
     });
     for (let i = 0; i < 5000; i++) {
       const established = i % 2 === 0;

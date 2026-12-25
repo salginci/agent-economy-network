@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createFileExclusively } from './atomicFile.js';
 import { ConfigError } from './errors.js';
+import { requireOwnerOrRoot } from './fileOwner.js';
 
 const errorCode = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? 'UNKNOWN';
 
@@ -32,12 +33,14 @@ export function createKeyFile(file: string): KeyObject {
 export function loadKeyFile(file: string): KeyObject {
   let pem: string;
   let mode: number;
+  let owner: number;
   try {
-    mode = statSync(file).mode;
+    ({ mode, uid: owner } = statSync(file));
     pem = readFileSync(file, 'utf8');
   } catch {
     throw new ConfigError('The AEN_AGENT_SIGNING_KEY_PATH file cannot be read');
   }
+  requireOwnerOrRoot(file, owner);
   if ((mode & 0o077) !== 0)
     throw new ConfigError('The signing key file must not be group or world readable (chmod 600)');
   let key: KeyObject;

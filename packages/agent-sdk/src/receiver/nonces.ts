@@ -4,6 +4,7 @@ import { closeSync, lstatSync, mkdirSync, openSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ConfigError } from '../errors.js';
+import { requireOwnerOrRoot } from '../fileOwner.js';
 
 export interface Nonce {
   readonly caller: string;
@@ -48,9 +49,13 @@ export function nonceStatements(db: DatabaseSync): NonceStore {
 /** Creates the file owner-only if absent (SQLite gives its journal the same mode); checks an old one. */
 function prepareFile(file: string): void {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  // A link is refused before anything is opened or created through it.
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true)
+    throw new ConfigError(`${file} is not a regular file`);
   closeSync(openSync(file, 'a', 0o600)); // creates or opens; never truncates
   const stats = lstatSync(file);
   if (!stats.isFile()) throw new ConfigError(`${file} is not a regular file`);
+  requireOwnerOrRoot(file, stats.uid);
   if ((stats.mode & 0o077) !== 0) throw new ConfigError(`${file} must be owner-only (chmod 600)`);
 }
 

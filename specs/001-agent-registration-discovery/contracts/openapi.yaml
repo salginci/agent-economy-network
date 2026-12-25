@@ -577,6 +577,12 @@ components:
         publicKey:
           $ref: '#/components/schemas/PublicJwk'
         status: { type: string, enum: [ACTIVE] }
+        ownerGroup:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{16,64}$'
+          description: >-
+            Opaque value shared by all agents of one owner (D-068). Receivers use it to share one budget
+            among them. It names no owner.
 
     ChangeOriginRequest:
       type: object

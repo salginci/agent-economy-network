@@ -21,6 +21,18 @@ export const LIMITS = {
     min: 1,
     max: 100_000,
   },
+  callsPerOwnerPerSecond: {
+    env: 'AEN_RECEIVER_OWNER_CALLS_PER_SECOND',
+    default: 2,
+    min: 1,
+    max: 14,
+  },
+  reservePercent: {
+    env: 'AEN_RECEIVER_RESERVE_PERCENT',
+    default: 50,
+    min: 0,
+    max: 80,
+  },
   logRecordsPerMinute: {
     env: 'AEN_HTTP_LOG_RECORDS_PER_MINUTE',
     default: 120,
@@ -52,12 +64,19 @@ export function resolveReceiverLimits(given: Partial<ReceiverLimits> = {}): Rece
     maxCachedCallers: pick('maxCachedCallers'),
     cacheIdleSeconds: pick('cacheIdleSeconds'),
     maxSourceAddresses: pick('maxSourceAddresses'),
+    callsPerOwnerPerSecond: pick('callsPerOwnerPerSecond'),
+    reservePercent: pick('reservePercent'),
   };
 }
 
-/** The three receiver limits from `KEY=value` settings. */
+/** The receiver limits from `KEY=value` settings. */
 export const receiverLimitsFrom = (read: (name: string) => string | undefined): ReceiverLimits => ({
   maxCachedCallers: parseLimit('maxCachedCallers', read(LIMITS.maxCachedCallers.env)),
   cacheIdleSeconds: parseLimit('cacheIdleSeconds', read(LIMITS.cacheIdleSeconds.env)),
   maxSourceAddresses: parseLimit('maxSourceAddresses', read(LIMITS.maxSourceAddresses.env)),
+  callsPerOwnerPerSecond: parseLimit(
+    'callsPerOwnerPerSecond',
+    read(LIMITS.callsPerOwnerPerSecond.env),
+  ),
+  reservePercent: parseLimit('reservePercent', read(LIMITS.reservePercent.env)),
 });

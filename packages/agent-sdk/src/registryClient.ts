@@ -58,6 +58,8 @@ export interface AgentSigningKey {
   readonly algorithm: string;
   readonly publicKey: PublicJwk;
   readonly status: string;
+  /** An opaque value shared by all agents of one owner, used to share a receiver's budget (D-068). */
+  readonly ownerGroup?: string;
 }
 
 export interface AgentOwnerView {
@@ -178,9 +180,18 @@ export class RegistryClient {
     )
       return { ok: false, code: 'REGISTRY_INVALID_RESPONSE' };
     const { keyId, algorithm, status } = v as Record<string, string>;
+    const group = v['ownerGroup'];
+    const ownerGroup = typeof group === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(group);
     return {
       ok: true,
-      value: { agentId: v['agentId'], keyId, algorithm, status, publicKey } as AgentSigningKey,
+      value: {
+        agentId: v['agentId'],
+        keyId,
+        algorithm,
+        status,
+        publicKey,
+        ...(ownerGroup ? { ownerGroup: group } : {}),
+      } as AgentSigningKey,
     };
   }
 

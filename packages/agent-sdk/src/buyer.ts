@@ -305,7 +305,10 @@ export function createBuyer(deps: BuyerDeps) {
           (placed.buyerAgentId !== deps.agentId ||
             placed.sellerAgentId !== session.sellerAgentId ||
             placed.negotiationId !== session.negotiationId ||
-            placed.totalPrice.amountCents !== outcome.agreedTerms?.totalPrice.amountCents))
+            placed.productId !== session.productId ||
+            placed.quantity !== session.quantity ||
+            placed.unitPrice.amountCents !== outcome.agreedTerms?.unitPrice.amountCents ||
+            placed.totalPrice.amountCents !== outcome.agreedTerms.totalPrice.amountCents))
       )
         throw invalid('order does not match the agreement');
       return response;

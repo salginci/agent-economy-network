@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function home(keyStore: (directory: string) => KeyStore = fileKeyStore) {
+function home(keyStore: (directory: string) => KeyStore = fileKeyStore, extra: string[] = []) {
   const file = path.join(dir, '.env');
   writeFileSync(
     file,
@@ -28,6 +28,7 @@ function home(keyStore: (directory: string) => KeyStore = fileKeyStore) {
       'AEN_AGENT_NAME=n',
       'AEN_AGENT_DESCRIPTION=d',
       'AEN_OWNER_CREDENTIAL=credential-value-that-must-not-leak',
+      ...extra,
     ].join('\n'),
   );
   chmodSync(file, 0o600);
@@ -54,6 +55,14 @@ describe('agent home', () => {
     expect(() => loadAgentHome(path.join(dir, '.env'), { keyStore: fileKeyStore })).toThrow(
       'owner-only',
     );
+  });
+
+  it('trusts no proxy unless the settings name one, and refuses a bad entry', () => {
+    expect(home().trustedProxies).toEqual([]);
+    const named = home(fileKeyStore, ['AEN_TRUSTED_PROXIES=127.0.0.1, 10.0.0.0/8']);
+    expect(named.trustedProxies).toEqual(['127.0.0.1', '10.0.0.0/8']);
+    for (const bad of ['0.0.0.0/0', 'proxy.local'])
+      expect(() => home(fileKeyStore, [`AEN_TRUSTED_PROXIES=${bad}`])).toThrow('trusted proxy');
   });
 
   it('does not create a key in place of a missing one', async () => {

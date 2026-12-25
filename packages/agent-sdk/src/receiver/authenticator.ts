@@ -29,7 +29,7 @@ import { createKeyCache } from './keyCache.js';
 import { createRefusalRecorder, type RefusalSummary } from './rejections.js';
 import type { NonceStore } from './nonces.js';
 import { resolveReceiverLimits, type ReceiverLimits } from './limits.js';
-import { createSourceResolver } from './sourceAddress.js';
+import { createSourceResolver, sourceKey } from './sourceAddress.js';
 
 export const A2A_JSONRPC_PATH = '/a2a/jsonrpc';
 
@@ -123,6 +123,12 @@ export function createAuthenticator(deps: AuthenticatorDependencies): Authentica
       ...deps.limits,
       maxSources: bounds.maxSourceAddresses,
       maxCallers: bounds.maxCachedCallers,
+      establishedPerCaller: {
+        ...DEFAULT_ADMISSION_LIMITS.establishedPerCaller,
+        perSecond: bounds.callsPerOwnerPerSecond,
+        ...deps.limits?.establishedPerCaller,
+      },
+      reserve: deps.limits?.reserve ?? bounds.reservePercent / 100,
     },
     monotonic,
   );
@@ -192,10 +198,9 @@ export function createAuthenticator(deps: AuthenticatorDependencies): Authentica
           forwarded.push(request.rawHeaders[i + 1] as string);
       const admitted = admission.admit({
         established: heldKey !== undefined,
-        caller: claimed,
-        source: sourceOf(
-          request.remoteAddress,
-          forwarded.length > 0 ? forwarded.join(',') : undefined,
+        caller: held.groupOf(claimed),
+        source: sourceKey(
+          sourceOf(request.remoteAddress, forwarded.length > 0 ? forwarded.join(',') : undefined),
         ),
       });
       if (!admitted.ok) return limited(admitted.retryAfterSeconds);
@@ -229,7 +234,7 @@ export function createAuthenticator(deps: AuthenticatorDependencies): Authentica
         } catch {
           return unavailable('REPLAY_STORE_UNAVAILABLE');
         }
-        held.put(claimed, parsed.keyId, key.value.publicKey);
+        held.put(claimed, parsed.keyId, key.value.publicKey, key.value.ownerGroup);
         deps.events?.accepted?.(claimed);
         return {
           ok: true,

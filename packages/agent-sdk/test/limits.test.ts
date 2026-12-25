@@ -20,6 +20,8 @@ describe('receiver limits', () => {
       maxCachedCallers: 1000,
       cacheIdleSeconds: 900,
       maxSourceAddresses: 10_000,
+      callsPerOwnerPerSecond: 2,
+      reservePercent: 50,
     });
     expect(parseLimit('logRecordsPerMinute', undefined)).toBe(120);
   });

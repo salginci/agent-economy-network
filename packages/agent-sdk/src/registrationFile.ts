@@ -1,9 +1,10 @@
 // The registration record of one agent: identifiers and the DNS record to publish. All of it is public
 // (the record value is published in DNS), and it is kept apart from the private key (D-067).
-import { mkdirSync, readFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createFileExclusively } from './atomicFile.js';
 import { ConfigError } from './errors.js';
+import { requireOwnerOrRoot } from './fileOwner.js';
 import type { Registration } from './identity.js';
 import { isAgentId } from './registryClient.js';
 
@@ -22,8 +23,12 @@ function registrationOf(value: unknown): Registration | undefined {
 export function readRegistrationFile(file: string): Registration | undefined {
   let content: string;
   try {
+    const stats = lstatSync(file);
+    if (!stats.isFile()) throw new ConfigError(`${file} is not a regular file`);
+    requireOwnerOrRoot(file, stats.uid);
     content = readFileSync(file, 'utf8');
   } catch (error) {
+    if (error instanceof ConfigError) throw error;
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw new ConfigError(`Cannot read ${file}`);
   }

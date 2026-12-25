@@ -1,4 +1,5 @@
 // Shared Fastify setup for the agent processes (Feature 002 T028).
+import { REQUEST_LOG_RECORDS_PER_MINUTE, requestLogBudget } from '@aen/protocol/logBudget';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 
@@ -11,6 +12,7 @@ declare module 'fastify' {
 
 /** Request bodies above this size are refused before parsing (input validation, plan.md §8). */
 export const MAX_BODY_BYTES = 64 * 1024;
+export const MAX_CONNECTIONS = 1024;
 
 /**
  * A Fastify instance that keeps JSON bodies as raw strings, so JSON-RPC parse errors map to -32700
@@ -27,30 +29,7 @@ export interface HttpResponseObservation {
 }
 export type HttpObserver = (observation: HttpResponseObservation) => void;
 
-/** Request log records per minute; the rest are counted and reported once. */
-export const REQUEST_LOG_RECORDS_PER_MINUTE = 120;
-
-/** True for request log records over this minute's budget; reports how many were dropped. */
-function requestLogBudget(logger: Logger, perMinute: number): () => boolean {
-  let minute = -1;
-  let written = 0;
-  let suppressed = 0;
-  return () => {
-    const current = Math.floor(Date.now() / 60_000);
-    if (current !== minute) {
-      if (suppressed > 0) logger.info({ suppressed }, 'request log records suppressed');
-      minute = current;
-      written = 0;
-      suppressed = 0;
-    }
-    if (written < perMinute) {
-      written++;
-      return false;
-    }
-    suppressed++;
-    return true;
-  };
-}
+export { REQUEST_LOG_RECORDS_PER_MINUTE };
 
 export function createHttpServer(
   logger: Logger,
@@ -65,7 +44,9 @@ export function createHttpServer(
       disableRequestLogging: requestLogBudget(logger, logRecordsPerMinute),
     }),
     trustProxy: false,
+    requestTimeout: 15_000,
   });
+  app.server.maxConnections = MAX_CONNECTIONS;
   app.removeContentTypeParser(['application/json']);
   app.addContentTypeParser(
     ['application/json', 'application/problem+json'],

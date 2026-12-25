@@ -39,6 +39,8 @@ describe('configurable limits', () => {
       maxCachedCallers: 1000,
       cacheIdleSeconds: 900,
       maxSourceAddresses: 10_000,
+      callsPerOwnerPerSecond: 2,
+      reservePercent: 50,
     });
     expect(config.httpLogRecordsPerMinute).toBe(120);
   });
@@ -54,6 +56,8 @@ describe('configurable limits', () => {
       maxCachedCallers: 10,
       cacheIdleSeconds: 60,
       maxSourceAddresses: 20,
+      callsPerOwnerPerSecond: 2,
+      reservePercent: 50,
     });
     expect(config.httpLogRecordsPerMinute).toBe(30);
   });
