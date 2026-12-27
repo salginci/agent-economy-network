@@ -22,6 +22,13 @@ This directory contains feature-level specifications and their implementation ar
 | 004 | [Independent Agent Hosting](004-independent-agent-hosting/spec.md) | Draft; not implemented |
 | 005 | [Direct Signed Requests](005-direct-signed-requests/spec.md) | Implemented and tested locally; not yet merged to `main` |
 | 006 | [Bring Your Own Agent](006-bring-your-own-agent/spec.md) | Implemented (D-065 to D-067); awaiting review |
+| 008 | [Multi-Capability Personal Assistant](008-multi-capability-assistant/spec.md) | Specified and analyzed; awaiting approval; not implemented |
+
+## Design inputs, not yet specifications
+
+| Document | Status |
+|---|---|
+| [Generic multi-capability Agent and Personal Assistant](../docs/features/FEATURE_GENERIC_MULTI_CAPABILITY_AGENT.md) (D-070) | Phase 1 specified in [008](008-multi-capability-assistant/spec.md); later phases are proposals |
 
 ## Lifecycle
 

@@ -1563,3 +1563,14 @@ implementer's choice and open to the owner's change. Completes D-068 items 4 and
    challenge is never deleted, so owner views and renewal are unchanged. Verification attempts are kept;
    their reference to a deleted challenge becomes null, as at deactivation.
 3. **Compose container logs rotate** at 3 files of 10 MB.
+
+## D-070 — Hybrid Agent Capability Model
+**Status:** Accepted direction (owner, 2026-12-27). **Not implemented.**
+
+An Agent is one economic actor with one canonical ID, not a buyer or a seller. It declares capabilities at
+registration; they may change later under owner authorization, with an audit record. Buyer and seller are roles
+in a transaction. A capability never authorizes an action or a payment. AEN-Signature is unchanged.
+
+Full record, including its conflicts with Feature 001, D-011, D-018 and Feature 002 C-005:
+[D-070](D-070-hybrid-agent-capability-model.md). Architecture and impact:
+[Hybrid Capability Model](../architecture/HYBRID_CAPABILITY_MODEL.md).
