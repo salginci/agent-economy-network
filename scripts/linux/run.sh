@@ -19,6 +19,7 @@ fi
 # Testcontainers sees it is inside a container and connects through the bridge gateway, which the tests'
 # external-network guard refuses.
 export TESTCONTAINERS_HOST_OVERRIDE=localhost
+export NO_COLOR=1 # plain logs, so that the test totals can be read from them
 git clone -q /src "$HOME/aen"
 cd "$HOME/aen"
 . /etc/os-release
@@ -47,7 +48,7 @@ step "OpenAPI lint" npm run lint:openapi -w services/registry
 for workspace in services/registry packages/agent-sdk services/agents examples/seller-agent \
   examples/buyer-agent examples/e2e; do
   step "test $workspace" npm test -w "$workspace"
-  grep -E '^ +Tests ' "$HOME/step.log" | tail -n 1
+  grep -E '^ +Tests ' "$HOME/step.log" | tail -n 1 || echo "     (no test total found)"
 done
 for check in quickstart-check byoa-check sdk-consumer-check compose-check; do
   step "$check" "./scripts/$check.sh"
