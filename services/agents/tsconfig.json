@@ -18,6 +18,12 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.ts", "../registry/src/types/*.d.ts"],
+  "include": [
+    "src/**/*.ts",
+    "demo/**/*.ts",
+    "test/**/*.ts",
+    "*.config.ts",
+    "../../packages/protocol/src/types/*.d.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

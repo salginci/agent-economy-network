@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T036 (Feature 003, US2): only AGREED negotiations can become orders (Q4, US2-AC1; FR-005).
 // OFFERED, REJECTED (buyer declined, and product not available), CANCELED and EXPIRED negotiations
 // come from the real Feature 002 flow. NO_AGREEMENT and FAILED need many rounds or a seller fault to
@@ -6,23 +7,24 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  buyerToken,
+  buyerCaller,
   payloads,
   putProduct,
   rpc,
   sendMessage,
   taskOf,
   type TaskView,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { orderMessage, sendOrder, stockOf } from '../support/order.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   await putProduct(h, 'na-item', { listPriceCents: 600, floorPriceCents: 500, stockQuantity: 10 });
 });
 afterAll(async () => {

@@ -1,7 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
 // T090: log redaction across the full flow, generic 500s for unexpected failures, and a single 401
 // body (FR-012, R-14).
 import { Writable } from 'node:stream';
-import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { INTERNAL_ERROR_BODY, UNAUTHENTICATED_BODY } from '../../src/api/problems.js';
 import { createLogger } from '../../src/observability/logger.js';
@@ -177,12 +177,9 @@ describe('generic 500 for unexpected failures', () => {
 
   it('a database outage (server unreachable) → generic 500', async () => {
     // A pool whose server refuses connections, as during an outage. Local loopback only, no container.
-    const unreachable = new pg.Pool({
-      connectionString: 'postgresql://aen:unused@127.0.0.1:1/aen',
-      connectionTimeoutMillis: 2_000,
-    });
+    const connectionUri = 'postgresql://aen:unused@127.0.0.1:1/aen';
     const t = await buildRegistryTestApp(
-      { ...db, pool: unreachable },
+      { ...db, connectionUri },
       { localDevelopmentEnabled: true, simulatedDnsEnabled: true },
     );
     try {
@@ -194,7 +191,6 @@ describe('generic 500 for unexpected failures', () => {
       expect(t.logs()).not.toContain('unused@'); // no connection string in the log
     } finally {
       await t.close();
-      await unreachable.end();
     }
   });
 });

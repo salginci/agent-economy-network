@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // DNS TXT challenge issuance (T042; FR-016, R-07; data-model.md DomainChallenge.dns_record_name,
 // DomainChallenge.value_hash, DomainChallenge.expires_at, DomainChallenge.attempts_started,
 // DomainChallenge.state, DomainChallenge.truth_label, DomainChallenge.bound_origin).

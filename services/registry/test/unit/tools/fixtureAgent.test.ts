@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T093: the local A2A fixture agent serves the documented card variants, and the Registry's own
 // validators classify them as intended (FR-022, FR-024, quickstart §3).
 import { afterEach, describe, expect, it } from 'vitest';

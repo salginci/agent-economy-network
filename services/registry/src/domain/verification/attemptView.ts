@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // VerificationAttempt resource (contracts/openapi.yaml `VerificationAttempt`).
 import type { Queryable } from '../../persistence/db.js';
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Per-agent SQLite store helpers (Feature 002 T014; D-037, D-043). Small helpers only, with no
 // persistence framework:
 // - open in WAL mode with a busy timeout and foreign keys on;
@@ -104,6 +105,7 @@ export class AgentStore {
       const result = fn(this.db);
       if (result instanceof Promise)
         throw new StoreError('Transaction callbacks must be synchronous');
+      this.commitGuard?.();
       this.db.exec('COMMIT');
       return result;
     } catch (error) {
@@ -111,6 +113,21 @@ export class AgentStore {
       throw error;
     } finally {
       this.inTransaction = false;
+    }
+  }
+
+  private commitGuard: (() => void) | undefined;
+
+  /**
+   * Runs synchronous work whose every transaction calls `guard` while holding the write lock, just
+   * before committing; a throw rolls that transaction back (D-055 specification §9.5).
+   */
+  public withCommitGuard<T>(guard: () => void, work: () => T): T {
+    this.commitGuard = guard;
+    try {
+      return work();
+    } finally {
+      this.commitGuard = undefined;
     }
   }
 

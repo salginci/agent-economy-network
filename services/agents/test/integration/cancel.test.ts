@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+import { startDroppingSeller } from '../support/droppingSeller.js';
 // T067: buyer-initiated cancellation with `negotiate cancel <negotiationId>` (spec Edge Cases "Buyer
 // cancellation before a final outcome: ends CANCELED on both sides"; spec §4 "buyer cancels →
 // CANCELED"; FR-018; D-034; contracts/cli.md). Standard A2A CancelTask only; the Market Agent checks
@@ -12,7 +14,7 @@ import { openPersonalStore } from '../../src/personal/runtime.js';
 import { loadConfig } from '../../src/shared/config.js';
 import { exportEvents } from '../../src/shared/events.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
-import { buyerToken, putProduct, rpc } from '../support/a2a.js';
+import { buyerCaller, putProduct, rpc } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { freePort } from '../support/processes.js';
 
@@ -91,7 +93,7 @@ describe('negotiate cancel', () => {
     const buyerTypes = exportEvents(store, { negotiationId: id }).map((e) => e.eventType);
     expect(buyerTypes.slice(-7)).toEqual([
       'ACTIVE_CHECK_PASSED',
-      'TOKEN_OBTAINED',
+      'COUNTERPART_VALIDATED',
       'DECISION',
       'MESSAGE_SENT',
       'MESSAGE_RECEIVED',
@@ -132,7 +134,7 @@ describe('negotiate cancel', () => {
         task_id: string;
       }
     ).task_id;
-    await rpc(h, await buyerToken(h), {
+    await rpc(h, await buyerCaller(h), {
       jsonrpc: '2.0',
       id: 1,
       method: 'CancelTask',
@@ -176,10 +178,12 @@ describe('negotiate cancel', () => {
 
   it('keeps the state and reports a clear error when the seller is unreachable', async () => {
     const id = await outstanding();
-    // Point this outstanding negotiation at a closed port (test-only manipulation of the local copy).
+    // Point this outstanding negotiation at a seller that serves its card but drops every message
+    // (test-only manipulation of the local copy).
+    const seller = await startDroppingSeller(h, 'dropping-seller-owner');
     store.db
-      .prepare('UPDATE negotiation SET endpoint_url = ? WHERE negotiation_id = ?')
-      .run(`http://localhost:${await freePort()}/a2a/jsonrpc`, id);
+      .prepare('UPDATE negotiation SET seller_agent_id = ? WHERE negotiation_id = ?')
+      .run(seller.agentId, id);
     const out: string[] = [];
     expect(await cancelCli(id, out)).toBe(1);
     expect(out.join('\n')).toMatch(
@@ -188,6 +192,7 @@ describe('negotiate cancel', () => {
     expect(out.join('\n')).not.toMatch(/outcome CANCELED/);
     expect(buyerRow(id)).toMatchObject({ state: 'OFFERED', outcome: null });
     expect(sellerRow(id)).toMatchObject({ state: 'OFFERED' });
+    await seller.close();
   });
 
   it('keeps the state and reports a clear error when the Registry is unavailable', async () => {
@@ -196,7 +201,6 @@ describe('negotiate cancel', () => {
       AEN_ENVIRONMENT_PROFILE: 'test',
       AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
       AEN_REGISTRY_URL: `http://localhost:${await freePort()}`,
-      AEN_AGENT_TOKEN_ISSUER_URL: h.issuerUrl,
       AEN_HTTP_PORT: String(h.personal.port),
       AEN_AGENT_ID: h.personal.agentId,
       AEN_AGENT_ORIGIN: h.personal.origin,
@@ -205,6 +209,8 @@ describe('negotiate cancel', () => {
       AEN_AGENT_DESCRIPTION: 'Test-only',
       AEN_AGENT_VERSION: '0.1.0',
       AEN_OWNER_CREDENTIAL: await h.ownerCredential(h.personal.ownerSubject),
+      AEN_AGENT_SIGNING_KEY_PATH: h.personal.keyPath,
+      AEN_AGENT_SIGNING_KEY_ID: h.personal.keyId,
     });
     expect(loadConfig('personal', { argv: ['--config', configPath], shellEnv: {} }).agentId).toBe(
       h.personal.agentId,

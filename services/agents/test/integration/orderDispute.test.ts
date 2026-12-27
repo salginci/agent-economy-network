@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T031 (Feature 003, US1): the seller reports terms that differ from the buyer's agreement (Q16,
 // US1-AC5, FR-016, OD-6). A seller test double answers with a different unit price. The buyer records
 // DISPUTED with ORDER_TERMS_MISMATCH and mismatch_json; both the agreement and the reported values

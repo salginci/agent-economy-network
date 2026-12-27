@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T025: Registry client (FR-001, FR-002, FR-005, FR-013, FR-028). The Registry is used for discovery
 // and identity only; the base URL comes only from configuration; every call goes through the
 // pinned egress; the owner credential is forwarded unchanged and never logged.

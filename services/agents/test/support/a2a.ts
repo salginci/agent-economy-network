@@ -1,5 +1,10 @@
-// Test helpers for talking to the Market Agent over real HTTP A2A JSON-RPC with real issuer tokens.
-import { randomUUIDv7 } from 'node:crypto';
+// SPDX-License-Identifier: Apache-2.0
+// Test helpers for talking to the Market Agent over real HTTP A2A JSON-RPC with signed requests.
+import { randomUUIDv7, type KeyObject } from 'node:crypto';
+import {
+  SIGNED_REQUEST_EXTENSION_URI,
+  signRequest,
+} from '../../src/shared/signatures/httpSignature.js';
 import { buildUserMessage, sendMessageParams } from '../../src/shared/a2a/messages.js';
 import {
   NEGOTIATION_EXTENSION_URI,
@@ -7,34 +12,44 @@ import {
 } from '../../src/shared/negotiation/contract.js';
 import type { Harness } from './harness.js';
 
-export const headers = (token: string): Record<string, string> => ({
-  'content-type': 'application/json',
-  authorization: `Bearer ${token}`,
-  'a2a-version': '1.0',
-  'a2a-extensions': NEGOTIATION_EXTENSION_URI,
-});
-
-export async function issueToken(
-  h: Harness,
-  agentId: string,
-  audienceAgentId: string,
-  ownerSubject: string,
-): Promise<string> {
-  const res = await fetch(`${h.issuerUrl}/v1/agent-tokens`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: await h.ownerCredential(ownerSubject),
-    },
-    body: JSON.stringify({ agentId, audienceAgentId }),
-  });
-  if (res.status !== 200) throw new Error(`token refused: ${res.status} ${await res.text()}`);
-  return ((await res.json()) as { token: string }).token;
+/** Who a test request is from and to: an agent the harness registered, with its real key. */
+export interface Caller {
+  readonly agentId: string;
+  readonly keyId: string;
+  readonly privateKey: KeyObject;
+  readonly targetAgentId: string;
 }
 
-/** A token for the harness Personal Agent calling the harness Market Agent. */
-export const buyerToken = (h: Harness): Promise<string> =>
-  issueToken(h, h.personal.agentId, h.market.agentId, h.personal.ownerSubject);
+export function callerFor(h: Harness, agentId: string, targetAgentId: string): Caller {
+  const key = h.keys.get(agentId);
+  if (key === undefined) throw new Error(`no signing key for ${agentId}`);
+  return { agentId, targetAgentId, ...key };
+}
+
+/** The harness Personal Agent calling the harness Market Agent. */
+export const buyerCaller = (h: Harness): Caller =>
+  callerFor(h, h.personal.agentId, h.market.agentId);
+
+/** The signed headers of one request with this exact body; a new nonce each call. */
+export function signedHeaders(
+  h: Harness,
+  caller: Caller,
+  body: string,
+  options: { a2aExtensions?: string; a2aVersion?: string; now?: number } = {},
+): Record<string, string> {
+  return signRequest({
+    method: 'POST',
+    url: `${h.market.origin}/a2a/jsonrpc`,
+    body,
+    a2aExtensions: options.a2aExtensions ?? NEGOTIATION_EXTENSION_URI,
+    ...(options.a2aVersion !== undefined ? { a2aVersion: options.a2aVersion } : {}),
+    agentId: caller.agentId,
+    targetAgentId: caller.targetAgentId,
+    keyId: caller.keyId,
+    privateKey: caller.privateKey,
+    now: options.now ?? Math.floor(Date.now() / 1000),
+  });
+}
 
 export interface RpcResult {
   readonly status: number;
@@ -42,20 +57,34 @@ export interface RpcResult {
   readonly json: Record<string, unknown>;
 }
 
+/**
+ * Sends one signed request. `a2a-extensions` and `a2a-version` overrides are signed as given
+ * (`undefined` extensions leaves only the signed-request URI); any other override, and a removed
+ * version, change the headers after signing.
+ */
 export async function rpc(
   h: Harness,
-  token: string,
+  caller: Caller,
   body: unknown,
   extraHeaders: Record<string, string | undefined> = {},
 ): Promise<RpcResult> {
-  const merged: Record<string, string | undefined> = { ...headers(token), ...extraHeaders };
+  const raw = typeof body === 'string' ? body : JSON.stringify(body);
+  const { 'a2a-extensions': extensions, 'a2a-version': version, ...after } = extraHeaders;
+  const signed = signedHeaders(h, caller, raw, {
+    ...('a2a-extensions' in extraHeaders ? { a2aExtensions: extensions ?? '' } : {}),
+    ...(version !== undefined ? { a2aVersion: version } : {}),
+  });
+  if ('a2a-extensions' in extraHeaders && !extensions)
+    signed['a2a-extensions'] = SIGNED_REQUEST_EXTENSION_URI;
+  const merged: Record<string, string | undefined> = { ...signed, ...after };
+  if ('a2a-version' in extraHeaders && version === undefined) delete merged['a2a-version'];
   const hs = Object.fromEntries(
     Object.entries(merged).filter((e): e is [string, string] => e[1] !== undefined),
   );
-  const res = await fetch(`http://localhost:${h.market.port}/a2a/jsonrpc`, {
+  const res = await fetch(`${h.market.origin}/a2a/jsonrpc`, {
     method: 'POST',
     headers: hs,
-    body: typeof body === 'string' ? body : JSON.stringify(body),
+    body: raw,
   });
   const text = await res.text();
   return { status: res.status, text, json: JSON.parse(text) as Record<string, unknown> };

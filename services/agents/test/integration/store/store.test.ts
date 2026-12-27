@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T013: per-agent SQLite storage (D-037, D-043; FR-015, FR-017, FR-021, FR-024, FR-027a).
 // Real files in a temporary directory; a second process is a real child process (tsx), so WAL and
 // BEGIN IMMEDIATE serialization are exercised across processes, as between a server and a CLI.

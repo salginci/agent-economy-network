@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T050: requestVerification and getVerificationAttempt match contracts/openapi.yaml.
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { loadContractValidator } from '../support/openapiValidator.js';

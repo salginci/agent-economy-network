@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T075: tamper-proof, filter-bound discovery cursor (R-09, D-017).
 import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';

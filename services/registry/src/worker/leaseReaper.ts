@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Lease reaper (T066; FR-018, FR-020, C-009). A RUNNING attempt whose lease expired (worker crash or
 // hang) becomes ATTEMPT_ABANDONED with result code ATTEMPT_ABANDONED. It still counts toward the
 // five-attempt limit and is never re-run (no automatic retries). Only attempt rows are locked.

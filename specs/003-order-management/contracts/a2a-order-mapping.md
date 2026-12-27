@@ -47,6 +47,12 @@ is unchanged and still governs negotiation messages.
 5. The card is used only for this check. No URL in it is contacted, and the message goes to the
    Registry-selected endpoint (which the card must equal).
 
+**Amendment (D-058, 2026-12-22; approved, not implemented):** steps 1 to 5 become the common
+[security bootstrap](../../002-a2a-agent-interaction-negotiation/contracts/agent-cards.md#security-bootstrap-d-058),
+also used for negotiation. For order messages it additionally requires the order extension, and it now also
+requires the negotiation and signed-request extensions and `AEN-Signature`. Order states, idempotency,
+reconciliation and cancellation (D-047 to D-051) are unchanged.
+
 ## 2. Extension activation: both mechanisms, on every order request
 
 **Pinned basis (A2A v1.0.1):**

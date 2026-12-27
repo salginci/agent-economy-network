@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
 // T049 (US3): catalog changes during an active negotiation (FR-027a, FR-027b, I-2). Issued offers are
 // immutable; price changes affect only new seller offers; a removed product still lets an unexpired
 // offer be accepted; stock is never read and never changed by negotiation.
 import { randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  buyerToken,
+  buyerCaller,
   payloads,
   putProduct,
   removeProduct,
@@ -12,15 +13,16 @@ import {
   sendMessage,
   taskOf,
   type TaskView,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
 });
 afterAll(async () => h?.close());
 

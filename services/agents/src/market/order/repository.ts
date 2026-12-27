@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Market Agent order persistence (Feature 003 T020; data-model.md §1.1–§1.3; D-049, D-050; R-5,
 // R-11). Every function runs inside the caller's BEGIN IMMEDIATE transaction (it never opens one),
 // so the order record, the stock change, events and the duplicate-message response commit together.

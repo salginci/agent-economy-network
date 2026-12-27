@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T011: per-process configuration (D-043, D-044, FR-013). Each process takes `--config <file>`, parsed
 // with node:util parseEnv. Process-specific keys must not come from the shell; shared keys must not
 // conflict; files holding an owner credential must be mode 0600; production-like profiles refuse
@@ -37,7 +38,6 @@ const shared = {
   AEN_ENVIRONMENT_PROFILE: 'test',
   AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
   AEN_REGISTRY_URL: 'http://localhost:8080',
-  AEN_AGENT_TOKEN_ISSUER_URL: 'http://localhost:8090',
 };
 const agentId = randomUUID();
 const marketEntries = {
@@ -67,7 +67,7 @@ function refusal(fn: () => unknown): ConfigError {
 
 describe('--config argument', () => {
   it('is required (usage error, exit code 2)', () => {
-    const e = refusal(() => loadConfig('issuer', { argv: [], shellEnv: {} }));
+    const e = refusal(() => loadConfig('market', { argv: [], shellEnv: {} }));
     expect(e.exitCode).toBe(2);
     expect(e.message).toMatch(/--config/);
   });
@@ -86,7 +86,7 @@ describe('--config argument', () => {
 
   it('refuses a missing file', () => {
     const e = refusal(() =>
-      loadConfig('issuer', { argv: ['--config', path.join(dir, 'nope.env')], shellEnv: {} }),
+      loadConfig('market', { argv: ['--config', path.join(dir, 'nope.env')], shellEnv: {} }),
     );
     expect(e.exitCode).toBe(1);
   });
@@ -94,13 +94,17 @@ describe('--config argument', () => {
 
 describe('loading and defaults', () => {
   it('applies the plan.md §5 defaults', () => {
-    const issuer = loadConfig('issuer', { argv: ['--config', writeConfig(shared)], shellEnv: {} });
-    expect(issuer).toMatchObject({ httpHost: '127.0.0.1', httpPort: 8090, logLevel: 'info' });
     const market = loadConfig('market', {
       argv: ['--config', writeConfig(marketEntries)],
       shellEnv: {},
     });
-    expect(market).toMatchObject({ httpPort: 8081, expirySweepIntervalSeconds: 30, agentId });
+    expect(market).toMatchObject({
+      httpHost: '127.0.0.1',
+      logLevel: 'info',
+      httpPort: 8081,
+      expirySweepIntervalSeconds: 30,
+      agentId,
+    });
     expect(path.isAbsolute(market.storePath)).toBe(true);
     const personal = loadConfig('personal', {
       argv: [
@@ -114,17 +118,17 @@ describe('loading and defaults', () => {
   });
 
   it('defaults the profile to production when missing or unknown', () => {
-    const rest = without(shared, 'AEN_ENVIRONMENT_PROFILE', 'AEN_LOCAL_DEVELOPMENT_ENABLED');
+    const rest = without(marketEntries, 'AEN_ENVIRONMENT_PROFILE', 'AEN_LOCAL_DEVELOPMENT_ENABLED');
     const https = {
       ...rest,
       AEN_REGISTRY_URL: 'https://registry.example.test',
-      AEN_AGENT_TOKEN_ISSUER_URL: 'https://issuer.example.test',
+      AEN_AGENT_ORIGIN: 'https://market.example.test',
     };
     expect(
-      loadConfig('issuer', { argv: ['--config', writeConfig(https)], shellEnv: {} }).profile,
+      loadConfig('market', { argv: ['--config', writeConfig(https)], shellEnv: {} }).profile,
     ).toBe('production');
     const odd = writeConfig({ ...https, AEN_ENVIRONMENT_PROFILE: 'weird' });
-    expect(loadConfig('issuer', { argv: ['--config', odd], shellEnv: {} }).profile).toBe(
+    expect(loadConfig('market', { argv: ['--config', odd], shellEnv: {} }).profile).toBe(
       'production',
     );
   });
@@ -136,10 +140,10 @@ describe('loading and defaults', () => {
         loadConfig('market', { argv: ['--config', writeConfig(withoutId)], shellEnv: {} }),
       ).message,
     ).toMatch(/AEN_AGENT_ID/);
-    const withoutRegistry = without(shared, 'AEN_REGISTRY_URL');
+    const withoutRegistry = without(marketEntries, 'AEN_REGISTRY_URL');
     expect(
       refusal(() =>
-        loadConfig('issuer', { argv: ['--config', writeConfig(withoutRegistry)], shellEnv: {} }),
+        loadConfig('market', { argv: ['--config', writeConfig(withoutRegistry)], shellEnv: {} }),
       ).message,
     ).toMatch(/AEN_REGISTRY_URL/);
   });
@@ -154,41 +158,43 @@ describe('loading and defaults', () => {
     expect(e.message).toMatch(/AEN_AGENT_ID/);
     expect(e.message).not.toContain('not-an-id-secretish');
     for (const port of ['0', '70000', '80a']) {
-      const f = writeConfig({ ...shared, AEN_HTTP_PORT: port });
+      const f = writeConfig({ ...marketEntries, AEN_HTTP_PORT: port });
       expect(
-        refusal(() => loadConfig('issuer', { argv: ['--config', f], shellEnv: {} })).message,
+        refusal(() => loadConfig('market', { argv: ['--config', f], shellEnv: {} })).message,
       ).toMatch(/AEN_HTTP_PORT/);
     }
   });
 
   it('refuses keys that do not belong to the process (including retired names)', () => {
-    const f = writeConfig({ ...shared, AEN_AGENT_ID: agentId });
+    const f = writeConfig({ ...marketEntries, AEN_MARKET_AGENT_URL: 'http://localhost:8081' });
     expect(
-      refusal(() => loadConfig('issuer', { argv: ['--config', f], shellEnv: {} })).message,
-    ).toMatch(/AEN_AGENT_ID/);
+      refusal(() => loadConfig('market', { argv: ['--config', f], shellEnv: {} })).message,
+    ).toMatch(/AEN_MARKET_AGENT_URL/);
   });
 });
 
-describe('issuer URL naming (D-044)', () => {
-  it('recognizes only AEN_AGENT_TOKEN_ISSUER_URL', () => {
-    const { AEN_AGENT_TOKEN_ISSUER_URL: issuer, ...rest } = shared;
-    for (const retired of ['AEN_ISSUER_URL', 'AEN_TOKEN_ISSUER_URL']) {
-      const f = writeConfig({ ...rest, [retired]: issuer });
-      const e = refusal(() => loadConfig('issuer', { argv: ['--config', f], shellEnv: {} }));
-      expect(e.message).toMatch(new RegExp(`${retired}|AEN_AGENT_TOKEN_ISSUER_URL`));
-    }
-    for (const kind of ['issuer', 'market', 'personal'] as const) {
-      expect(SHARED_KEYS[kind]).toContain('AEN_AGENT_TOKEN_ISSUER_URL');
-      expect(JSON.stringify(SHARED_KEYS[kind]) + JSON.stringify(PROCESS_KEYS[kind])).not.toMatch(
-        /"AEN_(TOKEN_)?ISSUER_URL"/,
-      );
+describe('retired token-issuer keys (D-064)', () => {
+  it('are refused: A2A requests no longer use issuer tokens', () => {
+    for (const retired of ['AEN_AGENT_TOKEN_ISSUER_URL', 'AEN_ISSUER_URL']) {
+      const f = writeConfig({ ...marketEntries, [retired]: 'http://localhost:8090' });
+      expect(
+        refusal(() => loadConfig('market', { argv: ['--config', f], shellEnv: {} })).message,
+      ).toContain(retired);
     }
   });
 });
 
 describe('shell isolation (D-043)', () => {
   const cases: [ProcessKind, Record<string, string>][] = [
-    ['issuer', shared],
+    [
+      'register',
+      {
+        ...shared,
+        AEN_AGENT_ORIGIN: 'http://localhost:8082',
+        AEN_AGENT_SIGNING_KEY_PATH: './key.pem',
+        AEN_OWNER_CREDENTIAL: 'Bearer test-owner',
+      },
+    ],
     ['market', marketEntries],
     ['personal', { ...marketEntries, AEN_OWNER_CREDENTIAL: 'Bearer test-owner' }],
     [
@@ -218,18 +224,18 @@ describe('shell isolation (D-043)', () => {
   }
 
   it('accepts a shared key from the shell or with the same value, refuses a conflict', () => {
-    const { AEN_REGISTRY_URL: url, ...rest } = shared;
-    const f = writeConfig(rest);
+    const url = shared.AEN_REGISTRY_URL;
+    const f = writeConfig(without(marketEntries, 'AEN_REGISTRY_URL'));
     expect(
-      loadConfig('issuer', { argv: ['--config', f], shellEnv: { AEN_REGISTRY_URL: url } })
+      loadConfig('market', { argv: ['--config', f], shellEnv: { AEN_REGISTRY_URL: url } })
         .registryUrl,
     ).toBe(url);
-    const both = writeConfig(shared);
+    const both = writeConfig(marketEntries);
     expect(() =>
-      loadConfig('issuer', { argv: ['--config', both], shellEnv: { AEN_REGISTRY_URL: url } }),
+      loadConfig('market', { argv: ['--config', both], shellEnv: { AEN_REGISTRY_URL: url } }),
     ).not.toThrow();
     const e = refusal(() =>
-      loadConfig('issuer', {
+      loadConfig('market', {
         argv: ['--config', both],
         shellEnv: { AEN_REGISTRY_URL: 'http://localhost:9999' },
       }),
@@ -266,15 +272,16 @@ describe('owner credential files', () => {
 
   it('does not require 0600 for files without a credential', () => {
     expect(() =>
-      loadConfig('issuer', { argv: ['--config', writeConfig(shared, 0o644)], shellEnv: {} }),
+      loadConfig('market', { argv: ['--config', writeConfig(marketEntries, 0o644)], shellEnv: {} }),
     ).not.toThrow();
   });
 });
 
 describe('profile guard (Feature 001 startup-guard rules)', () => {
   const https = {
+    ...without(marketEntries, 'AEN_LOCAL_DEVELOPMENT_ENABLED'),
     AEN_REGISTRY_URL: 'https://registry.example.test',
-    AEN_AGENT_TOKEN_ISSUER_URL: 'https://issuer.example.test',
+    AEN_AGENT_ORIGIN: 'https://market.example.test',
   };
 
   for (const profile of ['production', 'staging']) {
@@ -285,7 +292,7 @@ describe('profile guard (Feature 001 startup-guard rules)', () => {
         AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
       });
       expect(
-        refusal(() => loadConfig('issuer', { argv: ['--config', local], shellEnv: {} })).message,
+        refusal(() => loadConfig('market', { argv: ['--config', local], shellEnv: {} })).message,
       ).toMatch(/AEN_LOCAL_DEVELOPMENT_ENABLED/);
       const http = writeConfig({
         ...https,
@@ -293,11 +300,11 @@ describe('profile guard (Feature 001 startup-guard rules)', () => {
         AEN_REGISTRY_URL: 'http://localhost:8080',
       });
       expect(
-        refusal(() => loadConfig('issuer', { argv: ['--config', http], shellEnv: {} })).message,
+        refusal(() => loadConfig('market', { argv: ['--config', http], shellEnv: {} })).message,
       ).toMatch(/AEN_REGISTRY_URL/);
       const origin = writeConfig({
-        ...marketEntries,
         ...https,
+        AEN_AGENT_ORIGIN: marketEntries.AEN_AGENT_ORIGIN,
         AEN_ENVIRONMENT_PROFILE: profile,
         AEN_LOCAL_DEVELOPMENT_ENABLED: 'false',
       });
@@ -308,16 +315,16 @@ describe('profile guard (Feature 001 startup-guard rules)', () => {
   }
 
   it('refuses http:// to non-loopback hosts even in local development', () => {
-    const f = writeConfig({ ...shared, AEN_REGISTRY_URL: 'http://registry.example.test' });
+    const f = writeConfig({ ...marketEntries, AEN_REGISTRY_URL: 'http://registry.example.test' });
     expect(
-      refusal(() => loadConfig('issuer', { argv: ['--config', f], shellEnv: {} })).message,
+      refusal(() => loadConfig('market', { argv: ['--config', f], shellEnv: {} })).message,
     ).toMatch(/AEN_REGISTRY_URL/);
   });
 
   it('refuses http:// when local development is not enabled', () => {
-    const f = writeConfig({ ...shared, AEN_LOCAL_DEVELOPMENT_ENABLED: 'false' });
+    const f = writeConfig({ ...marketEntries, AEN_LOCAL_DEVELOPMENT_ENABLED: 'false' });
     expect(
-      refusal(() => loadConfig('issuer', { argv: ['--config', f], shellEnv: {} })).message,
+      refusal(() => loadConfig('market', { argv: ['--config', f], shellEnv: {} })).message,
     ).toMatch(/AEN_/);
   });
 
@@ -328,7 +335,7 @@ describe('profile guard (Feature 001 startup-guard rules)', () => {
     ]) {
       const f = writeConfig({ ...https, AEN_REGISTRY_URL: url });
       expect(
-        refusal(() => loadConfig('issuer', { argv: ['--config', f], shellEnv: {} })).message,
+        refusal(() => loadConfig('market', { argv: ['--config', f], shellEnv: {} })).message,
       ).toMatch(/AEN_REGISTRY_URL/);
     }
   });
@@ -337,7 +344,7 @@ describe('profile guard (Feature 001 startup-guard rules)', () => {
 describe('config examples (T006)', () => {
   const exampleDir = path.resolve(import.meta.dirname, '../../config');
   const kinds: Record<string, ProcessKind> = {
-    'issuer.env.example': 'issuer',
+    'register.env.example': 'register',
     'market.env.example': 'market',
     'personal.env.example': 'personal',
     'catalog.env.example': 'catalog',
@@ -360,4 +367,16 @@ describe('config examples (T006)', () => {
       }
     }
   });
+});
+
+describe('example placeholders (ONB-6)', () => {
+  it.each(['AEN_AGENT_NAME', 'AEN_AGENT_DESCRIPTION', 'AEN_AGENT_ID'])(
+    'refuses an unedited %s, naming the key and not the value',
+    (key) => {
+      const f = writeConfig({ ...marketEntries, [key]: '<replace-me>' });
+      const e = refusal(() => loadConfig('market', { argv: ['--config', f], shellEnv: {} }));
+      expect(e.message).toContain(`${key} still holds the <placeholder>`);
+      expect(e.message).not.toContain('replace-me');
+    },
+  );
 });

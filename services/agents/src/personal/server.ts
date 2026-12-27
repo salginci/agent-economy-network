@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Personal Agent HTTP server (Feature 002 T028; FR-009a, C-005; contracts/a2a-mapping.md §6).
 // Client-only: it serves its Agent Card and an A2A endpoint that refuses every method with
 // UnsupportedOperationError (-32004) without examining the payload. The endpoint exists only
@@ -15,7 +16,7 @@ export interface PersonalServerDeps {
 }
 
 export async function buildPersonalServer(deps: PersonalServerDeps): Promise<FastifyInstance> {
-  const app = createHttpServer(deps.logger);
+  const app = createHttpServer(deps.logger, undefined, deps.config.httpLogRecordsPerMinute);
   // Any body type is accepted as an opaque buffer and never parsed.
   app.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, _body, done) =>
     done(null, undefined),

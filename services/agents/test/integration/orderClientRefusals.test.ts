@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T040 (Feature 003, US2): the buyer's mapping of seller refusals (FR-009, FR-031, FR-032).
 // - A business refusal → REFUSED with buyer_order.last_refusal_reason; the CLI prints the reason
 //   (exit 0, a confirmed result) and the agreement stays orderable: a later `place` is sent again.

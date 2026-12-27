@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Wires the Registry API, a verification worker and local fixtures for US2 tests.
 // Local-mode agents (http://localhost:<port>) use the Simulated DNS zone and the real loopback-only
 // fetcher. Production-mode agents use a scripted resolver, a local TLS fixture and the test-only
@@ -56,7 +57,10 @@ export async function createHarness(
   options: {
     simulatedDns?: boolean;
     /** Feature 002 (additive): rate-limit policy and clock seams passed to the test app (D-041). */
-    appOptions?: Pick<RegistryTestAppOptions, 'ratePolicies' | 'rateLimiterNow'>;
+    appOptions?: Pick<
+      RegistryTestAppOptions,
+      'ratePolicies' | 'rateLimiterNow' | 'signingKeys' | 'registryOrigin'
+    >;
   } = {},
 ): Promise<Harness> {
   const simulated = options.simulatedDns ?? true;

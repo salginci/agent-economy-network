@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Row builders for integration tests. They insert directly with SQL so schema tests do not depend
 // on application services that later phases implement.
 import { createHash, randomBytes } from 'node:crypto';

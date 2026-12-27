@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T030: PostgreSQL fixed-window rate limiter (FR-020, R-11, D-017).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ProblemError } from '../../../src/api/problems.js';

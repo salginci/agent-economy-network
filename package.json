@@ -5,9 +5,30 @@
   "description": "AEN monorepo root (npm workspaces). Local/test-only demonstration and reference implementation.",
   "license": "Apache-2.0",
   "workspaces": [
-    "services/*"
+    "packages/*",
+    "services/*",
+    "examples/*"
   ],
   "engines": {
     "node": ">=26"
+  },
+  "scripts": {
+    "local:up": "node --import tsx services/agents/demo/localNetwork.ts up",
+    "local:register": "node --import tsx services/agents/demo/localNetwork.ts register",
+    "local:verify": "node --import tsx services/agents/demo/localNetwork.ts verify",
+    "local:reset": "node --import tsx services/agents/demo/localNetwork.ts reset",
+    "agent:seller": "tsx services/agents/src/market/main.ts --config .aen-local/seller.env",
+    "agent:buyer": "tsx services/agents/src/personal/main.ts --config .aen-local/buyer.env",
+    "seller:catalog": "tsx services/agents/src/cli/catalog.ts --config .aen-local/catalog.env",
+    "seller:orders": "tsx services/agents/src/cli/orders.ts --config .aen-local/catalog.env",
+    "buyer:limits": "tsx services/agents/src/cli/limits.ts --config .aen-local/buyer.env",
+    "buyer:negotiate": "tsx services/agents/src/cli/negotiate.ts --config .aen-local/buyer.env",
+    "buyer:order": "tsx services/agents/src/cli/order.ts --config .aen-local/buyer.env",
+    "local:owner": "node --import tsx services/agents/demo/localNetwork.ts owner",
+    "local:dns": "node --import tsx services/agents/demo/localNetwork.ts dns",
+    "local:status": "node --import tsx services/agents/demo/localNetwork.ts status",
+    "local:deactivate": "node --import tsx services/agents/demo/localNetwork.ts deactivate",
+    "build:sdk": "node scripts/build-sdk.mjs",
+    "loadtest:sec2": "node --import tsx scripts/load/sec2.mts"
   }
 }

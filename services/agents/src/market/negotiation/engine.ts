@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Seller negotiation engine (Feature 002 T045, T048, T051, T053; FR-014–FR-019, FR-022, FR-027,
 // FR-027a, FR-027b, I-1, I-2, D-034, D-040; data-model.md §4, contracts/a2a-mapping.md §4).
 // Every function runs inside the caller's BEGIN IMMEDIATE transaction, so each message is applied

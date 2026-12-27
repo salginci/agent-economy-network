@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Allowlisted lifecycle event writer (T025; FR-012, FR-025, C-014, D-018).
 // Inserts exactly the data-model.md LifecycleEvent columns, inside the caller's transaction. Any key
 // outside the allowlist is rejected, so no secret, challenge material, body or address can be

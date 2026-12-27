@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 // RFC 9457 problem responses and the stable code/reason catalogue (T021; FR-013, D-017).
 // The catalogue mirrors contracts/openapi.yaml `Problem.code` and `Problem.reason`. Titles are fixed
 // strings, so a response never carries internal detail; any `detail` text must be safe for clients.
 
+import { ORIGIN_INVALID_REASONS, type OriginInvalidReason } from '@aen/protocol/origin/reasons';
 export const PROBLEM_CODES = [
   'VALIDATION_FAILED',
   'UNKNOWN_FIELD',
@@ -14,6 +16,10 @@ export const PROBLEM_CODES = [
   'CHALLENGE_EXPIRED',
   'CHALLENGE_ATTEMPTS_EXHAUSTED',
   'CHALLENGE_STILL_VALID',
+  'KEY_PROOF_INVALID',
+  'PUBLIC_KEY_REJECTED',
+  'PUBLIC_KEY_ALREADY_USED',
+  'KEY_AUTHORIZATION_REQUIRED',
   'IDEMPOTENCY_KEY_REUSED',
   'IDEMPOTENCY_REPLAY_UNAVAILABLE',
   'RATE_LIMITED',
@@ -21,19 +27,7 @@ export const PROBLEM_CODES = [
 ] as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
-export const ORIGIN_INVALID_REASONS = [
-  'SCHEME_NOT_ALLOWED',
-  'IP_LITERAL',
-  'PORT_NOT_ALLOWED',
-  'PATH_NOT_ALLOWED',
-  'QUERY_OR_FRAGMENT',
-  'USERINFO',
-  'IDNA_INVALID',
-  'HOSTNAME_RESERVED',
-  'MALFORMED',
-  'LOCALHOST_NOT_ENABLED',
-] as const;
-export type OriginInvalidReason = (typeof ORIGIN_INVALID_REASONS)[number];
+export { ORIGIN_INVALID_REASONS, type OriginInvalidReason };
 
 interface CatalogueEntry {
   readonly status: number;
@@ -52,6 +46,13 @@ const CATALOGUE: Readonly<Record<ProblemCode, CatalogueEntry>> = {
   CHALLENGE_EXPIRED: { status: 409, title: 'Ownership challenge has expired' },
   CHALLENGE_ATTEMPTS_EXHAUSTED: { status: 409, title: 'Ownership challenge attempts exhausted' },
   CHALLENGE_STILL_VALID: { status: 409, title: 'Ownership challenge is still valid' },
+  KEY_PROOF_INVALID: { status: 409, title: 'Signing-key proof is not valid' },
+  PUBLIC_KEY_REJECTED: { status: 409, title: 'Public key is not acceptable' },
+  PUBLIC_KEY_ALREADY_USED: { status: 409, title: 'Public key has already been registered' },
+  KEY_AUTHORIZATION_REQUIRED: {
+    status: 409,
+    title: 'This change needs an authorization by the signing key',
+  },
   IDEMPOTENCY_KEY_REUSED: {
     status: 409,
     title: 'Idempotency key was reused with a different request',

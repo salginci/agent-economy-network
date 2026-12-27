@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Attempt executor (T065; FR-016, FR-018, FR-020, FR-024).
 // Runs one claimed attempt: DNS TXT proof → Agent Card fetch (production or localhost egress by
 // origin kind) → schema/semantic validation → supportedInterfaces policy → atomic activation.

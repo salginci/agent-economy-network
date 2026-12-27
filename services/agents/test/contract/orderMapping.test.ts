@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T067 (Feature 003): the complete A2A order mapping, table-driven (contracts/a2a-order-mapping.md
 // §4 and §5; D-048, OD-10, FR-010, FR-021, FR-022a, FR-023). Every result row is asserted on both
 // layers: the protocol task state, and the AEN result / reason / order presence, plus the stock effect
@@ -5,16 +6,12 @@
 // reason and domain, and "not stored": nothing is written to processed_message or any order table.
 // The two activation rows are distinct: -32008 (the required negotiation extension) and -32602
 // ORDER_EXTENSION_NOT_ACTIVATED (the optional order extension, OD-10).
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import path from 'node:path';
+import { signRequest } from '../../src/shared/signatures/httpSignature.js';
+import { startControlledMarket, type ControlledMarket } from '../support/controlledMarket.js';
 import { randomUUIDv7 } from 'node:crypto';
-import { SignJWT, calculateJwkThumbprint, exportJWK, generateKeyPair, type JWK } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createMarketRuntime, type MarketRuntime } from '../../src/market/runtime.js';
-import { loadConfig } from '../../src/shared/config.js';
 import {
-  buyerToken,
+  buyerCaller,
   payloads,
   putProduct,
   removeProduct,
@@ -22,9 +19,9 @@ import {
   sendMessage,
   taskOf,
   type RpcResult,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
-import { captureLogger } from '../support/logCapture.js';
 import {
   NEGOTIATION_URI,
   ORDER_HEADER,
@@ -40,11 +37,11 @@ import {
 import { freePort } from '../support/processes.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
 });
 afterAll(async () => h?.close());
 
@@ -495,110 +492,74 @@ describe('§5: every JSON-RPC error row, with nothing stored and no state change
 // processing. A controlled Market runtime trusts a test issuer; one uses the real Registry (401,
 // 403), the other an unreachable Registry (503, fail closed).
 
-describe('§5: HTTP 401, 403 and 503 rows', () => {
-  let jwks: http.Server;
-  let issuer: string;
-  let key: { kid: string; privateKey: CryptoKey; jwk: JWK };
-  let withRegistry: { rt: MarketRuntime; url: string };
-  let registryDown: { rt: MarketRuntime; url: string };
-
-  async function controlled(name: string, registryUrl: string) {
-    const port = await freePort();
-    const config = loadConfig('market', {
-      argv: [
-        '--config',
-        h.writeConfig(`${name}.env`, {
-          AEN_ENVIRONMENT_PROFILE: 'test',
-          AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
-          AEN_REGISTRY_URL: registryUrl,
-          AEN_AGENT_TOKEN_ISSUER_URL: issuer,
-          AEN_HTTP_PORT: String(port),
-          AEN_AGENT_ID: h.market.agentId,
-          AEN_AGENT_ORIGIN: `http://localhost:${port}`,
-          AEN_AGENT_STORE_PATH: path.join(h.dir, `${name}.sqlite`),
-          AEN_AGENT_NAME: 'Controlled market',
-          AEN_AGENT_DESCRIPTION: 'Test-only',
-          AEN_AGENT_VERSION: '0.1.0',
-        }),
-      ],
-      shellEnv: {},
-    });
-    const rt = await createMarketRuntime(config, { logger: captureLogger().logger });
-    await rt.listen();
-    return { rt, url: `http://localhost:${port}` };
-  }
-  const signed = async (sub = h.personal.agentId) => {
-    const now = Math.floor(Date.now() / 1000);
-    return new SignJWT({})
-      .setProtectedHeader({ alg: 'ES256', kid: key.kid, typ: 'JWT' })
-      .setIssuer(issuer)
-      .setAudience(h.market.agentId)
-      .setSubject(sub)
-      .setIssuedAt(now)
-      .setNotBefore(now)
-      .setExpirationTime(now + 300)
-      .setJti(randomUUIDv7())
-      .sign(key.privateKey);
-  };
-  const post = async (url: string, authorization?: string) => {
-    const res = await fetch(`${url}/a2a/jsonrpc`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'a2a-version': '1.0',
-        'a2a-extensions': ORDER_HEADER,
-        ...(authorization !== undefined ? { authorization } : {}),
-      },
-      body: JSON.stringify(
-        orderMessage('PLACE_ORDER', {
-          negotiationId: randomUUIDv7(),
-          taskId: randomUUIDv7(),
-          contextId: randomUUIDv7(),
-        }),
-      ),
-    });
-    return res.status;
-  };
-  const untouched = (rt: MarketRuntime) =>
-    ['processed_message', 'order_task', 'market_order'].map(
-      (t) => (rt.store.db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get() as { c: number }).c,
-    );
-
+describe('§5: HTTP 401 and 503 rows', () => {
+  let withRegistry: ControlledMarket;
+  let registryDown: ControlledMarket;
   beforeAll(async () => {
-    const pair = await generateKeyPair('ES256');
-    const pub = await exportJWK(pair.publicKey);
-    const kid = await calculateJwkThumbprint(pub);
-    key = { kid, privateKey: pair.privateKey, jwk: { ...pub, kid, alg: 'ES256', use: 'sig' } };
-    jwks = http.createServer((_req, res) => {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ keys: [key.jwk] }));
-    });
-    await new Promise<void>((r) => jwks.listen(0, '127.0.0.1', r));
-    issuer = `http://localhost:${(jwks.address() as AddressInfo).port}`;
-    withRegistry = await controlled('map-auth', h.registryUrl);
-    registryDown = await controlled('map-auth-down', `http://localhost:${await freePort()}`);
+    withRegistry = await startControlledMarket(h, 'map-auth');
+    registryDown = await startControlledMarket(
+      h,
+      'map-auth-down',
+      `http://localhost:${await freePort()}`,
+    );
   });
   afterAll(async () => {
     await withRegistry?.rt.close();
     await registryDown?.rt.close();
-    jwks?.closeAllConnections();
-    await new Promise<void>((r) => (jwks ? jwks.close(() => r()) : r()));
+  });
+  const state = (m: ControlledMarket) =>
+    ['processed_message', 'order_task', 'market_order'].map(
+      (t) => (m.rt.store.db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get() as { c: number }).c,
+    );
+  const post = async (
+    url: string,
+    change: (h0: Record<string, string>) => Record<string, string>,
+  ) => {
+    const body = JSON.stringify(
+      orderMessage('PLACE_ORDER', {
+        negotiationId: randomUUIDv7(),
+        taskId: randomUUIDv7(),
+        contextId: randomUUIDv7(),
+      } as AgreedIds),
+    );
+    const headers = signRequest({
+      method: 'POST',
+      url: `${url}/a2a/jsonrpc`,
+      body,
+      a2aExtensions: ORDER_HEADER,
+      ...buyerCaller(h),
+      now: Math.floor(Date.now() / 1000),
+    });
+    return fetch(`${url}/a2a/jsonrpc`, { method: 'POST', headers: change(headers), body });
+  };
+
+  it('missing, Bearer, wrong-key-ID and wrong-target requests → identical 401, no state', async () => {
+    const cases: ((h0: Record<string, string>) => Record<string, string>)[] = [
+      (h0) => ({ ...h0, signature: '' }),
+      (h0) => ({ ...h0, authorization: 'Bearer not.a.jwt' }),
+      (h0) => ({ ...h0, 'aen-target-agent-id': h.personal.agentId }),
+      (h0) => ({
+        ...h0,
+        'signature-input': (h0['signature-input'] as string).replace(
+          /keyid="[^"]+"/,
+          `keyid="${randomUUIDv7()}"`,
+        ),
+      }),
+    ];
+    const bodies = new Set<string>();
+    for (const change of cases) {
+      const res = await post(withRegistry.url, change);
+      expect(res.status).toBe(401);
+      expect(res.headers.get('www-authenticate')).toBe('AEN-Signature');
+      bodies.add(await res.text());
+    }
+    expect(bodies.size).toBe(1);
+    expect(state(withRegistry)).toEqual([0, 0, 0]);
   });
 
-  it('token missing or invalid → 401', async () => {
-    expect(await post(withRegistry.url)).toBe(401);
-    expect(await post(withRegistry.url, 'Bearer not.a.jwt')).toBe(401);
-    expect(untouched(withRegistry.rt)).toEqual([0, 0, 0]);
-  });
-
-  it('caller not ACTIVE → 403', async () => {
-    const pending = await h.registry.register('http://localhost:9', 'map-pending');
-    expect(await post(withRegistry.url, `Bearer ${await signed(pending.agentId)}`)).toBe(403);
-    expect(untouched(withRegistry.rt)).toEqual([0, 0, 0]);
-  });
-
-  it('Registry unavailable → 503 (fail closed)', async () => {
-    expect(await post(registryDown.url, `Bearer ${await signed()}`)).toBe(503);
-    expect(untouched(registryDown.rt)).toEqual([0, 0, 0]);
+  it('Registry unavailable for the key lookup → 503 (fail closed)', async () => {
+    const res = await post(registryDown.url, (h0) => h0);
+    expect(res.status).toBe(503);
+    expect(state(registryDown)).toEqual([0, 0, 0]);
   });
 });

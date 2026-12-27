@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Agent registration service (T043; FR-001–FR-004, FR-014, FR-018, FR-020–FR-023; C-009, C-010).
 //
 // Order of operations (plan.md §2.1, §5 information-leak rules):
@@ -16,6 +17,7 @@ import type { RateLimiter } from '../../api/rateLimit.js';
 import { writeLifecycleEvent } from '../../observability/lifecycleEvents.js';
 import { withTransaction } from '../../persistence/db.js';
 import { issueChallenge, type ChallengeTruthLabel } from '../challenges/issue.js';
+import { createFirstKey, type KeyProof, type SigningKeyView } from '../keys/signingKeys.js';
 import { uuidv7 } from '../ids.js';
 import { checkHostnameEligibility } from '../origin/eligibility.js';
 import { agentCardUrlFor, normalizeOrigin, type OriginKind } from '../origin/normalize.js';
@@ -33,13 +35,17 @@ export interface RegistrationDependencies {
   /** Challenges are labelled SIMULATED when the Simulated DNS adapter will verify them (FR-022). */
   readonly simulatedDnsEnabled: boolean;
   readonly now?: () => Date;
+  /** D-064: `required` enforces D-060-A; `optional` (default) keeps keyless registration working. */
+  readonly signingKeys?: 'optional' | 'required';
+  /** This Registry's public origin; without it no key can be registered. */
+  readonly registryOrigin?: string;
 }
 
 export interface RegisterAgentInput {
   readonly principal: Principal;
   readonly idempotencyKey: string;
-  /** The parsed JSON request body (already schema-validated: exactly `{ origin }`). */
-  readonly body: { readonly origin: string };
+  /** The parsed, schema-validated body: the origin and, together, the key and its proof. */
+  readonly body: { readonly origin: string } & Partial<KeyProof>;
 }
 
 export interface ChallengeStatusView {
@@ -68,6 +74,8 @@ export interface AgentWithChallengeView {
     readonly lastVerifiedAt: null;
     readonly deactivatedAt: null;
   };
+  /** Present when the agent was registered with a key. */
+  readonly signingKey?: SigningKeyView;
   readonly challenge: {
     readonly challengeId: string;
     readonly recordName: string;
@@ -89,6 +97,21 @@ export interface RegisterAgentResult {
 type StoredBody = Omit<AgentWithChallengeView, 'challenge'> & {
   readonly challenge: Omit<AgentWithChallengeView['challenge'], 'recordValue'>;
 };
+
+const KEY_FIELDS = ['publicKey', 'registrationChallengeId', 'challenge', 'proof'] as const;
+
+/** The key and proof of a request body: all four members, or none. */
+function keyProofOf(body: RegisterAgentInput['body'], required: boolean): KeyProof | null {
+  const present = KEY_FIELDS.filter((f) => body[f] !== undefined);
+  if (present.length === KEY_FIELDS.length) return body as KeyProof & { origin: string };
+  if (present.length === 0 && !required) return null;
+  throw new ProblemError('VALIDATION_FAILED', {
+    errors: KEY_FIELDS.filter((f) => body[f] === undefined).map((f) => ({
+      field: `/${f}`,
+      message: 'is required to register a signing key',
+    })),
+  });
+}
 
 function ownerKey(principal: Principal): string {
   return JSON.stringify([principal.issuer, principal.subject]);
@@ -138,6 +161,13 @@ export async function registerAgent(
       };
     }
 
+    const keyProof = keyProofOf(input.body, deps.signingKeys === 'required');
+    if (keyProof !== null && deps.registryOrigin === undefined) {
+      throw new ProblemError('VALIDATION_FAILED', {
+        errors: [{ field: '/publicKey', message: 'this Registry does not accept signing keys' }],
+      });
+    }
+
     // 2b. Origin rules (FR-021, FR-022) and hostname eligibility (FR-023), before any challenge.
     const normalized = normalizeOrigin(input.body.origin, {
       localDevelopmentEnabled: deps.localDevelopmentEnabled,
@@ -167,6 +197,19 @@ export async function registerAgent(
       ],
     );
 
+    // The first ACTIVE key, in this same transaction (D-060-A).
+    const signingKey =
+      keyProof === null
+        ? undefined
+        : await createFirstKey(client, {
+            agentId,
+            principal: input.principal,
+            canonicalOrigin: origin.canonicalOrigin,
+            registryOrigin: deps.registryOrigin as string,
+            proof: keyProof,
+            now: createdAt,
+          });
+
     // 2d. Per-agent issuance count (3/h, 10/24 h) starts with this first challenge.
     await deps.rateLimiter.enforce(client, 'challenge_issuance_agent', agentId);
     const truthLabel: ChallengeTruthLabel = deps.simulatedDnsEnabled ? 'SIMULATED' : 'LIVE';
@@ -195,6 +238,7 @@ export async function registerAgent(
 
     const expiresAt = challenge.expiresAt.toISOString();
     const stored: StoredBody = {
+      ...(signingKey !== undefined ? { signingKey } : {}),
       agent: {
         agentId,
         origin: origin.canonicalOrigin,

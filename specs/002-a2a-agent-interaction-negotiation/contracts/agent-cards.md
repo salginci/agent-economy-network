@@ -36,6 +36,31 @@ passes Feature 001 validation.
   - **Always:** URLs from the live card are never contacted. Negotiation keeps C-003 and never
     fetches the live card.
 
+## Security bootstrap (D-058)
+
+**Approved 2026-12-22; not implemented.** It takes effect when the prerequisite feature delivers signed requests
+(D-055). Until then the behaviour above is what the code does. It is a technical prerequisite, not a
+negotiation action, and is common to Features 002, 003 and 004.
+
+Before **every** outgoing A2A message:
+1. Read a fresh `ACTIVE` Registry record of the counterpart.
+2. Select the endpoint from the Registry's verified copy (FR-004).
+3. `GET <verified origin>/.well-known/agent-card.json` through the SSRF-safe pinned egress. No cache.
+4. Validate the card (Feature 001 `validateAgentCard`); its JSON-RPC 1.0 interface URL must equal the endpoint.
+5. Require the negotiation extension and the supported version of the signed-request extension; for order
+   messages also the order extension. Refuse an unknown extension marked `required`.
+6. Require `AEN-Signature` (scheme name compared case-insensitively) in `securitySchemes`, referenced by
+   `securityRequirements`.
+
+The card can cause a refusal but never weakens signing: the minimum comes from AEN's contract, not the card.
+No other URL in the card is contacted.
+
+**On failure:** nothing is sent, with no fallback to cached data, another method or an earlier result. The buyer
+records one bounded reason, observed by the buyer only. Existing codes: `COUNTERPART_CARD_UNAVAILABLE`,
+`COUNTERPART_CARD_INVALID`, `COUNTERPART_CARD_ENDPOINT_MISMATCH`, `ORDER_EXTENSION_NOT_ADVERTISED`. New codes
+(names proposed): `NEGOTIATION_EXTENSION_NOT_ADVERTISED`, `SIGNED_REQUEST_EXTENSION_NOT_ADVERTISED`,
+`UNSUPPORTED_REQUIRED_EXTENSION`, `AEN_SIGNATURE_NOT_REQUIRED_BY_CARD`.
+
 ## Market Agent card
 
 ```json

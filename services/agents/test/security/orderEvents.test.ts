@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T059 (Feature 003, US6): order events are labelled, contain no secrets and imply no payment or
 // fulfillment (Q19, SC-007, FR-019, FR-027, FR-028). A full order scenario on both agents (placement,
 // status, a business refusal, a duplicate replay, the owner listing) is exported, merged into the
@@ -14,7 +15,7 @@ import { createPersonalNegotiator } from '../../src/personal/negotiation/negotia
 import { openPersonalStore } from '../../src/personal/runtime.js';
 import { ORDER_EVENT_TYPES } from '../../src/shared/eventTypes.js';
 import { ORDER_NOTICE } from '../../src/shared/order/contract.js';
-import { buyerToken, putProduct } from '../support/a2a.js';
+import { buyerCaller, putProduct } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { agreedNegotiation, orderMessage, sendOrder } from '../support/order.js';
 
@@ -63,7 +64,7 @@ beforeAll(async () => {
   expect(await order('place', refused)).toBe(0); // a confirmed refusal
 
   // A duplicate replay and an ALREADY_ORDERED answer at the seller (raw requests).
-  const token = await buyerToken(h);
+  const token = await buyerCaller(h);
   const ids = await agreedNegotiation(h, { productId: 'oe-item', quantity: 1, token });
   const body = orderMessage('PLACE_ORDER', ids);
   await sendOrder(h, token, body);
@@ -105,7 +106,7 @@ beforeAll(async () => {
   known.push(
     credential.replace(/^Bearer\s+/i, ''),
     (await h.ownerCredential(h.personal.ownerSubject)).replace(/^Bearer\s+/i, ''),
-    token,
+    String(h.keys.get(h.personal.agentId)?.privateKey.export({ format: 'jwk' }).d),
   );
   const personalCredential = h.personal.config.ownerCredential?.reveal();
   if (personalCredential !== undefined) known.push(personalCredential.replace(/^Bearer\s+/i, ''));
@@ -179,11 +180,10 @@ describe('FR-028: no token-, key- or credential-shaped strings anywhere', () => 
 
   it('in the captured logs of every agent process', () => {
     const logs = {
-      issuer: h.issuer?.logs.text() ?? '',
       market: h.market.logs.text(),
       personal: h.personal.logs.text(),
     };
-    expect(logs.issuer).toMatch(/agent token issued/);
+    expect(logs.market).toMatch(/incoming request/);
     for (const [name, text] of Object.entries(logs)) assertClean(`${name} log`, text);
   });
 });

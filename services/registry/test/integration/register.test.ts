@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T037: US-001 scenarios 1–8 and the registration rate limit (FR-001–FR-004, FR-018, FR-021–FR-023).
 import { randomUUID } from 'node:crypto';
 import dns from 'node:dns';

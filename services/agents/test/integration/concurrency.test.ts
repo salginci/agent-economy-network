@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T056 (US3): concurrency and consistency (FR-020, FR-021, SC-002, SC-003). Uses the harness's
 // Registry rate-policy test seam (D-041), so the 10 consecutive runs are not throttled.
 import { randomUUIDv7 } from 'node:crypto';
@@ -7,7 +8,7 @@ import { createPersonalNegotiator } from '../../src/personal/negotiation/negotia
 import { openPersonalStore } from '../../src/personal/runtime.js';
 import { exportEvents } from '../../src/shared/events.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
-import { buyerToken, payloads, putProduct, rpc, sendMessage, taskOf } from '../support/a2a.js';
+import { buyerCaller, payloads, putProduct, rpc, sendMessage, taskOf } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 
 let h: Harness;
@@ -27,7 +28,7 @@ const negotiator = () => createPersonalNegotiator({ config: h.personal.config, s
 describe('FR-021: parallel duplicates', () => {
   it('applies one state transition for parallel duplicates of one messageId', async () => {
     await putProduct(h, 'c-dup', { listPriceCents: 1000, floorPriceCents: 800 });
-    const token = await buyerToken(h);
+    const token = await buyerCaller(h);
     const nid = randomUUIDv7();
     const q = taskOf(await rpc(h, token, sendMessage(payloads.quote(nid, 'c-dup', 1))));
     const body = sendMessage(payloads.counter(nid, q.payload['offerId'] as string, 1, 600, 1), {

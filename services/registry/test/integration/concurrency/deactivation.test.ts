@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T083: deactivation always wins over verification (FR-015, FR-016, D-012; US-005 scenario 8).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { writeLifecycleEvent } from '../../../src/observability/lifecycleEvents.js';

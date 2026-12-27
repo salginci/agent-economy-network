@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T028: both agent servers start as separate processes from configs derived from the committed
 // examples, each from its own --config file (D-043), and serve their cards.
 import { randomUUID } from 'node:crypto';
@@ -81,7 +82,7 @@ describe('independent process startup (T028)', () => {
   }, 30_000);
 
   it('T068: fails clearly with exit code 1 when its configured port is already in use', async () => {
-    // Occupy a loopback port, then start the issuer and the Market Agent on it. Both must exit 1 with
+    // Occupy a loopback port, then start the Market Agent on it. It must exit 1 with
     // a clear bind error. The blocker and the temporary files are released even if an assertion fails;
     // the child processes exit by themselves and are also stopped in afterAll.
     const blocker = net.createServer();
@@ -89,11 +90,6 @@ describe('independent process startup (T028)', () => {
     const port = (blocker.address() as net.AddressInfo).port;
     const portDir = mkdtempSync(path.join(dir, 'port-'));
     try {
-      const issuerConfig = deriveConfig('issuer.env.example', path.join(portDir, 'issuer.env'), {
-        AEN_ENVIRONMENT_PROFILE: 'test',
-        AEN_HTTP_HOST: '127.0.0.1',
-        AEN_HTTP_PORT: String(port),
-      });
       const marketConfig = deriveConfig('market.env.example', path.join(portDir, 'market.env'), {
         AEN_ENVIRONMENT_PROFILE: 'test',
         AEN_HTTP_HOST: '127.0.0.1',
@@ -101,11 +97,10 @@ describe('independent process startup (T028)', () => {
         AEN_AGENT_ID: randomUUID(),
         AEN_AGENT_ORIGIN: `http://localhost:${port}`,
         AEN_AGENT_STORE_PATH: path.join(portDir, 'market.sqlite'),
+        AEN_AGENT_NAME: 'Test market',
+        AEN_AGENT_DESCRIPTION: 'Test-only market agent',
       });
-      for (const [script, config] of [
-        ['src/issuer/main.ts', issuerConfig],
-        ['src/market/main.ts', marketConfig],
-      ] as const) {
+      for (const [script, config] of [['src/market/main.ts', marketConfig]] as const) {
         const p = startProcess(script, ['--config', config]);
         running.push(p);
         const code = await Promise.race([

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T038: idempotent registration (FR-014, D-017).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startPostgres, type TestDatabase } from '../support/postgres.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T072: discoverAgents matches contracts/openapi.yaml (200 page, empty page, 400 INVALID_CURSOR, 429).
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { insertActiveAgent } from '../support/fixtures.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Append-only agent_event table (data-model.md §1.5 and §2.5; FR-024, FR-025). Shared by both
 // agents' schemas, with the agent role fixed per store.
 // Feature 003 (R-8, D-050): migration v1 keeps the Feature 002 table text exactly (frozen event

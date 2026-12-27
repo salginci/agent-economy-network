@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T024 (Feature 003): the buyer's comparison of the seller's reported order with its own agreement,
 // and dispute recording that never overwrites either record (FR-016, OD-6; data-model.md §2.1).
 import { randomUUID } from 'node:crypto';

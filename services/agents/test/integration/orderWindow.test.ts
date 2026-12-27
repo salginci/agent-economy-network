@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T037 (Feature 003, US2): the 24-hour order window (Q5, OD-5, FR-009a, D-049).
 // agreedAt is the Market Agent's persisted negotiation.updated_at of the AGREED row; the Market
 // store clock decides; an order is allowed only while now < agreedAt + 24 h.

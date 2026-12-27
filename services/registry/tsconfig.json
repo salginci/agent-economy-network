@@ -20,6 +20,13 @@
     "rootDir": ".",
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "tools/**/*.ts", "db/**/*.ts", "*.config.ts"],
+  "include": [
+    "../../packages/protocol/src/types/*.d.ts",
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "tools/**/*.ts",
+    "db/**/*.ts",
+    "*.config.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Owner management routes (T086, T087, T088, T089; contracts/openapi.yaml listOwnedAgents,
 // getOwnedAgent, changeAgentOrigin, renewChallenge, deactivateAgent). All are owner-only: the server
 // authenticates in onRequest, and every agent operation resolves ownership before anything else.

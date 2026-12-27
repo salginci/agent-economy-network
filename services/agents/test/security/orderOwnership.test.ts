@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
 // T035 (Feature 003, US2): only the caller's own agreements can become orders (Q3; FR-005, FR-017;
 // D-048). Unknown and foreign negotiations get one identical -32001 NEGOTIATION_NOT_FOUND (existence
 // is not revealed); a correlation mismatch on the caller's own negotiation is -32602
 // ORDER_CORRELATION_MISMATCH. No refusal creates a task, an order, a duplicate record or a stock change.
 import { randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buyerToken, issueToken, putProduct } from '../support/a2a.js';
+import { buyerCaller, callerFor, putProduct, type Caller } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import {
   activateSecondBuyer,
@@ -18,18 +19,18 @@ import {
 } from '../support/order.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 let other: Awaited<ReturnType<typeof activateSecondBuyer>>;
-let otherToken: string;
+let otherToken: Caller;
 let mine: AgreedIds;
 let mineToo: AgreedIds;
 let theirs: AgreedIds;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   other = await activateSecondBuyer(h);
-  otherToken = await issueToken(h, other.agentId, h.market.agentId, other.ownerSubject);
+  otherToken = await callerFor(h, other.agentId, h.market.agentId);
   await putProduct(h, 'own-item', { listPriceCents: 600, floorPriceCents: 500, stockQuantity: 10 });
   mine = await agreedNegotiation(h, { productId: 'own-item', quantity: 1, token });
   mineToo = await agreedNegotiation(h, { productId: 'own-item', quantity: 1, token });
@@ -41,7 +42,7 @@ afterAll(async () => {
 });
 
 /** Sends, asserts nothing changed, and returns the error. */
-async function refused(t: string, body: Record<string, unknown>) {
+async function refused(t: Caller, body: Record<string, unknown>) {
   const before = orderStateSnapshot(h);
   const stock = await stockOf(h, 'own-item');
   const r = await sendOrder(h, t, body);

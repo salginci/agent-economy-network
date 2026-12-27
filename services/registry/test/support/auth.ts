@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Test-only JWT issuance with a locally generated key pair (T033; R-15, R-20).
 // No network: verifiers use a local JWKS built from the generated public key.
 import {

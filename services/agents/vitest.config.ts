@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Vitest projects for the AEN agents package (Feature 002, T005).
 // Every project loads the external-network guard (Constitution VIII).
 // Container-backed projects (integration, contract, security) run in one group with at most two

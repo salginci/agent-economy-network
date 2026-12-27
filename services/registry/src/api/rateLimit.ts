@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // PostgreSQL fixed-window rate limiter (T030; FR-020, R-11, D-017; data-model.md §1.8).
 // Default limits are the R-11 demo defaults and can be overridden per policy. Subjects (owner
 // principal, agent ID, client IP) are stored only as SHA-256 hashes inside `scope_key`.
@@ -26,6 +27,12 @@ export const DEFAULT_RATE_POLICIES = {
   ],
   challenge_issuance_owner: [{ limit: 30, windowSeconds: 3600 }],
   verification_requests_owner: [{ limit: 60, windowSeconds: 3600 }],
+  key_challenge_owner: [{ limit: 30, windowSeconds: 3600 }],
+  // Separate from discovery (H-07; D-055 specification §10.4).
+  key_resolution_ip: [
+    { limit: 300, windowSeconds: 10 },
+    { limit: 1800, windowSeconds: 60 },
+  ],
   public_read_ip: [
     { limit: 20, windowSeconds: 10 },
     { limit: 60, windowSeconds: 60 },
@@ -48,6 +55,20 @@ export interface RateLimiterOptions {
 
 export function hashSubject(subject: string): string {
   return createHash('sha256').update(subject, 'utf8').digest('hex').slice(0, 40);
+}
+
+/** Deletes at most `limit` buckets whose window started before `cutoff`. */
+export async function pruneRateBuckets(
+  client: Queryable,
+  cutoff: Date,
+  limit: number | null = null,
+): Promise<number> {
+  const result = await client.query(
+    `DELETE FROM rate_limit_bucket WHERE ctid = ANY(ARRAY(
+       SELECT ctid FROM rate_limit_bucket WHERE window_start < $1 LIMIT $2))`,
+    [cutoff, limit],
+  );
+  return result.rowCount ?? 0;
 }
 
 export class RateLimiter {
@@ -108,9 +129,6 @@ export class RateLimiter {
   /** Deletes buckets whose window ended more than `graceSeconds` ago (longest window is 24 h). */
   public async prune(client: Queryable, graceSeconds = 86_400): Promise<number> {
     const cutoff = new Date(this.now().getTime() - (86_400 + graceSeconds) * 1000);
-    const result = await client.query('DELETE FROM rate_limit_bucket WHERE window_start < $1', [
-      cutoff,
-    ]);
-    return result.rowCount ?? 0;
+    return pruneRateBuckets(client, cutoff);
   }
 }

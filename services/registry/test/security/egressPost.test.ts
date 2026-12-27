@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Feature 002 T009: additive JSON request through the reviewed pinned connector (FR-013, D-014, D-025,
 // D-038). The same SSRF controls as the Agent Card fetch: resolve once and pin, verify the connected
 // peer, no redirects, strict address policy, loopback-only plain HTTP, bounded time and size. Unlike the

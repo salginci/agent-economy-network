@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T011 (Feature 003): Market Agent store v2 constraints and triggers (data-model.md §1.1, §1.2).
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';

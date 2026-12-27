@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T061: secrets sweep (FR-026). After full negotiations, no owner credential, agent token, JWS
 // fragment or private key appears in either store (database and WAL files), any export, the timeline
 // output, or the captured logs of the issuer, the Market Agent and the Personal Agent.
@@ -8,7 +9,7 @@ import { runNegotiateCommand } from '../../src/cli/negotiateCommand.js';
 import { runTimelineCommand } from '../../src/cli/timelineCommand.js';
 import { setLimit } from '../../src/personal/limits.js';
 import { openPersonalStore } from '../../src/personal/runtime.js';
-import { putProduct, buyerToken } from '../support/a2a.js';
+import { putProduct } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -56,16 +57,26 @@ beforeAll(async () => {
   known.push(
     (await h.ownerCredential(h.personal.ownerSubject)).slice(7),
     (await h.ownerCredential(h.market.ownerSubject)).slice(7),
-    await buyerToken(h),
+    ...privateKeyText(h.personal.agentId),
   );
   const personalCredential = h.personal.config.ownerCredential?.reveal();
   if (personalCredential !== undefined) known.push(personalCredential.replace(/^Bearer\s+/i, ''));
 });
 afterAll(async () => h?.close());
 
+/** The private key in the forms it could leak in: the JWK `d` and the PEM body. */
+function privateKeyText(agentId: string): string[] {
+  const key = h.keys.get(agentId)?.privateKey;
+  if (key === undefined) throw new Error('no key');
+  const pem = key.export({ type: 'pkcs8', format: 'pem' }) as string;
+  return [String(key.export({ format: 'jwk' }).d), pem.split('\n')[1] as string];
+}
+
 const JWS = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/;
 const SECRET_SHAPES = [
   JWS,
+  /aen=:[A-Za-z0-9+/]{86}==:/,
+  /nonce="[A-Za-z0-9_-]{22}/,
   /Bearer\s+[A-Za-z0-9._~+/-]{8,}/i,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /"d"\s*:\s*"/,
@@ -99,11 +110,10 @@ describe('FR-026: no secrets anywhere', () => {
 
   it('in the captured logs of every agent process', () => {
     const logs = {
-      issuer: h.issuer?.logs.text() ?? '',
       market: h.market.logs.text(),
       personal: h.personal.logs.text(),
     };
-    expect(logs.issuer).toMatch(/agent token issued/); // the logs are real and non-empty
+    expect(logs.market).toMatch(/incoming request/); // the logs are real and non-empty
     for (const [name, text] of Object.entries(logs)) assertClean(`${name} log`, text);
   });
 });

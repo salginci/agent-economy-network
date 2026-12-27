@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // PostgreSQL access helpers (T019; D-016). Uses the approved `pg` client.
 import pg from 'pg';
 

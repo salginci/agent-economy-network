@@ -882,3 +882,684 @@ card. No new Registry functionality may be added.
 
 **Consequences:** one extra loopback or HTTPS GET per order message. The order extension's presence is
 verified from the card the buyer reads, not assumed.
+
+## D-053 — Feature 004 LIVE demonstration target and non-Google participant
+**Status:** Accepted (owner, 2026-12-22; Feature 004, OD-7 option A and the demonstration target)
+
+- **Environments:** Google Cloud is the primary environment and runs the Personal Agent. The seller-side
+  Market Agent runs in an external non-Google environment, independently operated from the primary one,
+  with its own hosting, domain and verified AEN identity, catalog, prices and stock.
+- **Journey:** one LIVE run covers Registry discovery, remote A2A communication, negotiation with offers and
+  counteroffers, order placement, status and cancellation, with evidence that the buyer-to-seller operations
+  crossed the two environments.
+- **Scope:** one Market Agent is sufficient. No Supplier Agent, mandatory second Personal Agent, multi-seller
+  discovery, comparison, product search or selection, or fallback. No payment, AP2, x402, USDC settlement,
+  procurement or fulfillment implementation. Feature 001–003 contracts and behaviour are unchanged.
+- **Rationale** *(summarised from the owner's direction; the owner may amend it):* the demonstration shows a
+  real economic interaction between independently hosted agents, not only connectivity or a documented
+  portability claim, while staying cloud-agnostic (D-004).
+- **Alternatives:** no non-Google participant (OD-7 option B), rejected; a single cross-environment A2A
+  operation as the whole demonstration, rejected; a multi-seller or Supplier Agent scenario, left to future
+  capabilities.
+- **Consequences:** the demonstration needs hosting with two providers, and paid resources still need
+  explicit authorisation. Because existing discovery takes the first qualifying seller, no earlier
+  registered qualifying Market Agent may be ACTIVE during the run. The trust mechanism must work across the
+  two environments. OD-1 to OD-6 and OD-8 of Feature 004 stay open; this record does not decide whether the
+  external operator must be a different person.
+
+## D-054 — Agent-to-agent authentication by signed HTTP requests
+**Status:** Accepted (owner, 2026-12-22; Feature 004, OD-2 option D). Architectural direction only; **not
+implemented**.
+
+- **Mechanism:** an AEN-specific security profile based on HTTP Message Signatures (RFC 9421).
+- **Keys:** every agent has an owner-authorized public key bound to its canonical AEN Agent ID in the AEN
+  Registry. Each calling agent signs its outgoing A2A requests with its own private key.
+- **Verification:** the receiver resolves the key from the Registry by the claimed Agent ID and itself
+  verifies the signature and the relevant Agent ID, target and authorization conditions.
+- **Signed content:** HTTP method, target URI, `Content-Digest`, content type, A2A version, relevant security
+  extension headers and target Agent ID.
+- **Mandatory:** creation time, expiry, nonce, key identifier and replay protection.
+- **Algorithm:** set by the registered key policy, never chosen by the request.
+- **No token issuer:** a central token issuer is not a mandatory component of AEN agent-to-agent
+  authentication.
+- **Rationale** *(summarised from the Feature 004 OD-2 review; the owner may amend it):* the review found three
+  distinct risks in D-036:
+  1. **Owner credential exposure.** The issuer receives the owner's Registry credential and can perform
+     Registry operations within that credential's owner-authorized scope until it expires.
+  2. **Issuer signing-key compromise or malicious issuer.** The central issuer controls the JWT signing key
+     and can mint tokens asserting arbitrary caller Agent IDs, which verifiers that trust that issuer accept
+     (the verifier still requires the asserted agent to be `ACTIVE`). This does not depend on holding any
+     owner credential.
+  3. **Missing workload identity binding.** No per-workload public key is bound to the canonical AEN Agent ID,
+     so another workload that holds an owner's credential can request tokens for that owner's `ACTIVE`
+     agents.
+
+  Separately, a bearer token does not cover the request body. Signed requests remove the issuer and the
+  credential forwarding, make the sender prove its key on every request, and let independent operators take
+  part without trusting each other's issuers.
+- **Security properties** (when implemented as stated): sender authentication by proof of key; binding to
+  the AEN Agent ID through the Registry; integrity of the covered request parts; a signed target; bounded
+  validity and replay rejection.
+- **Assumptions:** the Registry holds the correct bindings; agents protect their private keys; TLS remains
+  required; clocks agree within a tolerance still to be specified.
+- **Limitations:** responses are not thereby signed. Endpoint identity continuity and same-origin rebinding
+  are not solved. A stolen private key allows impersonation until the key is effectively revoked. Whoever
+  controls the Registry can substitute a key; AEN is not made trustless or decentralized. Compatibility with
+  the A2A v1.0.1 security declarations and extension mechanism is unverified.
+- **Alternatives** (not selected): a central or operator-hosted token issuer; agent tokens from an external
+  OIDC provider; Google workload identity (provider-specific); an issuer that authenticates agents by
+  registered key, which still lets a malicious issuer impersonate them; DPoP-bound tokens checked against the
+  Registry key, which keeps an issuer and does not cover the body.
+- **Relation to D-036 and D-044:** both still describe the implemented mechanism and are not amended or
+  superseded by this record. No Feature 001–003 contract changes with it, and D-053 is unchanged (its note
+  that OD-2 is open records the state when it was accepted).
+- **Consequences:** delivery needs a Registry key binding (Feature 001) and replaced agent authentication
+  (Feature 002); FR-024 and D-053 keep those contracts unchanged until the owner authorizes amendments.
+- **Not decided:** whether a separate prerequisite identity/security feature makes those amendments;
+  owner-authorized key rotation and recovery (bears on OD-8); whether the Registry operator is accepted as
+  root of trust for the LIVE demonstration; who operates the Registry and hosting (OD-3); the human OIDC
+  provider (OD-1).
+
+## D-055 — Prerequisite Identity & Security feature for Direct Signed Requests
+**Status:** Accepted (owner, 2026-12-22; Feature 004, follows D-054). Scope and sequencing decision only; the
+feature is **not created, numbered, planned or implemented**.
+
+**Decision:** a separate prerequisite Identity & Security feature delivers Direct Signed Requests (D-054)
+before Feature 004 implementation.
+
+- **Registry:** owner-authorized registration and removal of **one active public key per agent**, with proof of
+  possession required at registration; owner-authorized, audited removal; the key binding and `ACTIVE` status
+  readable by receiving agents; binding lifecycle and audit events. Deactivating an agent ends its binding.
+- **Authentication:** an RFC 9421 profile covering method, target URI, `Content-Digest`, content type, A2A
+  version, security extension headers and target Agent ID; mandatory `created`, `expires`, `nonce` and
+  `keyid`; algorithm from the registered key. The receiver checks signature, digest, target, time window,
+  nonce, key binding and `ACTIVE` status. Replay records are durable, survive restart and last at least as
+  long as a signature can be valid; retries are re-signed and keep their `messageId`.
+- **Also in scope:** the Agent Card declaration; private key storage outside source, logs, events and ordinary
+  records; uniform refusals, secret-free events, fail closed when the Registry is unreachable; limits on
+  unauthenticated requests; replacement of Bearer agent tokens and retirement of the token issuer.
+- **Required tests:** rejection of altered body or covered header, missing component, wrong target, expired or
+  future signature, wrong key, algorithm substitution, unbound or removed key, inactive agent and old Bearer
+  token; replay, also across restart and concurrency; published RFC 9421 examples and verification by an
+  independent implementation; TLS-terminating proxy and clock skew; unchanged negotiation and order
+  behaviour; no secret in any output. Automated tests stay offline.
+- **Contract amendments authorized**, only as far as this feature requires:
+  - Feature 001: public key binding and lifecycle (`openapi.yaml`, additive).
+  - Feature 002: direct signed request authentication and removal of the D-036 agent-token dependency
+    (`token-issuer.openapi.yaml` retired; `a2a-mapping.md`, `agent-cards.md`, `negotiation-extension.md`,
+    `cli.md`; FR-010 and FR-010b; one description line of `negotiation-v1.schema.json`).
+  - Feature 003: authentication contract documentation only (`a2a-order-mapping.md`, `order-extension.md`,
+    `spec.md`). Negotiation and order payloads and business behaviour are preserved.
+
+**Mandatory pre-planning gate — A2A v1.0.1 compatibility:**
+- If it is the compatible approach, the profile is declared through a versioned, **required** AEN-specific
+  Agent Card extension. RFC 9421 is not claimed to be a native A2A `SecurityScheme`.
+- Confirm how the extension interacts with Agent Card security declarations, extension negotiation and
+  required-extension behaviour.
+- Test against an independent A2A implementation.
+- If the approach cannot be implemented consistently with A2A v1.0.1, the issue returns to the owner before
+  planning.
+
+- **Rationale** *(summarised; the owner may amend it):* D-054 needs changes that Feature 004 may not make
+  (FR-024, D-053), and keeping a security redesign separate from hosting work lets each be specified, analyzed
+  and tested on its own.
+- **Alternatives:** fold the work into Feature 004 (contradicts FR-024 and D-053); run the Feature 004 LIVE
+  demonstration on D-036 (contradicts D-054 and exposes its risks publicly). Neither was selected.
+- **Consequences:** Feature 004 implementation and its LIVE run depend on the prerequisite. D-036 and D-044
+  stay in force until the feature amends them; this record supersedes neither. D-053 and D-054 are unchanged;
+  D-054's open question about a prerequisite feature is answered here.
+- **Registry authority:** the Registry decides which key speaks for which Agent ID. Whoever controls or
+  compromises it can substitute a key and impersonate an agent, or withhold or remove bindings. Acceptance of
+  the Registry operator as root of trust is **not** decided.
+- **Not decided:** owner-authorized key rotation and recovery, including whether a key can be registered after
+  removal (a separate decision, **required before the feature is clarified**; bears on OD-8); the root of
+  trust; OD-1; OD-3; OD-8; the feature's number and branch.
+
+## D-056 — Discovery contract for Direct Signed Requests
+**Status:** Accepted in principle (owner, 2026-12-22; follows D-054 and D-055). Approved direction for the
+prerequisite Identity & Security feature; **not implemented**, and **the A2A v1.0.1 pre-planning gate of D-055
+is not passed by this record**.
+
+**Declaration — both are used:**
+- A mandatory, versioned A2A extension (`required: true`) is the **authoritative** description of the AEN
+  Direct Signed Requests requirements.
+- An AEN-specific HTTP authentication scheme, **`AEN-Signature`**, is exposed in the Agent Card's standard
+  `securitySchemes` and `securityRequirements` fields.
+
+**`AEN-Signature` is not RFC 9421.** `AEN-Signature` is AEN's own HTTP authentication scheme: the name a
+client sees in the card, in `Authorization` and in `WWW-Authenticate`, carrying no secret. RFC 9421 HTTP
+Message Signatures is the standard used for the actual signing and verification. RFC 9421 is not a native A2A
+`SecurityScheme`. The scheme name is not in the IANA HTTP authentication scheme registry, although the A2A
+v1.0.1 protocol definition says it should be.
+
+**Two-stage failure:**
+1. A required extension is not supported or activated: `ExtensionSupportRequiredError` (-32008).
+2. The extension is activated but the signature is missing or invalid: HTTP 401 with `WWW-Authenticate` and
+   `Accept-Signature`.
+
+**Security rules:**
+- Agent Cards describe authentication requirements; they do not make trust decisions.
+- Owner credentials are never sent to an address obtained from an Agent Card.
+- A client never downgrades to weaker authentication automatically.
+
+**Security implications of checking the extension before authentication:**
+- The server reads an unauthenticated request body, to obtain the JSON-RPC `id` for the error. That parsing
+  **MUST NOT trigger any application action or side effect**: no method dispatch, no change of negotiation,
+  order, stock or idempotency state.
+- The input is untrusted: size-bounded, used for nothing but the `id`, which is type-checked before it is
+  echoed. A parser exposed to anonymous callers is an attack surface, so request limits apply and rejected
+  requests must not grow stored records without bound.
+- The response reveals only what the public card already states.
+- It departs from Feature 002's current rule that an authentication failure is HTTP 401 with no JSON-RPC
+  processing. The change belongs to the prerequisite feature, under D-055's authorization.
+
+**The prerequisite feature must define** how a client discovers and validates the live Agent Card before its
+first authenticated negotiation request. Today the Registry's card copy omits extensions and security fields
+(D-039), and the buyer reads the live card only before order messages (D-052). Registry data must not
+automatically become a trust anchor; this record does not decide the root of trust, and D-054's key-binding
+role of the Registry is unchanged.
+
+**Limitations with generic A2A clients:** discovery does not imply signing support. A generic client still
+needs AEN signing code and a registered key obtained out of band. In the experiment the unmodified
+`a2a-sdk` 1.4.1 client sent its request in every variant: a server can refuse predictably, but cannot force a
+client to check the card before sending.
+
+- **Rationale** *(summarised; the owner may amend it):* the extension carries the detail, and the scheme makes
+  the authentication requirement visible where A2A clients are told to look, without changing core A2A data
+  structures.
+- **Alternatives** (not selected): the extension alone (card appears unauthenticated); new top-level card
+  fields (extensions may not add core fields); a separate bootstrap document as the discovery mechanism
+  (unknown to generic clients); a custom protocol binding (would exclude generic clients; untested).
+- **Evidence:** `experiments/a2a-signed-requests/` (throwaway; not production code or a contract). Its URI,
+  header names, `keyid` format and validity window are placeholders, not decisions.
+- **Consequences:** D-055's authentication scope now includes the `AEN-Signature` declaration and this failure
+  model. No contract or service code changes with this record.
+- **Not decided:** the A2A pre-planning gate; the extension URI and parameters; key rotation and recovery;
+  root of trust; OD-1; OD-3; OD-8.
+
+## D-057 — A2A v1.0.1 pre-planning compatibility gate: PASSED
+**Status:** Accepted (owner, 2026-12-22). Records the result of the gate set by D-055, for the design approved
+in D-056. It supersedes only the "gate not passed" statements in D-055 and D-056. **Nothing is implemented**,
+and the prerequisite feature is still not created.
+
+**Result: PASSED**, based on the tested D-056 design.
+
+- Bidirectional interoperability with the independent Python A2A SDK was demonstrated: SDK client and signing
+  library to the AEN verifier, and AEN client to the SDK server.
+- The D-056 discovery and authentication behaviour passed the experimental tests: card declaration,
+  `AEN-Signature`, `-32008` before authentication, and HTTP 401 with `WWW-Authenticate` and
+  `Accept-Signature`.
+- `./run.sh` reported **99 `PASS` results, no `FAIL`, exit code 0**. The D-056 suites were 40 of 40 and 34 of
+  34; the rest are the original comparison cases.
+- **Scope of the gate:** interoperability with the tested SDK version only, **not** universal compatibility with
+  all A2A implementations.
+
+**Tested with:** A2A v1.0.1; `a2a-sdk` 1.4.1; `http-message-signatures` 3.1.0; Node 26.13.1; Python 3.13.18;
+macOS arm64; loopback HTTP. Evidence: `experiments/a2a-signed-requests/` (not yet committed; SHA-256 over the
+`shasum` list of its source files in byte order: `be05550aad6a5cd01e21648ce5b0445e333e308959fc36d1dacb3400a1527627`).
+
+**What the SDK did and did not do:** it supplied card parsing, transport, JSON-RPC and dispatch. It implements
+none of D-056 by itself. Signing was a client add-on; extension-first ordering, the `Authorization` check,
+replay rejection and both challenge headers on the SDK server were experiment code. The unmodified SDK client
+sends its request before learning that it cannot authenticate.
+
+**Requirements for future implementation (owner):**
+- The `AEN-Signature` scheme name is compared **case-insensitively**, as HTTP authentication schemes are
+  (RFC 9110 §11.1). Case-sensitive matching must not be required.
+- A request with duplicate `Authorization` headers is **rejected explicitly**. An implementation must not rely
+  on Node's default header handling, which silently keeps only the first.
+
+**Divergence in the evidence:** the experiment matched the value case-sensitively and rejected `aen-signature`.
+Its case-change cases altered the header after signing. **A validly signed request with a differently cased
+scheme name has not been tested** and must be accepted by an implementation.
+
+**Remaining limitations and untested areas:**
+- Other SDKs, languages and A2A implementations.
+- TLS, proxies (including TLS termination and target URI reconstruction), separate hosts and clock skew
+  between hosts.
+- Durable replay protection, replay across restart and concurrent replay.
+- Real `GetTask` and `CancelTask` calls from the SDK; the order extension; signed responses.
+- Registry key lookup, key binding lifecycle and root of trust.
+- Rate limiting; duplicate headers other than `Authorization`; custom protocol bindings.
+- Live card discovery and validation by a client was only minimal (interface URL equal to the configured
+  address); D-056 leaves its definition to the prerequisite feature.
+- On the SDK server the library reports many failures as one `InvalidSignature`, so those cases show rejection
+  but not always which check caused it.
+- The experiment's header parsing and in-memory replay set are not fit for reuse.
+
+**Not decided by this record:** whether `Authorization` must be covered by the signature (tested as an
+experimental condition only); the extension URI and parameters and other profile values; key rotation and
+recovery; root of trust; the conflict between Feature 004 FR-022 and Feature 002 FR-003 on fetching the live
+card during negotiation; OD-1; OD-3; OD-8.
+
+## D-058 — Identity baseline, Google Agent Identity for the initial demo, and live card security bootstrap
+**Status:** Accepted (owner, 2026-12-22; Features 002–004). Architecture and specification direction only;
+**nothing in this record is implemented**, and the prerequisite feature (D-055) is still not created.
+
+**1. Authentication baseline**
+- RFC 9421 HTTP Message Signatures, declared as the `AEN-Signature` scheme (D-056), is the **universal AEN
+  authentication baseline** for every agent, on any provider.
+- The receiving agent verifies the signature and binds the signing public key to the canonical AEN Agent ID
+  through the AEN trust model (the Registry key binding of D-054).
+- The signature covers the HTTP components and request integrity data required by the AEN security profile.
+
+**2. Initial demo identity: Google Agent Identity**
+- The first AEN demonstration and launch are centred on **Google Agent Identity**. It is a real, visible part of
+  the application architecture and demo flow, not a later integration or a presentation mention.
+- Google Cloud-hosted agents in the initial demo use it.
+- It authenticates a workload/agent identity. It does **not** replace `AEN-Signature`, which authenticates
+  the sender and protects the integrity of each HTTP request.
+- The identity is associated with the canonical AEN Agent ID through an explicit trust profile and a
+  subject-to-Agent-ID mapping. The provider identifier never becomes, or derives, the AEN Agent ID (FR-041).
+- The integration and verification flow, and what is not yet validated, are in
+  `docs/architecture/GOOGLE_AGENT_IDENTITY.md`.
+
+**3. Provider independence**
+- AEN owns the canonical Agent ID and its trust model.
+- Agents on AWS, on-premises or elsewhere may use different identity providers, each integrated through an
+  explicit trust profile and subject-to-AEN-Agent-ID mapping.
+- Google Agent Identity is the primary identity integration of the initial demo only.
+
+**4. Live Agent Card security bootstrap**
+Before **every** outgoing A2A message:
+1. read a fresh `ACTIVE` Registry record;
+2. select the endpoint from the Registry's verified record;
+3. fetch the card from the Registry-verified origin through the existing SSRF-safe pinned egress;
+4. validate the card schema and that its interface equals the selected endpoint;
+5. require the negotiation and signed-request extensions, and the order extension for order messages;
+6. require `AEN-Signature`. A card can cause a refusal but never weakens the AEN baseline.
+
+Agent Cards are **not cached** in v1. If any step fails, no A2A message is sent, there is no fallback to cached
+data or a weaker method, and the buyer records a bounded reason, observed by the buyer only. The check is a
+technical prerequisite, not a commercial negotiation action. The Registry and endpoint selection keep their
+current authority; no URL from a card is contacted.
+
+**Effect on earlier records** (their text is not edited):
+
+| Record | Effect |
+|---|---|
+| Feature 002 C-003 | **Amended:** negotiation also fetches the live card, for validation and security requirements. The endpoint still comes from the Registry. |
+| D-052 | **Extended:** its check applies to every outgoing A2A message, not only order messages, with the added requirements above. Its "negotiation keeps C-003 exactly" no longer applies. Its egress, failure and no-cache rules stay. |
+| D-039 | **Partly superseded:** the Personal Agent no longer relies on the contract alone for security and extension requirements; it also verifies them on the live card. The Registry copy stays unchanged. |
+| D-055 | **Authorization extended** to the amendments listed below. |
+| D-056 | Its item "the prerequisite feature must define how a client discovers and validates the live Agent Card" is **answered** by section 4. |
+| D-057 | The conflict it lists as undecided (Feature 004 FR-022 against Feature 002 FR-003) is **resolved** by section 4. The gate result is unchanged and did not test this bootstrap. |
+| D-053 | Unchanged, and added to: the Google Cloud-hosted Personal Agent uses Google Agent Identity. |
+| D-054 | Unchanged. Its alternative "Google workload identity", not selected as the message authentication, stays not selected; Google Agent Identity is added **beside** signed requests. |
+| D-036, D-044 | Still describe the implemented mechanism; not amended here. |
+
+**Additional contract amendments authorized** (documentation is amended now; behaviour changes are delivered by
+the prerequisite feature): Feature 002 C-003, FR-003, FR-005, the affected scenario, `agent-cards.md`,
+`negotiation-extension.md`, `cli.md` and `data-model.md`; Feature 003 FR-003a and `a2a-order-mapping.md`,
+including the added security checks. Order semantics and D-047 to D-051 are preserved.
+
+- **Alternatives** (not selected): storing security fields in the Registry copy (stale for `ACTIVE` agents, and
+  Registry data would act as a trust source); caching a card from first contact (misses same-origin changes).
+- **Limitations:** the bootstrap proves where a card came from, not who holds that origin. Endpoint identity
+  continuity (OD-8) and the Registry root of trust stay unresolved. Each message costs one more request and
+  depends on the counterpart's card endpoint.
+- **Not decided:** where and when the Google identity is verified and how it travels; whether a missing Google
+  identity alone refuses a request; where the subject mapping is stored and how it changes; which feature
+  delivers the integration; how FR-042 applies to Preview parts of the Google runtime; whether
+  `Authorization` must be covered by the signature; key rotation and recovery; root of trust; OD-1; OD-3; OD-8.
+
+## D-059 — Changing the origin of an agent that has signing-key history
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Numbering note:** D-053 to D-058 are recorded with Feature 004 and are not yet in this copy of the log. This
+record keeps its number; merge them in order.
+*Since reconciled: D-053 to D-058 now precede D-059 in this log.*
+
+**Context:** signing keys are bound to the AEN Agent ID in the Registry (D-054). Lost-key recovery requires
+owner authentication, fresh DNS TXT proof at the existing verified origin and replacement-key proof of
+possession. Changing an agent's origin requires only owner authentication (Feature 001 FR-010, FR-017), and the
+new origin is then what gets verified.
+
+**Threat:** an attacker holding only a stolen owner credential changes the agent's origin to a domain they
+control, verifies it, then runs recovery with DNS proof at that origin and their own key. Every recovery proof
+validates, and the attacker's key speaks for the victim's Agent ID.
+
+**Decision:**
+1. Once an agent has signing-key history, changing its verified origin **MUST** require authorization signed by
+   its currently `ACTIVE` signing key.
+2. Owner authentication is still required; the key authorization is additional.
+3. If the `ACTIVE` key is lost, the owner first completes the approved recovery at the **existing** verified
+   origin: owner authentication, fresh DNS TXT proof there, and replacement-key proof of possession. Recovery
+   atomically activates the replacement and revokes the old key. The owner then authorizes the origin change
+   with the newly `ACTIVE` key.
+
+**The recovery policy is unchanged.** It is neither weakened nor narrowed: the three proofs still determine
+recovery eligibility, and an existing `ACTIVE` key does not prevent recovery.
+
+**Interaction with the key lifecycle:** registration, rotation, recovery, revocation, one `ACTIVE` key per
+agent and permanent deactivation are as approved. Key history is not erased by revocation, so revoking a key
+does not remove the requirement. After revocation the origin cannot change until recovery.
+
+**Rationale:** the recovery proof depends on the verified origin, so the credential that recovery is meant to
+survive must not be able to move that origin alone.
+
+**Consequences and compatibility:**
+- Narrows D-010 and Feature 001 FR-017, under which a change needed only fresh verification; their text is not
+  edited here except for amendment notes. The Agent ID is still unchanged by an origin change.
+- Feature 001: for agents with key history, `PATCH /v1/agents/{agentId}` gains a required authorization. This
+  is not an additive change. Agents without key history are unaffected.
+- **Migration:** no existing agent has a key, so none is protected until it registers one. Until then a stolen
+  owner credential can still move its origin and register a key.
+- An owner who has lost both the key and control of the origin cannot move the agent; they register a new one,
+  with a new Agent ID.
+- DNS control of the origin and the owner credential should be held separately; if both are compromised,
+  recovery gives no protection.
+
+**Affected:** Feature 001 (`spec.md` FR-017, `data-model.md` §2, `contracts/openapi.yaml` `changeAgentOrigin`);
+the D-055 specification (`specs/identity-security/`); Feature 004 FR-041 item 5 (not yet amended).
+
+**Recommendations, not decisions:** the proof format, routes, error codes and challenge limits in §7.3 and §8.5
+of the D-055 specification.
+
+**Not decided:** recovery when the key is lost after an authorized change and before the new origin is verified
+(D-055 specification, open item 13); the other open items in its §17; root of trust.
+
+## D-060 — Initial Agent identity binding
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Numbering note:** D-053 to D-058 are recorded with Feature 004 and are not yet in this copy of the log.
+*Since reconciled: D-053 to D-058 now precede D-059 in this log.*
+
+**Context:** registration accepts only an origin, so an agent exists without a signing key (Feature 001).
+D-059 protects the origin once an agent has signing-key history. Before that, only the owner credential stands
+between a thief and the agent.
+
+**Threat:** an attacker with a stolen owner credential takes over an agent that has no key in either order:
+registers their own first key and then authorizes a move to their domain with it, which satisfies D-059; or
+moves the origin first and then registers a key. Either way recovery, which needs DNS proof at the verified
+origin, is no longer available to the owner. Requiring a key at registration is still not enough if a
+never-verified origin can be moved with the owner credential: the thief moves it, verifies it and recovers
+there.
+
+**Why owner authentication alone is insufficient:** it is one bearer credential. Whatever it can do alone, a
+thief can do. An agent's identity binding therefore exists from creation, and only that key can move the
+origin.
+
+**Approved decisions:**
+
+- **D-060-A — Mandatory initial signing key.** Every new agent registration MUST include a public signing key and
+  a valid proof of possession for it. Agent creation and initial `ACTIVE` key creation MUST happen atomically in
+  one database transaction. If validation or any step fails, neither is committed. No new keyless agent
+  registration is permitted.
+- **D-060-B — Origin-change authorization before first activation.** Every origin change MUST be authorized by
+  the current `ACTIVE` signing key, including while the agent is `PENDING_VERIFICATION` and before its first
+  activation. Owner authentication alone is insufficient. This extends D-059 and keeps its rule for agents with
+  established key history.
+- **D-060-C — Existing keyless agents.** They are not enrolled automatically and no key is generated for their
+  owners. They are retired and registered again under the new contract. No existing agent is retired,
+  deactivated, migrated or modified until the environment inventory and deployment status are verified and the
+  action is separately authorized.
+
+**Unchanged:** the recovery procedure (owner authentication, fresh DNS TXT proof at the existing verified
+origin, replacement-key proof of possession), rotation, emergency revocation, at most one `ACTIVE` key per
+agent (exactly one at creation) and permanent deactivation.
+
+**Consequences and compatibility:**
+- Feature 001 registration changes in a breaking way, and so does origin change. D-055 authorized only additive
+  Feature 001 amendments; this record is the basis for these.
+- D-059's text stands. Its statements that agents without key history are unaffected, and that a stolen
+  credential can act until a key is registered, no longer describe the target: new agents always have history,
+  and keyless agents are retired.
+- Retirement is deactivation (D-010): a re-registered agent gets a new Agent ID.
+- A never-verified agent whose key is lost is verified at its registered origin first, then recovered.
+- Owner tooling must generate a key pair and sign the proof before registering.
+- Feature 004 FR-007, FR-041 and User Story 1 need amendment. Features 002 and 003 are not changed by this
+  record.
+
+**Boundaries — not decided here:** challenge-first or self-timed proof; the proof's payload, wire format and
+algorithm; challenge lifetime and rate limits; a two-phase origin transition; whether any external or
+production-like Registry instance exists; API versioning and `/v1` compatibility; whether recovery may apply to
+an agent with no key history.
+
+**Technical proposals, not approved:** the registration protocol in §7.4 of the D-055 specification, and the
+recommendations in its §17.
+
+## D-061 — Keyless agents are not eligible for signing-key recovery
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Context:** the approved recovery rule accepts recovery whenever owner authentication, a fresh DNS TXT proof at
+the existing verified origin and replacement-key proof of possession all validate. D-060-C says keyless agents
+are retired and registered again. Read alone, "whenever" would let a keyless agent obtain its first key through
+recovery. D-060 left that question undecided.
+
+**Decision:**
+- An agent that has **never had signing-key history is not eligible** for signing-key recovery.
+- Such an agent follows retirement and re-registration under the new registration contract, receiving a new
+  Agent ID and a new signing key.
+- The test is whether signing-key history has ever existed, not whether a key is currently `ACTIVE`.
+
+**Unchanged:** for an agent with signing-key history, recovery is accepted whenever the three proofs validate.
+An existing `ACTIVE` key does not prevent it, and the Registry does not require proof that the current key is
+unavailable. A revoked key does not remove history.
+
+**Operations are distinct:** registration creates an agent with its first key; rotation replaces an `ACTIVE`
+key with that key's signature; recovery replaces the key of an agent that has history; retirement and
+re-registration ends one agent and creates another.
+
+**Relation to earlier records** (their text is not edited):
+- Answers D-060's open question on recovery without key history, and completes D-060-C: there is no enrolment
+  path for a keyless agent.
+- D-059: its migration note that no existing agent is protected "until it registers one" no longer describes
+  the target, since an existing keyless agent has no way to register one.
+- D-055: recovery, one of the matters its direction left open, applies only to agents with key history.
+
+**Consequences:** a keyless agent cannot keep its Agent ID. If key history were lost, for example by restoring
+an old Registry backup, affected agents would be refused recovery rather than admitted. No existing agent is
+retired, deactivated or migrated until its deployment and environment status is verified and the action is
+separately authorized (D-060-C).
+
+**Not decided by this record:** eligibility by agent lifecycle status; recovery when a key is lost after an
+authorized origin change and before the new origin is verified; error codes and refusal behaviour.
+
+## D-062 — Signing-key recovery eligibility and agent lifecycle
+**Status:** Accepted (owner, 2026-12-24). Architecture and specification direction only; **not implemented**.
+
+**Context:** the D-055 specification proposed that recovery be available only while an agent is `ACTIVE`. The
+approved recovery rule has no such condition, and D-061 left eligibility by lifecycle status undecided.
+
+**Decision:** the proposed `ACTIVE`-only restriction is removed. Recovery eligibility is based on signing-key
+history and the availability of a verified origin, not solely on the current lifecycle status.
+
+1. The agent MUST have signing-key history.
+2. A verified origin MUST be available as the DNS recovery anchor.
+3. All three recovery proofs MUST validate: owner authentication; a fresh DNS TXT proof at the applicable
+   verified origin; and replacement-key proof of possession.
+4. An existing `ACTIVE` key does not prevent recovery.
+5. A revoked key does not remove signing-key history.
+6. A keyless agent remains ineligible regardless of lifecycle status.
+
+A `PENDING_VERIFICATION` agent may therefore be eligible if it retains an applicable previously verified origin
+and all proofs validate. One without any verified origin available as an anchor is ineligible until that
+condition is established. No blanket `ACTIVE` requirement applies to recovery.
+
+**Relation to earlier records** (their text is not edited):
+- D-059: unchanged. An origin change needs the `ACTIVE` key; a lost key is first recovered at the existing
+  verified origin.
+- D-060: unchanged. A never-verified agent has a key but no anchor until its origin is verified.
+- D-061: unchanged, and its open question on lifecycle status is answered. A verified origin is required in
+  addition to key history.
+- D-010: deactivation stays permanent, so a deactivated agent cannot recover.
+
+**Current-system note (fact, not part of the decision):** an origin change overwrites the stored origin and is
+the only way an agent returns to `PENDING_VERIFICATION`. No previously verified origin is kept for that agent
+today.
+
+**Open for D-063 — not decided or implied here:** the pending-origin data model; how long the old origin is
+retained; how an origin transition commits or rolls back; recovery behaviour during an in-progress transition;
+and which origin is authoritative in each phase.
+
+**Also not decided:** eligibility of rotation by lifecycle status; error codes; whether recovery changes
+lifecycle status.
+
+## D-064 — Minimum signed A2A contract for the first demo (M2)
+**Status:** Accepted (owner, 2026-12-24). **D-063 stays reserved** for the two-phase origin transition and is not decided.
+**Amended by D-065:** item 5's key retention clause and the limitation on receiver limits and key pre-check.
+
+**Approved** (section numbers are those of the D-055 specification):
+
+1. `ecdsa-p256-sha256`; 64-byte `r||s` signatures; public keys as P-256 JWK.
+2. `Authorization` is covered by the signature. Its value is `AEN-Signature`.
+3. The identifiers and header names of §5.1.
+4. Signature lifetime 60 s, clock skew 5 s, revocation window 10 s.
+5. One receiver per Agent ID; replay nonces durable in the receiver's SQLite store; no public key is kept
+   between requests (so §10.2 is not used).
+6. An inactive caller gets 401, not 403.
+7. Registration is challenge-first with the §7.4 payload: 10-minute challenges, 30 per hour and 10 open per owner.
+8. A2A requests use `AEN-Signature` only, with no Bearer fallback. Owner authentication through OIDC is separate
+   and unchanged. The token issuer is removed if it has no other legitimate use.
+9. `/v1` is not changed incompatibly until it is established that no Registry exists outside local development.
+
+**Temporary demo limitations** (approved; they do not reverse any decision):
+
+- No signing-key rotation, recovery or emergency replacement. A lost or compromised key means deactivating the
+  agent, which revokes the key, and registering again.
+- Any origin change is refused for an agent with signing-key history. This meets D-059 and D-060-B by refusing;
+  the signed change they permit is not implemented yet.
+- No four-bucket receiver limits or key pre-check (§10.2, §10.3), no restore procedure (§9.5, open item 9) and
+  no detailed refusal events.
+- Not deferred: the separate Registry rate limit for key lookups (H-07), permanent key history and unique
+  thumbprints.
+
+**How decision 9 was applied (2026-12-24).** The repository defines no Registry deployment on any branch, the GKE
+experiment is marked prepared and not applied, and no Terraform state exists. That does not prove that no
+instance exists. Compatibility is therefore kept: the Registry setting `AEN_AGENT_SIGNING_KEYS` is `optional` by
+default (keyless registration still works, and a key with proof is also accepted) and `required` enforces
+D-060-A. The local demo uses `required`. Until a deployment uses `required`, D-060-A is not enforced there.
+
+**Google Agent Identity** remains mandatory for the hosted demo (D-058) and is not part of this milestone.
+
+## D-065 — Receiver abuse limits, seller selection and Bring Your Own Agent (M2)
+**Status:** Accepted (owner, 2026-12-24). Specified in `specs/006-bring-your-own-agent/spec.md`.
+
+**Context.** SEC-2 was reproduced on 2026-12-24: 300 unsigned requests used a seller's whole
+`key_resolution_ip` allowance and the next legitimate, signed request got 503.
+
+**Approved:**
+
+1. **Adopt the receiver protections of D-055 §10** (pre-verification, four budgets, in-flight caps).
+   **This amends D-064:** item 5's "no public key is kept between requests (so §10.2 is not used)" and the
+   temporary limitation "no four-bucket receiver limits or key pre-check". The rest of D-064 is unchanged,
+   including one receiver per Agent ID and durable replay nonces.
+2. **Accept the first-contact limitation** (below) for this release.
+3. **Persisted refusal events are capped** at 60 per receiving agent per minute. Further refusals are only
+   counted, and written as one summary event per minute. "Per agent" means the receiver: a claimed caller ID
+   is unauthenticated and must not be a counter key. This settles D-055 open decision 11 for M2.
+4. **Default seller selection is the lowest Agent ID** among the qualifying candidates checked (at most 10);
+   the others are reported. An explicit choice is never replaced.
+5. **The examples are a buyer and a seller** that use only the SDK `packages/agent-sdk`.
+
+**Security requirements** (owner):
+
+- A cached key is never an authentication authority: every accepted request needs a fresh Registry lookup.
+- The cache is bounded, expires entries, and is empty after a restart. Registry status and key state decide.
+- Forwarded source addresses are read only from configured trusted proxies.
+- Refusal counters are bounded in cardinality and memory, and logging must not be a second way to fill storage.
+
+**Refinement of D-055 §10.2.** "Evicted when a lookup returns a different key ID" means: evict a held key
+whose key ID differs from the one the Registry returns. A request that names a random key ID therefore
+cannot evict a caller's correct entry.
+
+**Values chosen in implementation** (not fixed by the owner; configurable in code): cache 1000 callers,
+15 minutes after the last accepted request; 10,000 source-address buckets; 120 HTTP request log records per
+minute. Budgets are D-055 §10.3's.
+
+**Known limitation — first contact under a distributed flood.** A caller whose key the receiver does not
+hold (never seen, idle for over 15 minutes, or any caller after a restart) shares the unverified budget of
+4 per second with attackers. One source address can take at most half of it. Two or more addresses can take
+all of it and keep such a caller out for as long as the flood lasts. Callers behind the attacker's own
+address (NAT, an untrusted proxy, or one local machine) share that address's budget even with one source.
+This release does not protect first contact against that.
+
+**Unchanged:** the `AEN-Signature` wire profile, D-058, D-059 to D-063, the Registry's limits and its
+refusal to read forwarding headers. No token issuer is introduced.
+
+## D-066 — M2 hardening: limits, preview scope and SDK independence
+**Status:** Accepted (owner, 2026-12-24). Amends D-065 only in how its values are set.
+
+**Approved:**
+
+1. D-065 and its five decisions remain authoritative.
+2. SEC-2 is mitigated. The first-contact distributed-flood limitation stays open: acceptable for a controlled
+   developer preview, and SEC-2 **remains a public-release blocker**.
+3. Limits: 1000 cached callers, 15 minutes idle expiry, 10,000 source addresses, 120 HTTP log records per
+   minute. They must be configurable, documented and bounded.
+4. The SDK must be independently installable and must not depend on the Registry implementation.
+5. The four-commit structure is approved in principle.
+
+**Implementation details** (chosen while implementing; approved by the owner, 2026-12-24):
+
+- Accepted ranges: cached callers 1–10,000; idle expiry 60–3600 s; source addresses 1–100,000; log records
+  1–6000 per minute. A value outside its range stops the process at startup.
+- Protocol code used by both the Registry and the SDK moves to `packages/protocol` (`@aen/protocol`).
+- The SDK is distributed for now as two locally built tarballs. Nothing is published.
+
+## D-067 — SDK persistence and the `KeyStore` boundary
+**Status:** Accepted (owner, 2026-12-24, M2 pre-commit reconciliation), details included. File key storage is
+accepted for a local developer preview, not as production-grade key management.
+
+**Context.** Feature 006 SDK-07 said the SDK's only stored state is replay nonces. The implementation also
+wrote the private key and a registration record, and could create a key implicitly.
+
+**Direction (owner):** a `KeyStore` abstraction; private-key persistence under explicit developer control; a
+protected local filesystem implementation; an interface that can take KMS and other providers later;
+registration metadata apart from key material and without secrets.
+
+**Proposed:**
+
+1. `KeyStore` returns an `AgentSigner` (public key and `sign`), never a private key, so that a KMS fits.
+2. `fileKeyStore` is the only implementation: an unencrypted PKCS#8 file, owner-only. `loadAgentHome` has no
+   default; the application passes the store.
+3. A key is created only by `register`, never replaced, and never re-created when missing.
+4. The behaviour of every write is in
+   [the persistence contract](../../specs/006-bring-your-own-agent/contracts/persistence.md).
+
+**Unchanged:** D-055 §12 for the AEN agents (key file, mode 0600, never in environment, logs, events or a
+database), D-060 and the key lifecycle: no rotation, recovery or migration. A store whose key is not a file
+is an extension point only; using one for the AEN agents would need a decision amending §12.
+
+## D-068 — Developer preview hardening: fair budgets, retention and safe defaults
+**Status:** Implemented under the owner's remediation mandate of 2026-12-25. The parameter values are the
+implementer's choice and open to the owner's change. Amends D-064 (default of `AEN_AGENT_SIGNING_KEYS`) and
+D-065 (admission budgets; the Registry may now read forwarding headers from configured proxies).
+
+1. **Budgets are shared by owner and address prefix.** The Registry's key answer carries an opaque
+   `ownerGroup` (HMAC of the owner's issuer and subject under the cursor key). A receiver gives all agents of
+   one group one budget. IPv6 sources are counted per /64.
+2. **Part of each shared budget is reserved** (50%) for keys that have used little: a priority allowance of 6
+   requests, refilling at one per 5 s, per owner; 2, refilling at one per 30 s, per unverified source.
+3. **Unchanged:** every accepted request needs a fresh Registry lookup. A held key or group only sorts
+   requests into budgets; it never authorizes.
+4. **The mock sign-in is served on loopback only.** Startup fails otherwise.
+5. **New agents need a signing key by default.** `AEN_AGENT_SIGNING_KEYS=optional` is the explicit
+   compatibility setting; it changes nothing for agents already registered.
+6. **Trusted proxies are opt-in** for the Registry and SDK agents (`AEN_TRUSTED_PROXIES`); default none.
+7. **Retention:** the worker deletes rate buckets after 25 h, idempotency records and replay secrets at
+   expiry, and key challenges 24 h after expiry, in batches of 1000. Agents, keys, key events, lifecycle
+   events and verification attempts are kept.
+8. **Local hosting** runs the Registry as a non-superuser login holding only the migrations' role.
+
+**Rejected:** a central token issuer, proof of work, invitations and a shared limiter service (new protocol
+or infrastructure, out of preview scope).
+
+**Residual:** fairness is per owner, so it depends on owners being costly to create. About 20 owners active
+in the same instant, or about 70 owners at their sustained allowance, can use up the reserve. A flood from
+many addresses still blocks first contact. SEC-2 therefore stays a public-release blocker for anything
+beyond a local preview.
+
+## D-069 — Developer preview hardening: agent listen address, replaced challenges and container logs
+**Status:** Implemented under the owner's remediation mandate. The retention and log sizes are the
+implementer's choice and open to the owner's change. Completes D-068 items 4 and 7.
+
+1. **Agent processes in local development listen on loopback only.** The Market Agent's owner routes ask
+   the Registry who owns the agent, so they accept the simulated sign-in whenever the Registry does. Startup
+   fails on any other `AEN_HTTP_HOST`. Production-like profiles, which refuse local development, are
+   unaffected.
+2. **Replaced domain challenges are deleted 7 days after invalidation** (migration 010). An agent's current
+   challenge is never deleted, so owner views and renewal are unchanged. Verification attempts are kept;
+   their reference to a deleted challenge becomes null, as at deactivation.
+3. **Compose container logs rotate** at 3 files of 10 MB.

@@ -1,0 +1,11 @@
+# Public test vectors and placeholders, reviewed by hand. Exact findings only: anything new still fails.
+9a258e3aa5f5eb987f0ef2c70ecf843e28da0c3f:docs/protocol/AEN_A2A_PROTOCOL.md:generic-api-key:49
+6ee143fd51a9a428c2f9cbe4ee02faafe22d8123:services/agents/test/fixtures/d055-vectors.json:generic-api-key:75
+1c20e22f8c46d0f4570b4c79b721b502c37105b0:specs/identity-security/D-055-direct-signed-requests-technical-specification.md:generic-api-key:363
+3d1cd3a17f6291e0cb97dcd25d465942ab8e094d:specs/identity-security/D-055-direct-signed-requests-technical-specification.md:generic-api-key:323
+601efb29a71cc5149f1e8017d4b950c4e0d6c5ed:specs/identity-security/D-055-direct-signed-requests-technical-specification.md:generic-api-key:297
+601efb29a71cc5149f1e8017d4b950c4e0d6c5ed:specs/identity-security/D-055-direct-signed-requests-technical-specification.md:generic-api-key:298
+997472be6d27dfe20eeba11fb9a37498dddc9b07:services/registry/package.json:generic-api-key:24
+997472be6d27dfe20eeba11fb9a37498dddc9b07:services/registry/test/security/logRedaction.test.ts:generic-api-key:77
+4fb1ace5181ba1c77cc9ae1f56fad8d3c248c769:services/registry/package.json:generic-api-key:24
+4fb1ace5181ba1c77cc9ae1f56fad8d3c248c769:services/registry/test/security/logRedaction.test.ts:generic-api-key:77

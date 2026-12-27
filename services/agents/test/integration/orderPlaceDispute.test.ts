@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Review resolution (2026-12-18, OD-6, FR-016, D-051): a seller's answer to a stored PLACE_ORDER that
 // contradicts what the buyer already holds is a dispute, reached through the real reconciliation path
 // (`order status` resends the stored unconfirmed message). The buyer's copy is never overwritten and

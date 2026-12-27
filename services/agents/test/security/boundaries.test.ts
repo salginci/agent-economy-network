@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T039 (US5): trust boundaries (FR-005, FR-009a, FR-013, SC-006).
 // - US-5.3: URLs inside payload fields are never contacted (egress spy across a full negotiation).
 // - US-5.4: production-like profiles refuse http://localhost endpoints and service URLs.
@@ -30,7 +31,7 @@ afterAll(async () => {
 });
 
 describe('US-5.3: payload URLs are never contacted', () => {
-  it('contacts only the Registry, the issuer and the selected endpoint across a full negotiation', async () => {
+  it('contacts only the Registry, the verified card and the selected endpoint across a full negotiation', async () => {
     // Owner-entered product text that looks like URLs travels inside offers (productName, unit).
     await putProduct(h, 'p-url', {
       listPriceCents: 1000,
@@ -46,31 +47,31 @@ describe('US-5.3: payload URLs are never contacted', () => {
     });
     const r = await n.negotiate({ productId: 'p-url', quantity: 1 });
     expect(r).toMatchObject({ ok: true, outcome: 'NO_AGREEMENT' });
-    const allowed = [h.registryUrl, h.issuerUrl, `${h.market.origin}/a2a/jsonrpc`];
+    const allowed = [
+      h.registryUrl,
+      `${h.market.origin}/.well-known/agent-card.json`,
+      `${h.market.origin}/a2a/jsonrpc`,
+    ];
     for (const e of egress)
       expect(
         allowed.some((a) => e.split(' ')[1]?.startsWith(a)),
         e,
       ).toBe(true);
     expect(egress.some((e) => /169\.254|evil\.example|127\.0\.0\.1:1\b/.test(e))).toBe(false);
-    expect(egress.some((e) => e.includes('/.well-known/agent-card.json'))).toBe(false);
-    // The Market Agent's own outbound calls: the Registry (ACTIVE checks) and the issuer's JWKS only.
-    for (const e of h.egress.filter((x) => x.source === 'market')) {
-      expect(
-        e.url.startsWith(h.registryUrl) || e.url === `${h.issuerUrl}/.well-known/jwks.json`,
-        e.url,
-      ).toBe(true);
-    }
+    // D-058: the live card is read before every message.
+    expect(egress.some((e) => e.includes('/.well-known/agent-card.json'))).toBe(true);
+    // The Market Agent's own outbound calls: Registry reads only.
+    for (const e of h.egress.filter((x) => x.source === 'market'))
+      expect(e.url.startsWith(h.registryUrl), e.url).toBe(true);
   });
 });
 
 describe('US-5.4: production-like profiles', () => {
-  it('refuses http://localhost issuer, Registry and agent URLs at startup', () => {
+  it('refuses http://localhost Registry and agent URLs at startup', () => {
     for (const profile of ['production', 'staging']) {
       const file = h.writeConfig(`personal-${profile}.env`, {
         AEN_ENVIRONMENT_PROFILE: profile,
         AEN_REGISTRY_URL: 'http://localhost:8080',
-        AEN_AGENT_TOKEN_ISSUER_URL: 'http://localhost:8090',
         AEN_AGENT_ID: h.personal.agentId,
         AEN_AGENT_ORIGIN: 'http://localhost:8082',
         AEN_AGENT_STORE_PATH: path.join(h.dir, 'unused.sqlite'),

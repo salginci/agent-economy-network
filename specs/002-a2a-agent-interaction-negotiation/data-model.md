@@ -218,6 +218,10 @@ between sending a counteroffer and receiving the response), and the final states
 token. These are recorded `FAILED` with `outcome_observed_by = BUYER_ONLY`. The seller's task, if
 any, later expires on its own.
 
+**Amendment (D-058, 2026-12-22; approved, not implemented):** a failed
+[security bootstrap](contracts/agent-cards.md#security-bootstrap-d-058) is also a buyer-only failure, with the
+reason code listed there. `outcome_reason` has no value constraint, so no schema migration is expected.
+
 **Stock:** never read during negotiation, and not reserved or decremented on agreement (I-2,
 FR-027b).
 

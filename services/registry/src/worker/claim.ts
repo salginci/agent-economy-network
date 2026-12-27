@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Worker claim transaction (T063; FR-020, C-009; data-model.md DomainChallenge.attempts_started,
 // VerificationAttempt.attempt_number, VerificationAttempt.started_at,
 // VerificationAttempt.lease_expires_at).

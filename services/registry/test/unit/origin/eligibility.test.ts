@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T035: hostname eligibility and the pinned IANA snapshot (FR-023, C-010, R-17).
 import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

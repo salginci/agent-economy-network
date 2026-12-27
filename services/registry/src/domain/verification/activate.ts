@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Atomic activation and attempt completion (T064; FR-015, FR-016, FR-019, FR-024, C-008, D-012;
 // data-model.md Agent.status, Agent.activated_at, Agent.last_verified_at, Agent.ownership_truth_label,
 // DomainChallenge.state, DomainChallenge.consumed_at).

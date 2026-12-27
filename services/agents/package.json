@@ -17,7 +17,8 @@
     "test:integration": "vitest run --project integration --passWithNoTests",
     "test:contract": "vitest run --project contract --passWithNoTests",
     "test:security": "vitest run --project security --passWithNoTests",
-    "start:issuer": "tsx src/issuer/main.ts",
+    "register": "tsx src/cli/register.ts",
+    "demo:local": "tsx demo/localJourney.ts",
     "start:market": "tsx src/market/main.ts",
     "start:personal": "tsx src/personal/main.ts",
     "catalog": "tsx src/cli/catalog.ts",
@@ -29,11 +30,12 @@
     "orders": "tsx src/cli/orders.ts"
   },
   "dependencies": {
+    "@aen/agent-sdk": "0.0.0",
     "@aen/registry": "0.0.0",
     "ajv": "8.20.0",
     "fastify": "5.12.8",
-    "jose": "6.3.1",
     "pino": "10.4.0",
+    "tsx": "4.23.15",
     "undici": "8.14.1"
   },
   "devDependencies": {
@@ -42,7 +44,6 @@
     "@types/node": "26.6.11",
     "eslint": "10.16.0",
     "prettier": "3.10.2",
-    "tsx": "4.23.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
     "vitest": "5.1.2"

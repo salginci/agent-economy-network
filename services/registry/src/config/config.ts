@@ -1,28 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
 // Typed configuration loading (T010; R-12, D-017).
 // Key names follow the R-12 proposal (plan.md OI-3) and may still change. Every local-only switch
 // defaults to disabled. Secrets (replay-secret keys, cursor key) come from the environment or a
 // secret store, never from the database or source control.
 
-export const ENVIRONMENT_PROFILES = ['production', 'staging', 'local', 'test'] as const;
-export type EnvironmentProfile = (typeof ENVIRONMENT_PROFILES)[number];
-
+import {
+  ENVIRONMENT_PROFILES,
+  isProductionLike,
+  resolveProfile,
+  type EnvironmentProfile,
+} from '@aen/protocol/profile';
+import { createSourceResolver } from '@aen/protocol/sourceAddress';
+export { ENVIRONMENT_PROFILES, isProductionLike, resolveProfile, type EnvironmentProfile };
 export class ConfigError extends Error {
   public constructor(message: string) {
     super(message);
     this.name = 'ConfigError';
   }
-}
-
-/** A missing or unknown profile resolves to `production` (fail safe, R-12). */
-export function resolveProfile(raw: string | undefined): EnvironmentProfile {
-  const value = raw?.trim().toLowerCase();
-  return (ENVIRONMENT_PROFILES as readonly string[]).includes(value ?? '')
-    ? (value as EnvironmentProfile)
-    : 'production';
-}
-
-export function isProductionLike(profile: EnvironmentProfile): boolean {
-  return profile === 'production' || profile === 'staging';
 }
 
 export interface AuthConfig {
@@ -47,6 +41,12 @@ export interface RegistryConfig {
   readonly auth: AuthConfig;
   readonly replaySecret: ReplaySecretKeyConfig | undefined;
   readonly cursorSigningKey: Buffer | undefined;
+  /** AEN_AGENT_SIGNING_KEYS (D-064). */
+  readonly agentSigningKeys: 'optional' | 'required';
+  /** AEN_TRUSTED_PROXIES: proxies whose X-Forwarded-For names the client. Default none. */
+  readonly trustedProxies?: readonly string[];
+  /** AEN_REGISTRY_PUBLIC_URL: this Registry's own origin, named in key proofs. */
+  readonly publicOrigin: string | undefined;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -91,6 +91,46 @@ function parseReplaySecretKeys(env: Env): ReplaySecretKeyConfig | undefined {
   return { activeKeyId, keys };
 }
 
+function parseSigningKeys(env: Env): 'optional' | 'required' {
+  const value = env['AEN_AGENT_SIGNING_KEYS']?.trim() || 'required';
+  if (value !== 'optional' && value !== 'required')
+    throw new ConfigError('AEN_AGENT_SIGNING_KEYS must be "optional" or "required"');
+  return value;
+}
+
+/** An origin only: https, or (local and test profiles only) http to loopback. */
+function parsePublicOrigin(env: Env, profile: EnvironmentProfile): string | undefined {
+  const raw = env['AEN_REGISTRY_PUBLIC_URL']?.trim();
+  if (raw === undefined || raw === '') return undefined;
+  const url = URL.canParse(raw) ? new URL(raw) : undefined;
+  const loopback =
+    !isProductionLike(profile) &&
+    url !== undefined &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (
+    url === undefined ||
+    !(url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) ||
+    url.href !== `${url.origin}/`
+  )
+    throw new ConfigError(
+      'AEN_REGISTRY_PUBLIC_URL must be an https origin (http://localhost is allowed only in the local and test profiles)',
+    );
+  return url.origin;
+}
+
+function parseTrustedProxies(env: Env): string[] {
+  const list = (env['AEN_TRUSTED_PROXIES'] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  try {
+    createSourceResolver(list);
+  } catch (error) {
+    throw new ConfigError(`AEN_TRUSTED_PROXIES: ${(error as Error).message}`);
+  }
+  return list;
+}
+
 function parsePort(env: Env): number {
   const raw = env['AEN_HTTP_PORT'] ?? '8080';
   const port = Number(raw);
@@ -110,8 +150,17 @@ export function loadConfig(env: Env): RegistryConfig {
     .split(',')
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
+  const agentSigningKeys = parseSigningKeys(env);
+  const profile = resolveProfile(env['AEN_ENVIRONMENT_PROFILE']);
+  const publicOrigin = parsePublicOrigin(env, profile);
+  // Only an explicit setting fails here: the worker needs no public URL. The API checks the default.
+  if (env['AEN_AGENT_SIGNING_KEYS']?.trim() === 'required' && publicOrigin === undefined)
+    throw new ConfigError('AEN_REGISTRY_PUBLIC_URL is required when signing keys are required');
   return {
-    profile: resolveProfile(env['AEN_ENVIRONMENT_PROFILE']),
+    agentSigningKeys,
+    publicOrigin,
+    trustedProxies: parseTrustedProxies(env),
+    profile,
     localDevelopmentEnabled: parseBoolean(env, 'AEN_LOCAL_DEVELOPMENT_ENABLED'),
     mockPrincipalEnabled: parseBoolean(env, 'AEN_AUTH_MOCK_PRINCIPAL_ENABLED'),
     simulatedDnsEnabled: parseBoolean(env, 'AEN_DNS_SIMULATED_ENABLED'),

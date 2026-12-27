@@ -9,6 +9,10 @@ commands below exist and were executed end to end on 2026-12-10 (`services/agent
 - payload: [contracts/negotiation-v1.schema.json](contracts/negotiation-v1.schema.json);
 - data: [data-model.md](data-model.md).
 
+> **Superseded in part (D-064, 2026-12-24):** A2A requests are now signed and the local token issuer is
+> removed. For current commands see `services/agents/README.md` and
+> `specs/005-direct-signed-requests/`. The text below is kept as the Feature 002 record.
+
 ## 1. Prerequisites
 
 - **Feature 001 Registry** running (README §9 of `services/registry`) with its local PostgreSQL.

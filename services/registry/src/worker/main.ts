@@ -1,9 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
 // Verification worker process entry point (T067). Applies the startup guard, then builds the egress
 // and DNS adapters allowed by the profile: the localhost fetcher and Simulated DNS exist only in
 // explicitly enabled local or test profiles.
 import { pathToFileURL } from 'node:url';
 import { loadConfig, type Env } from '../config/config.js';
-import { assertStartupAllowed } from '../config/startupGuard.js';
+import { assertStartupAllowed, simulationNotices } from '../config/startupGuard.js';
 import { SimulatedDnsZone, createSimulatedTxtResolve } from '../dns/simulatedDns.js';
 import { startSimulatedDnsSeedServer, type SeedServer } from '../dns/simulatedDnsSeedServer.js';
 import { isProductionLike } from '../config/config.js';
@@ -40,6 +41,7 @@ export async function startWorkerRuntime(
   assertStartupAllowed(config);
   if (config.databaseUrl === undefined) throw new Error('DATABASE_URL is required');
   const logger = options.logger ?? createLogger({ level: config.logLevel });
+  for (const notice of simulationNotices(config)) logger.warn(notice);
   const pool = createWorkerPool(config.databaseUrl, logger);
   const worker = new VerificationWorker({
     pool,

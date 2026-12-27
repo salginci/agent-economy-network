@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Vitest projects for the AEN Agent Registry (T004, R-15).
 // Every project loads the external-network guard (T006, R-20).
 //

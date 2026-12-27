@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Deterministic negotiation rules (Feature 002 T022; FR-019, FR-020; C-013, C-015, I-1, R-13;
 // data-model.md §4). Pure functions with no I/O, no clock and no randomness, shared by both agents.
 // All prices are per-unit integer US cents. Each decision names the rule that produced it, for the

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T093: the Simulated DNS seeding channel exists only in enabled local or test profiles, is an
 // owner-only Unix domain socket (directory 0700, socket 0600), has no TCP or HTTP endpoint, and
 // accepts only well-formed requests (D-027, FR-022).

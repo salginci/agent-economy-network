@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Per-process configuration (Feature 002 T012; D-043, D-044, FR-013, plan.md §5).
 // - Every process and command takes `--config <file>`, parsed with Node's built-in util.parseEnv.
 //   There is no configuration dependency.
@@ -10,59 +11,33 @@
 //   profiles refuse local development and every http:// URL or origin. Plain HTTP is allowed only
 //   to loopback hosts, and only in an enabled local or test profile.
 import { readFileSync, statSync } from 'node:fs';
+import { isIPv4 } from 'node:net';
 import path from 'node:path';
-import { inspect, parseEnv } from 'node:util';
+import { parseEnv } from 'node:util';
 import {
   isProductionLike,
   resolveProfile,
   type EnvironmentProfile,
 } from '@aen/registry/config/config';
 import { normalizeOrigin } from '@aen/registry/origin/normalize';
+import { ConfigError, Secret } from '@aen/agent-sdk/errors';
+import {
+  LIMITS,
+  parseLimit,
+  receiverLimitsFrom,
+  type ReceiverLimits,
+} from '@aen/agent-sdk/receiver/limits';
+import { createSourceResolver } from '@aen/agent-sdk/receiver/sourceAddress';
 
-export type ProcessKind = 'issuer' | 'market' | 'personal' | 'catalog';
+export { ConfigError, Secret };
+
+export type ProcessKind = 'market' | 'personal' | 'catalog' | 'register';
 export type Env = Readonly<Record<string, string | undefined>>;
-
-export class ConfigError extends Error {
-  /** 1: refused (invalid configuration); 2: usage error (contracts/cli.md exit codes). */
-  public readonly exitCode: 1 | 2;
-
-  public constructor(message: string, exitCode: 1 | 2 = 1) {
-    super(message);
-    this.name = 'ConfigError';
-    this.exitCode = exitCode;
-  }
-}
-
-/** Holds a secret value; every conversion except reveal() yields a redaction marker. */
-export class Secret {
-  readonly #value: string;
-
-  public constructor(value: string) {
-    this.#value = value;
-  }
-
-  public reveal(): string {
-    return this.#value;
-  }
-
-  public toString(): string {
-    return '[REDACTED]';
-  }
-
-  public toJSON(): string {
-    return '[REDACTED]';
-  }
-
-  public [inspect.custom](): string {
-    return '[REDACTED]';
-  }
-}
 
 const S_COMMON = [
   'AEN_ENVIRONMENT_PROFILE',
   'AEN_LOCAL_DEVELOPMENT_ENABLED',
   'AEN_REGISTRY_URL',
-  'AEN_AGENT_TOKEN_ISSUER_URL',
   'AEN_LOG_LEVEL',
 ] as const;
 const P_AGENT = [
@@ -78,26 +53,41 @@ const P_AGENT = [
 
 /** Shared (S) keys per process (plan.md §5). */
 export const SHARED_KEYS: Readonly<Record<ProcessKind, readonly string[]>> = {
-  issuer: S_COMMON,
   market: S_COMMON,
   personal: S_COMMON,
+  // Owner command: register an agent with a signing key.
+  register: S_COMMON,
   // The catalog CLI talks only to its Market Agent; it needs the profile for the egress guard.
   catalog: ['AEN_ENVIRONMENT_PROFILE', 'AEN_LOCAL_DEVELOPMENT_ENABLED', 'AEN_LOG_LEVEL'],
 };
 
 /** Process-specific (P) keys per process (plan.md §5). */
 export const PROCESS_KEYS: Readonly<Record<ProcessKind, readonly string[]>> = {
-  issuer: ['AEN_HTTP_HOST', 'AEN_HTTP_PORT'],
-  market: [...P_AGENT, 'AEN_EXPIRY_SWEEP_INTERVAL_SECONDS'],
-  personal: [...P_AGENT, 'AEN_OWNER_CREDENTIAL'],
+  market: [
+    ...P_AGENT,
+    'AEN_EXPIRY_SWEEP_INTERVAL_SECONDS',
+    'AEN_TRUSTED_PROXIES',
+    LIMITS.maxCachedCallers.env,
+    LIMITS.cacheIdleSeconds.env,
+    LIMITS.maxSourceAddresses.env,
+    LIMITS.logRecordsPerMinute.env,
+  ],
+  personal: [
+    ...P_AGENT,
+    LIMITS.logRecordsPerMinute.env,
+    'AEN_OWNER_CREDENTIAL',
+    'AEN_AGENT_SIGNING_KEY_PATH',
+    'AEN_AGENT_SIGNING_KEY_ID',
+  ],
+  register: ['AEN_AGENT_ORIGIN', 'AEN_AGENT_SIGNING_KEY_PATH', 'AEN_OWNER_CREDENTIAL'],
   catalog: ['AEN_MARKET_AGENT_URL', 'AEN_OWNER_CREDENTIAL'],
 };
 
 const DEFAULT_PORTS: Readonly<Record<ProcessKind, number>> = {
-  issuer: 8090,
   market: 8081,
   personal: 8082,
   catalog: 0,
+  register: 0,
 };
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
@@ -116,7 +106,6 @@ export interface BaseConfig {
 
 interface ServiceUrls {
   readonly registryUrl: string;
-  readonly issuerUrl: string;
 }
 
 interface Listener {
@@ -133,10 +122,23 @@ export interface AgentIdentityConfig extends BaseConfig, ServiceUrls, Listener {
   readonly agentName: string;
   readonly agentDescription: string;
   readonly agentVersion: string;
+  /** Senders only: the private key file and the key ID the Registry assigned. */
+  readonly signingKeyPath?: string;
+  readonly signingKeyId?: string;
+  /** HTTP request log records per minute (D-066). */
+  readonly httpLogRecordsPerMinute?: number;
 }
 
-export type IssuerConfig = BaseConfig & ServiceUrls & Listener;
+export interface RegisterConfig extends BaseConfig, ServiceUrls {
+  readonly agentOrigin: string;
+  readonly signingKeyPath: string;
+  readonly ownerCredential: Secret;
+}
 export interface MarketConfig extends AgentIdentityConfig {
+  /** CIDR ranges whose X-Forwarded-For is believed (D-065). Empty: the socket address is used. */
+  readonly trustedProxies?: readonly string[];
+  /** Receiver resource limits (D-066). */
+  readonly receiverLimits?: ReceiverLimits;
   readonly expirySweepIntervalSeconds: number;
 }
 export interface PersonalConfig extends AgentIdentityConfig {
@@ -149,7 +151,7 @@ export interface CatalogConfig extends BaseConfig {
 }
 
 export interface ConfigByKind {
-  issuer: IssuerConfig;
+  register: RegisterConfig;
   market: MarketConfig;
   personal: PersonalConfig;
   catalog: CatalogConfig;
@@ -216,6 +218,15 @@ class Reader {
   ) {}
 
   public value(key: string): string | undefined {
+    const value = this.lookup(key);
+    if (value !== undefined && /^<.*>$/.test(value.trim()))
+      throw new ConfigError(
+        `${key} still holds the <placeholder> from the example file; replace it`,
+      );
+    return value;
+  }
+
+  private lookup(key: string): string | undefined {
     const isShared = SHARED_KEYS[this.kind].includes(key);
     const fromFile = this.file[key];
     if (!isShared) return fromFile;
@@ -311,9 +322,21 @@ function baseConfig(kind: ProcessKind, configPath: string, r: Reader): BaseConfi
   return { kind, configPath, profile, localDevelopmentEnabled, logLevel: level as LogLevel };
 }
 
-function listener(kind: ProcessKind, r: Reader): Listener {
+const isLoopbackAddress = (host: string): boolean =>
+  host === 'localhost' || host === '::1' || (isIPv4(host) && host.startsWith('127.'));
+
+/**
+ * In local development the owner routes accept whatever the local Registry accepts, including its
+ * SIMULATED sign-in, so they are served on loopback only (D-069).
+ */
+function listener(kind: ProcessKind, base: BaseConfig, r: Reader): Listener {
+  const httpHost = r.value('AEN_HTTP_HOST')?.trim() || '127.0.0.1';
+  if (base.localDevelopmentEnabled && !isLoopbackAddress(httpHost))
+    throw new ConfigError(
+      'AEN_HTTP_HOST must be a loopback address (127.0.0.1, ::1 or localhost) with local development enabled',
+    );
   return {
-    httpHost: r.value('AEN_HTTP_HOST')?.trim() || '127.0.0.1',
+    httpHost,
     httpPort: parseInteger(
       'AEN_HTTP_PORT',
       r.value('AEN_HTTP_PORT'),
@@ -324,30 +347,40 @@ function listener(kind: ProcessKind, r: Reader): Listener {
   };
 }
 
-function agentIdentity(kind: ProcessKind, base: BaseConfig, r: Reader): AgentIdentityConfig {
-  const agentId = r.required('AEN_AGENT_ID');
-  if (!UUID.test(agentId))
-    throw new ConfigError('AEN_AGENT_ID must be a canonical AEN Agent ID (lowercase UUID)');
+function canonicalOrigin(base: BaseConfig, r: Reader): string {
   const origin = normalizeOrigin(r.required('AEN_AGENT_ORIGIN'), {
     localDevelopmentEnabled: base.localDevelopmentEnabled && !isProductionLike(base.profile),
   });
   if (!origin.ok)
     throw new ConfigError(`AEN_AGENT_ORIGIN is not a valid origin (${origin.reason})`);
-  const storePath = path.resolve(
-    path.dirname(path.resolve(base.configPath)),
-    r.required('AEN_AGENT_STORE_PATH'),
-  );
+  return origin.origin.canonicalOrigin;
+}
+
+/** A path from the config file, resolved against its directory. */
+const filePath = (base: BaseConfig, value: string): string =>
+  path.resolve(path.dirname(path.resolve(base.configPath)), value);
+
+/** Comma-separated; validated at start-up, so a typing mistake never widens what is trusted. */
+function parseTrustedProxies(value: string | undefined): readonly string[] {
+  const list = (value ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s !== '');
+  createSourceResolver(list);
+  return list;
+}
+
+function agentIdentity(kind: ProcessKind, base: BaseConfig, r: Reader): AgentIdentityConfig {
+  const agentId = r.required('AEN_AGENT_ID');
+  if (!UUID.test(agentId))
+    throw new ConfigError('AEN_AGENT_ID must be a canonical AEN Agent ID (lowercase UUID)');
+  const storePath = filePath(base, r.required('AEN_AGENT_STORE_PATH'));
   return {
     ...base,
     registryUrl: serviceUrl('AEN_REGISTRY_URL', r.required('AEN_REGISTRY_URL'), base),
-    issuerUrl: serviceUrl(
-      'AEN_AGENT_TOKEN_ISSUER_URL',
-      r.required('AEN_AGENT_TOKEN_ISSUER_URL'),
-      base,
-    ),
-    ...listener(kind, r),
+    ...listener(kind, base, r),
     agentId,
-    agentOrigin: origin.origin.canonicalOrigin,
+    agentOrigin: canonicalOrigin(base, r),
     storePath,
     agentName: boundedText('AEN_AGENT_NAME', r.required('AEN_AGENT_NAME'), 200),
     agentDescription: boundedText(
@@ -356,6 +389,10 @@ function agentIdentity(kind: ProcessKind, base: BaseConfig, r: Reader): AgentIde
       1000,
     ),
     agentVersion: boundedText('AEN_AGENT_VERSION', r.required('AEN_AGENT_VERSION'), 64),
+    httpLogRecordsPerMinute: parseLimit(
+      'logRecordsPerMinute',
+      r.value(LIMITS.logRecordsPerMinute.env),
+    ),
   };
 }
 
@@ -386,22 +423,11 @@ export function loadConfig<K extends ProcessKind>(kind: K, options: LoadOptions)
   };
 
   switch (kind) {
-    case 'issuer': {
-      const c: IssuerConfig = {
-        ...base,
-        registryUrl: serviceUrl('AEN_REGISTRY_URL', r.required('AEN_REGISTRY_URL'), base),
-        issuerUrl: serviceUrl(
-          'AEN_AGENT_TOKEN_ISSUER_URL',
-          r.required('AEN_AGENT_TOKEN_ISSUER_URL'),
-          base,
-        ),
-        ...listener(kind, r),
-      };
-      return c as ConfigByKind[K];
-    }
     case 'market': {
       const c: MarketConfig = {
         ...agentIdentity(kind, base, r),
+        trustedProxies: parseTrustedProxies(r.value('AEN_TRUSTED_PROXIES')),
+        receiverLimits: receiverLimitsFrom((key) => r.value(key)),
         expirySweepIntervalSeconds: parseInteger(
           'AEN_EXPIRY_SWEEP_INTERVAL_SECONDS',
           r.value('AEN_EXPIRY_SWEEP_INTERVAL_SECONDS'),
@@ -413,7 +439,28 @@ export function loadConfig<K extends ProcessKind>(kind: K, options: LoadOptions)
       return c as ConfigByKind[K];
     }
     case 'personal': {
-      const c: PersonalConfig = { ...agentIdentity(kind, base, r), ownerCredential: credential() };
+      const keyPath = r.value('AEN_AGENT_SIGNING_KEY_PATH')?.trim();
+      const keyId = r.value('AEN_AGENT_SIGNING_KEY_ID')?.trim();
+      if (keyId !== undefined && keyId !== '' && !UUID.test(keyId))
+        throw new ConfigError('AEN_AGENT_SIGNING_KEY_ID must be the key ID the Registry assigned');
+      const c: PersonalConfig = {
+        ...agentIdentity(kind, base, r),
+        ownerCredential: credential(),
+        ...(keyPath ? { signingKeyPath: filePath(base, keyPath) } : {}),
+        ...(keyId ? { signingKeyId: keyId } : {}),
+      };
+      return c as ConfigByKind[K];
+    }
+    case 'register': {
+      const ownerCredential = credential();
+      if (ownerCredential === undefined) throw new ConfigError('AEN_OWNER_CREDENTIAL is required');
+      const c: RegisterConfig = {
+        ...base,
+        registryUrl: serviceUrl('AEN_REGISTRY_URL', r.required('AEN_REGISTRY_URL'), base),
+        agentOrigin: canonicalOrigin(base, r),
+        signingKeyPath: filePath(base, r.required('AEN_AGENT_SIGNING_KEY_PATH')),
+        ownerCredential,
+      };
       return c as ConfigByKind[K];
     }
     case 'catalog': {

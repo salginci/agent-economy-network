@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Local A2A fixture agents for tests: Agent Card builders and loopback HTTP/HTTPS servers with
 // programmable responses, hit counters and peak-concurrency tracking. Nothing leaves loopback.
 import http from 'node:http';

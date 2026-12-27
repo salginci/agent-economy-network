@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T038 (Feature 003, US2): the authoritative agreedAt (Q6, D-049). For a fresh agreement made through
 // the real Feature 002 flow:
 // - market_order.agreed_at equals the seller negotiation's updated_at;

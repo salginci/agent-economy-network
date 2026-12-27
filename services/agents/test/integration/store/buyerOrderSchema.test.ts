@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T013 (Feature 003): Personal Agent store v2, buyer_order constraints (data-model.md §2.1).
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Contract audit of every HTTP response the Market Agent and the issuer serve in the integration
 // suites (T062; FR-006, Constitution XIII). JSON-RPC responses are checked against the vendored A2A
 // v1.0.1 schema and their payloads against negotiation-v1.schema.json; issuer and catalog responses
@@ -24,7 +25,6 @@ const errorInfoOk = (d: Record<string, unknown>): boolean =>
     : d['domain'] === 'aen.order' && ORDER_REASONS.has(d['reason']));
 import { loadContract, type ContractValidator } from './openapi.js';
 
-let issuerContract: ContractValidator | undefined;
 let ownerContract: ContractValidator | undefined;
 
 export interface Auditor {
@@ -48,7 +48,7 @@ function json(payload: unknown): unknown {
 }
 
 function auditJsonRpc(o: HttpResponseObservation, body: Record<string, unknown>): string | null {
-  if (o.statusCode === 401 || o.statusCode === 403 || o.statusCode === 503) {
+  if ([401, 403, 429, 503].includes(o.statusCode)) {
     return Object.keys(body).length === 1 && typeof body['error'] === 'string'
       ? null
       : 'auth failure body is not the fixed body';
@@ -93,7 +93,7 @@ function auditJsonRpc(o: HttpResponseObservation, body: Record<string, unknown>)
   return null;
 }
 
-export function createAuditor(component: 'market' | 'issuer'): Auditor {
+export function createAuditor(component: 'market'): Auditor {
   const violations: string[] = [];
   let checked = 0;
   return {
@@ -117,12 +117,6 @@ export function createAuditor(component: 'market' | 'issuer'): Auditor {
             DELETE: 'removeCatalogProduct',
           }[o.method];
           if (op !== undefined) ownerContract.check(op, o.statusCode, body);
-        } else if (component === 'issuer' && path === '/v1/agent-tokens') {
-          issuerContract ??= loadContract('token-issuer.openapi.yaml');
-          issuerContract.check('issueAgentToken', o.statusCode, body);
-        } else if (component === 'issuer' && path === '/.well-known/jwks.json') {
-          issuerContract ??= loadContract('token-issuer.openapi.yaml');
-          issuerContract.check('getJwks', o.statusCode, body);
         } else {
           return;
         }

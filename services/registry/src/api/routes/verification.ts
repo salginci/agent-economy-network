@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Verification attempt routes (T062; contracts/openapi.yaml `requestVerification`,
 // `getVerificationAttempt`). Both are owner-only and resolve ownership before anything else; the
 // attempt read stays available to the owner after deactivation (FR-025).

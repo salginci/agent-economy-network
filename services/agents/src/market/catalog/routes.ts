@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Owner catalog interface (Feature 002 T041; FR-015a, I-3; contracts/market-agent-owner.openapi.yaml).
 // Authority: the caller's Authorization is forwarded to the Registry's
 // GET /v1/owners/me/agents/{marketAgentId}; a 200 means the caller owns this Market Agent. No

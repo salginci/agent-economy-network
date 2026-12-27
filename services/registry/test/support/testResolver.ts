@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Controllable in-process DNS resolver for tests (T033; R-15, R-20).
 // Supports scripted answer sequences per hostname so rebinding (a different answer on a later
 // lookup) and loopback scenarios can be reproduced without any real DNS traffic.

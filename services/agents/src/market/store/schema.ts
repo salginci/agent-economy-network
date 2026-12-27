@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Market Agent store schema (Feature 002 T015; data-model.md §1; FR-015, FR-017, FR-021, FR-024,
 // FR-027a). No seed rows: the catalog is created only by the owner (C-011, FR-015).
 import { sqlList } from '../../shared/eventTypes.js';
@@ -135,6 +136,18 @@ CREATE TRIGGER order_task_no_delete BEFORE DELETE ON order_task
 BEGIN SELECT RAISE(ABORT, 'order tasks are immutable'); END;
 ${agentEventRebuildV2Sql('MARKET_AGENT')}`;
 
+/** Replay protection (D-064): durable, one row per accepted signature. */
+const V3 = `
+CREATE TABLE signed_request_nonce (
+  caller_agent_id TEXT NOT NULL,
+  key_id TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  PRIMARY KEY (caller_agent_id, key_id, nonce)
+) STRICT;
+CREATE INDEX signed_request_nonce_expiry ON signed_request_nonce (expires_at);
+`;
+
 export const MARKET_MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'Market Agent schema v1 (Feature 002)', sql: V1 },
   {
@@ -142,4 +155,5 @@ export const MARKET_MIGRATIONS: readonly Migration[] = [
     description: 'Market Agent schema v2 (Feature 003): orders, order tasks, agent_event rebuild',
     sql: V2,
   },
+  { version: 3, description: 'Market Agent schema v3 (D-064): replay nonces', sql: V3 },
 ];

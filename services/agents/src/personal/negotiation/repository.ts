@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Buyer-side negotiation persistence (Feature 002; data-model.md §2.2, §2.4).
 import type { DatabaseSync } from 'node:sqlite';
 import type { Outcome } from '../../shared/negotiation/contract.js';

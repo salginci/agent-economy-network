@@ -1,10 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
 // Feature 003 test helpers (T004). Test-only: production code cannot import test support (the
 // existing ESLint rule). Order requests are built here as raw JSON-RPC bodies, independent of the
 // production builders, so tests can also send malformed variants (contracts/a2a-order-mapping.md).
 import { randomUUIDv7 } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { NEGOTIATION_EXTENSION_URI } from '../../src/shared/negotiation/contract.js';
-import { buyerToken, payloads, rpc, sendMessage, taskOf, type RpcResult } from './a2a.js';
+import {
+  buyerCaller,
+  payloads,
+  rpc,
+  sendMessage,
+  taskOf,
+  type RpcResult,
+  type Caller,
+} from './a2a.js';
 import type { Harness } from './harness.js';
 
 /** The order extension identifier (D-047), written here independently of the production constant. */
@@ -28,9 +37,9 @@ export interface AgreedIds {
  */
 export async function agreedNegotiation(
   h: Harness,
-  p: { productId: string; quantity: number; token?: string },
+  p: { productId: string; quantity: number; token?: Caller },
 ): Promise<AgreedIds> {
-  const token = p.token ?? (await buyerToken(h));
+  const token = p.token ?? (await buyerCaller(h));
   const negotiationId = randomUUIDv7();
   const quote = taskOf(
     await rpc(h, token, sendMessage(payloads.quote(negotiationId, p.productId, p.quantity))),
@@ -124,7 +133,7 @@ export function orderMessage(
  */
 export function sendOrder(
   h: Harness,
-  token: string,
+  token: Caller,
   body: unknown,
   opts: { a2aExtensions?: string; omitExtensionsHeader?: boolean } = {},
 ): Promise<RpcResult> {

@@ -1,0 +1,86 @@
+# Checks only: no deployment, no publishing, no secrets. Actions are pinned to commit SHAs.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Static checks and OpenAPI
+            run: |
+              ./scripts/license-check.sh
+              for service in services/registry services/agents packages/protocol packages/agent-sdk examples/seller-agent examples/buyer-agent examples/e2e; do
+                npm run typecheck -w "$service"
+                npm run lint -w "$service"
+                npm run format:check -w "$service"
+              done
+              npm run lint:openapi -w services/registry
+          - name: Registry tests
+            run: npm test -w services/registry
+          - name: Agent tests
+            run: npm test -w packages/agent-sdk && npm test -w services/agents
+          - name: Bring your own agent
+            run: ./scripts/byoa-check.sh
+          - name: Examples and independent SDK consumer
+            run: |
+              for example in seller-agent buyer-agent e2e; do npm test -w "examples/$example"; done
+              ./scripts/sdk-consumer-check.sh
+          - name: Quickstart and end-to-end demo
+            run: |
+              ./scripts/quickstart-check.sh
+              npm run demo:local -w services/agents -- --product demo-apples --name "Demo apples" --unit kg \
+                --list-price 10 --floor-price 8 --stock 5 --target 8 --max 9 --quantity 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: ${{ matrix.run }}
+
+  security:
+    name: Secret scan and dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the whole history is scanned
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 git /repo --redact --no-banner -i /repo/.gitleaksignore
+      # Runtime dependencies must be clean; development tools fail only on high or critical findings.
+      - run: npm audit --omit=dev
+      - run: npm audit --audit-level=high
+
+  containers:
+    name: Images and Compose stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./scripts/compose-check.sh

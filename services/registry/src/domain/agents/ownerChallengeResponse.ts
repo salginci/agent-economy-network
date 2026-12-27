@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Shared idempotent response handling for owner operations that issue a challenge (origin change,
 // renewal). The stored replay body never contains the challenge value; it is kept only as an
 // encrypted replay secret and re-attached on an exact replay, and only while that challenge is still

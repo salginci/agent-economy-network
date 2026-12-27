@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T063 (Feature 003, US7): cancellation after the product was removed (Q12, Q-R1, FR-020e, FR-030a;
 // OD-8, OD-9; D-050). The quantity goes back exactly once to the product's existing stock record;
 // the product stays removed (not re-enabled, not orderable, not quotable) until the owner re-adds
@@ -7,23 +8,24 @@ import { runCatalogCommand } from '../../src/cli/catalogCommand.js';
 import { exportEvents } from '../../src/shared/events.js';
 import { randomUUIDv7 } from 'node:crypto';
 import {
-  buyerToken,
+  buyerCaller,
   payloads,
   putProduct,
   removeProduct,
   rpc,
   sendMessage,
   taskOf,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { agreedNegotiation, orderMessage, sendOrder, type AgreedIds } from '../support/order.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
 });
 afterAll(async () => h?.close());
 

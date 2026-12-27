@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Personal Agent order copy (Feature 003 T025; data-model.md §2.1; FR-015, FR-016, OD-6).
 // The buyer's copy is never authoritative: seller-reported values are written only from validated
 // seller responses. A difference from the buyer's own agreement is recorded as a dispute; neither
@@ -112,7 +113,7 @@ export function recordRefused(store: AgentStore, negotiationId: string, reason: 
 }
 
 /**
- * A received definitive technical or protocol error (HTTP 401/403/503, a JSON-RPC error other than the
+ * A received definitive technical or protocol error (HTTP 401/403/429/503, a JSON-RPC error other than the
  * uniform NEGOTIATION_NOT_FOUND refusal): not a seller refusal, no order exists, the agreement stays
  * orderable by an explicit new attempt (a new messageId).
  */

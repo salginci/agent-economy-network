@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Event types and roles (data-model.md §1.5, §3). One source for the store CHECK constraints, the
 // event writer and the timeline.
 

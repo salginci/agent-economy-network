@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Testcontainers PostgreSQL 18 helper (T005, D-009, R-15).
 // Starts an isolated, throwaway PostgreSQL 18 container per test file and applies
 // node-pg-migrate migrations. Local/test-only: no shared or remote databases.

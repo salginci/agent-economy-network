@@ -1,0 +1,22 @@
+# Allowlist: only what the service images need. Local env files, stores, tests and Git history stay out.
+*
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.md
+!package.json
+!package-lock.json
+!.npmrc
+!packages/protocol/package.json
+!packages/protocol/src
+!packages/agent-sdk/package.json
+!packages/agent-sdk/src
+!services/registry/package.json
+!services/registry/src
+!services/registry/db
+!services/agents/package.json
+!services/agents/src
+**/node_modules
+**/*.env
+**/.env*
+**/*.sqlite*
+**/.DS_Store

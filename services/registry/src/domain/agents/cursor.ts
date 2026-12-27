@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Opaque, tamper-proof discovery cursor (T075; R-09, D-017).
 // Format: base64url(JSON payload) "." base64url(HMAC-SHA256(payload)). The payload holds a version,
 // the last agent_id of the previous page and a digest of the normalized filters, so a cursor can

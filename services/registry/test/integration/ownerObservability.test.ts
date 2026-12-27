@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T099: owner-operation observability (I1). Metrics are emitted exactly once per request and per real
 // state change, never for rolled-back work, and only with bounded labels.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

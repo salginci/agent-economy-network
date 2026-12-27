@@ -5,6 +5,9 @@
 decisions C-001 to C-016 and I-1 to I-3 in [clarifications.md](clarifications.md); planning decisions
 approved 2026-12-10 and recorded as D-034 to D-042)
 
+> **Amendment (D-058, 2026-12-22; approved, not implemented):** C-003 is amended; see the
+> [security bootstrap](contracts/agent-cards.md#security-bootstrap-d-058). This plan describes what was built.
+
 ## Summary
 
 Two independently running agents, a client-only **Personal Agent** and a **Market Agent**,

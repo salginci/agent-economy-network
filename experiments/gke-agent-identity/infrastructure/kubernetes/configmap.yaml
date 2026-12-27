@@ -1,0 +1,10 @@
+# Operator-supplied expectations. Filled by render.sh from the project, never from a token.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aen-identity-expectations
+  namespace: aen-spike
+data:
+  TRUST_DOMAIN: "__TRUST_DOMAIN__"
+  EXPECTED_ISSUER: "__ISSUER__"
+  EXPECTED_SUBJECT: "__SUBJECT__"

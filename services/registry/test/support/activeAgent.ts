@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Creates a genuinely ACTIVE local agent through the real path: registration, Simulated DNS proof,
 // owner-triggered attempt, worker fetch and validation from a loopback fixture, atomic activation.
 import type { FixtureServer } from './agentFixtures.js';

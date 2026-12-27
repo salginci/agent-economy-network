@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Development-only mock principal adapter (T023; C-001, R-12).
 // Refuses to be constructed unless the profile is `local` or `test` AND the mock principal switch is
 // explicitly enabled. Token format: `Bearer mock.<base64url(JSON {"iss","sub"})>`.

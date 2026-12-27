@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Feature 003 test support: a loopback Market Agent double, activated through the real Feature 001
 // path, whose card and order responses are controlled per test. Used to exercise the buyer's
 // response validation and dispute handling, which a correct Market Agent never triggers.
@@ -9,8 +10,8 @@ import { buildCard } from '@aen/registry/test-support/agentFixtures';
 import { buildOrderAgentMessage } from '../../src/shared/a2a/messages.js';
 import { ORDER_NOTICE } from '../../src/shared/order/contract.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
+import { asSignedSeller } from './card.js';
 import type { Harness } from './harness.js';
-import { NEGOTIATION_URI, ORDER_URI } from './order.js';
 
 export interface InboundRequest {
   readonly method: string;
@@ -134,20 +135,9 @@ export async function startSellerDouble(
   const server = http.createServer();
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://localhost:${(server.address() as AddressInfo).port}`;
-  const card = {
-    ...(buildCard(origin, { skills: [] }, [{ url: `${origin}/a2a/jsonrpc` }]) as Record<
-      string,
-      unknown
-    >),
-    capabilities: {
-      streaming: false,
-      pushNotifications: false,
-      extensions: [
-        { uri: NEGOTIATION_URI, description: 'negotiation', required: true },
-        { uri: ORDER_URI, description: 'order', required: false },
-      ],
-    },
-  };
+  const card = asSignedSeller(
+    buildCard(origin, { skills: [] }, [{ url: `${origin}/a2a/jsonrpc` }]),
+  );
   let agentId = '';
   const double: SellerDouble = {
     get agentId() {

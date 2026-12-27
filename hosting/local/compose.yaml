@@ -1,0 +1,166 @@
+# Local hosting skeleton in the production application profile. See README.md in this directory.
+# Run ./init.sh once, then: docker compose up -d --build --wait
+name: aen-hosting
+
+# Container logs are rotated, so they cannot fill the disk (D-069).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: '3' }
+
+x-registry-env: &registry-env
+  AEN_ENVIRONMENT_PROFILE: production
+  AEN_HTTP_HOST: 0.0.0.0
+  AEN_HTTP_PORT: '8080'
+  # The application login has no rights beyond those the migrations grant to aen_registry_app.
+  DATABASE_URL: postgres://aen_app:${AEN_APP_DB_PASSWORD:?run ./init.sh}@postgres:5432/aen_registry
+  AEN_AUTH_ISSUER_ALLOWLIST: ${AEN_AUTH_ISSUER_ALLOWLIST:?set in .env}
+  AEN_AUTH_AUDIENCE: ${AEN_AUTH_AUDIENCE:?set in .env}
+  AEN_AUTH_JWKS_URL: ${AEN_AUTH_JWKS_URL:?set in .env}
+  AEN_REPLAY_SECRET_KEYS: ${AEN_REPLAY_SECRET_KEYS:?run ./init.sh}
+  AEN_REPLAY_SECRET_ACTIVE_KEY_ID: ${AEN_REPLAY_SECRET_ACTIVE_KEY_ID:?run ./init.sh}
+  AEN_CURSOR_SIGNING_KEY: ${AEN_CURSOR_SIGNING_KEY:?run ./init.sh}
+  # Registration needs a signing key and proof of possession (D-064).
+  AEN_AGENT_SIGNING_KEYS: required
+  # Empty trusts no proxy. See README.md before setting it.
+  AEN_TRUSTED_PROXIES: ${AEN_TRUSTED_PROXIES:-}
+  AEN_REGISTRY_PUBLIC_URL: ${AEN_REGISTRY_PUBLIC_URL:-https://registry.invalid}
+
+x-registry: &registry
+  logging: *logging
+  # Built once, by `migrate`: several services building one tag fails on Linux ("already exists").
+  image: ${AEN_IMAGE_PREFIX:-aen}/registry:local
+  pull_policy: never
+  environment: *registry-env
+  init: true
+
+x-agent: &agent
+  logging: *logging
+  init: true
+  restart: unless-stopped
+  depends_on:
+    registry-api: { condition: service_healthy }
+  networks: [frontend]
+
+services:
+  postgres:
+    image: postgres:18.7
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aen_registry
+      POSTGRES_USER: aen
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./init.sh}
+    volumes: [registry-db:/var/lib/postgresql]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U aen -d aen_registry']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [database] # not published, and not reachable from the agents
+
+  migrate:
+    <<: *registry
+    build: { context: ../.., dockerfile: hosting/Dockerfile, target: registry }
+    command: ['npm', 'run', 'db:migrate']
+    environment:
+      <<: *registry-env
+      DATABASE_URL: postgres://aen:${POSTGRES_PASSWORD:?run ./init.sh}@postgres:5432/aen_registry
+    restart: 'no'
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [database]
+
+  # Creates or updates the application login after the migrations have created its role.
+  grant:
+    image: postgres:18.7
+    logging: *logging
+    restart: 'no'
+    environment:
+      PGHOST: postgres
+      PGDATABASE: aen_registry
+      PGUSER: aen
+      PGPASSWORD: ${POSTGRES_PASSWORD:?run ./init.sh}
+      AEN_APP_DB_PASSWORD: ${AEN_APP_DB_PASSWORD:?run ./init.sh}
+    volumes: ['./app-role.sql:/app-role.sql:ro']
+    tmpfs: [/var/lib/postgresql] # this client stores nothing; without this it leaves a volume behind
+    command: ['psql', '-v', 'ON_ERROR_STOP=1', '-f', '/app-role.sql']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [database]
+
+  registry-api:
+    <<: *registry
+    restart: unless-stopped
+    depends_on:
+      grant: { condition: service_completed_successfully }
+    ports: ['127.0.0.1:8080:8080']
+    healthcheck:
+      # Public discovery reads the database. There is no dedicated health endpoint.
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8080/v1/agents?skillId=healthcheck').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 2s
+      retries: 3
+    networks: [database, frontend]
+
+  registry-worker:
+    <<: *registry
+    command: ['node', '--import', 'tsx', 'src/worker/main.ts']
+    restart: unless-stopped
+    depends_on:
+      grant: { condition: service_completed_successfully }
+    healthcheck:
+      # The worker has no HTTP endpoint. This shows that it can reach its database, not that it is working.
+      test: ['CMD', 'node', '-e', "const pg=require('pg');const c=new pg.Client({connectionString:process.env.DATABASE_URL});c.connect().then(()=>c.query('select 1')).then(()=>c.end()).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 2s
+      retries: 3
+    networks: [database, frontend]
+
+  market:
+    <<: *agent
+    image: ${AEN_IMAGE_PREFIX:-aen}/market:local
+    build: { context: ../.., dockerfile: hosting/Dockerfile, target: market }
+    volumes:
+      - ./config/market.env:/config/market.env:ro
+      - market-data:/data
+    ports: ['127.0.0.1:8081:8081']
+
+  personal:
+    <<: *agent
+    image: ${AEN_IMAGE_PREFIX:-aen}/personal:local
+    build: { context: ../.., dockerfile: hosting/Dockerfile, target: personal }
+    volumes:
+      - ./config/personal.env:/config/personal.env:ro
+      - personal-data:/data
+    ports: ['127.0.0.1:8082:8082']
+
+  # Optional TLS termination: docker compose --profile tls up -d
+  proxy:
+    profiles: [tls]
+    image: caddy:2.11.4-alpine
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      REGISTRY_HOST: ${REGISTRY_HOST:-registry.localhost}
+      MARKET_HOST: ${MARKET_HOST:-market.localhost}
+      PERSONAL_HOST: ${PERSONAL_HOST:-personal.localhost}
+      AEN_TLS: ${AEN_TLS:-internal}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy-data:/data
+    ports: ['127.0.0.1:8443:443']
+    networks: [frontend]
+
+networks:
+  database: { internal: true }
+  frontend: {}
+
+volumes:
+  registry-db:
+  market-data:
+  personal-data:
+  proxy-data:

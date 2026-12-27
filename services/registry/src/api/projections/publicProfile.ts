@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Public-profile allowlist projection (T070; FR-007, FR-009, D-011; data-model.md
 // Agent.card_snapshot, Agent.canonical_origin, Agent.agent_card_url, Agent.last_verified_at,
 // Agent.ownership_truth_label). Built field by field from an explicit allowlist: owner identity,

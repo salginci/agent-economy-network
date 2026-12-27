@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T031 behaviour: uniform 401, unknown-field rejection, problem mapping, generic 500, 404.
 // Runs the real server bootstrap with in-memory injection (no network, no database).
 import { Writable } from 'node:stream';

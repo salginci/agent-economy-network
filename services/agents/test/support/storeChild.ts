@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Child-process helper for store tests (T013). Simulates a second process (for example a CLI) that
 // opens the same agent store. Usage: storeChild.ts <op> <storePath> <role> <agentId> [count]
 //   write-event: appends one agent_event and a processed_message, then exits.

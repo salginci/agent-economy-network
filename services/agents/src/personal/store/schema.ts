@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Personal Agent store schema (Feature 002 T016; data-model.md §2; FR-016, FR-021, FR-024).
 import { sqlList } from '../../shared/eventTypes.js';
 import {

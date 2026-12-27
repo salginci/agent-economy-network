@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T041 (Feature 003, US3): duplicate delivery and retries (Q10, SC-005, FR-011; D-051 with its
 // refusal-idempotency clarification of 2026-12-12).
 // - Same messageId and digest → the stored response is replayed; one order, one decrement.
@@ -8,7 +9,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportEvents } from '../../src/shared/events.js';
-import { buyerToken, putProduct } from '../support/a2a.js';
+import { buyerCaller, putProduct, type Caller } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import {
   agreedNegotiation,
@@ -20,11 +21,11 @@ import {
 } from '../support/order.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
 });
 afterAll(async () => {
   await h?.close();

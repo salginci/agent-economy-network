@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T047: local-development localhost egress (FR-022, R-06, D-014).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config/config.js';
@@ -45,6 +46,11 @@ describe('localhost egress', () => {
     const card = await createLocalhostFetcher(localConfig, {
       resolve: (h) => r.lookupAll(h),
     }).fetch(target());
+    expect(JSON.parse(card.body.toString())).toMatchObject({ name: 'Fixture Market Agent' });
+  });
+
+  it('reaches an IPv4-only loopback server with the default resolver', async () => {
+    const card = await createLocalhostFetcher(localConfig).fetch(target());
     expect(JSON.parse(card.body.toString())).toMatchObject({ name: 'Fixture Market Agent' });
   });
 

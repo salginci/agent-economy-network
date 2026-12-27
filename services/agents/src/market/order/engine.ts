@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Market Agent order engine (Feature 003; D-048, D-049, D-050; data-model.md §4).
 // Called by the A2A handler inside one BEGIN IMMEDIATE transaction that also performs the
 // duplicate-message check and stores the response, so the order record, the stock change, the events

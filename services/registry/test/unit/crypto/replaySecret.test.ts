@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T027: replay-secret encryption (D-017).
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';

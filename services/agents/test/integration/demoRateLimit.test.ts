@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T059: the quickstart §2 sequence against the Registry's DEFAULT per-IP read limits (D-041, R-3):
 // public reads (discovery and public profiles) are limited to 20 per 10 s and 60 per 60 s per client
 // IP, shared by every local process. The Registry's rate-limiter clock is advanced per the quickstart
@@ -59,10 +60,12 @@ async function measure<T>(
   const reads = {
     personal: personal
       .slice(p0)
-      .filter((e) => isPublicRead(e.split(' ')[0] as string, e.split(' ')[1] as string)).length,
+      .filter((e) => isPublicRead(e.split(' ')[0] as string, e.split(' ')[1] as string))
+      .filter(
+        (e) => !e.endsWith('/signing-key'),
+      ) // own-key checks: separate bucket (D-064)
+    .length,
     market: h.egress.slice(h0).filter((e) => e.source === 'market' && isPublicRead(e.method, e.url))
-      .length,
-    issuer: h.egress.slice(h0).filter((e) => e.source === 'issuer' && isPublicRead(e.method, e.url))
       .length,
   };
   return { result, reads };
@@ -75,23 +78,23 @@ describe('quickstart §2 pacing under the default Registry limits', () => {
     const quick = await measure(() => negotiate('r-quick'));
     expect(quick.result).toMatchObject({ outcome: 'AGREED' });
     // Discovery list + validation profile + 1 pre-message check per message (quote, accept) = 4;
-    // the Market Agent checks the caller once per inbound message = 2; the issuer checks the audience
-    // once for the one token = 1.
-    expect(quick.reads).toEqual({ personal: 4, market: 2, issuer: 1 });
+    // the Market Agent reads the caller's key once per inbound message = 2. The buyer's own-key
+    // reads use the separate signing-key bucket and are not counted here (D-064).
+    expect(quick.reads).toEqual({ personal: 4, market: 2 });
     clock.offsetMs += 20_000;
     const long = await measure(() => negotiate('r-long'));
     expect(long.result).toMatchObject({ outcome: 'NO_AGREEMENT' });
-    // 5 messages (quote, 3 counteroffers, decline): personal 2 + 5, market 5, issuer 1.
-    expect(long.reads).toEqual({ personal: 7, market: 5, issuer: 1 });
-    expect(total(quick.reads)).toBe(7);
-    expect(total(long.reads)).toBe(13);
+    // 5 messages (quote, 3 counteroffers, decline): personal 2 + 5, market 5.
+    expect(long.reads).toEqual({ personal: 7, market: 5 });
+    expect(total(quick.reads)).toBe(6);
+    expect(total(long.reads)).toBe(12);
     clock.offsetMs += 61_000;
   });
 
   it('runs one negotiation at a time, 20 s apart (three per minute), with no 429', async () => {
     const results = [];
     for (let i = 0; i < 6; i++) {
-      results.push(await negotiate('r-long')); // the longest negotiation, 13 reads each
+      results.push(await negotiate('r-long')); // the longest negotiation, 12 reads each
       clock.offsetMs += 20_000;
     }
     expect(results.map((r) => r.ok && r.outcome)).toEqual(Array(6).fill('NO_AGREEMENT'));

@@ -1,5 +1,3 @@
-// A2A helpers (Feature 002 T024).
-export * from './envelope.js';
-export * from './errors.js';
-export * from './messages.js';
-export * from './schema.js';
+// SPDX-License-Identifier: Apache-2.0
+// Implemented in the SDK (Feature 006, SDK-01).
+export * from '@aen/agent-sdk/a2a/index';

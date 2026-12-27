@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Vitest setup file loaded by every project (T006, R-20; T096).
 import { afterAll } from 'vitest';
 import { contractViolations } from './contractAudit.js';

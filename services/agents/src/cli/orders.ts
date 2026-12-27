@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Entry point: `npm run orders -- --config <catalog file> list [--status PLACED|CANCELED]`
 // (Feature 003 T057).
 import { processIo } from './io.js';

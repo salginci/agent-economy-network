@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // `orders` command: the Market Agent owner's thin client for the owner order listing (Feature 003
 // T057; FR-018, OD-2; contracts/cli.md `orders`, contracts/market-agent-owner-orders.openapi.yaml).
 // Uses the same --config file and owner credential as `catalog` (AEN_MARKET_AGENT_URL,

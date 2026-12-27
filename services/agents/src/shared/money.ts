@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // USD amounts (C-004): integer cents internally; CLI input is a decimal with at most two fractional
 // digits, converted exactly (no floating point).
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Idempotency service (T029; FR-014, D-017; data-model.md §1.6, §1.7).
 // - `Idempotency-Key` is required: 8–128 visible ASCII characters.
 // - The same key with the same request (method, path, canonical body) replays the stored response.
@@ -77,6 +78,24 @@ interface StoredRecord {
 export interface IdempotencyServiceOptions {
   readonly cipher?: ReplaySecretCipher;
   readonly now?: () => Date;
+}
+
+/** Deletes at most `limit` expired replay secrets and `limit` expired records. */
+export async function purgeExpiredIdempotency(
+  client: Queryable,
+  now: Date,
+  limit: number | null = null,
+): Promise<{ records: number; secrets: number }> {
+  const purge = async (table: 'idempotency_replay_secret' | 'idempotency_record') => {
+    const result = await client.query(
+      `DELETE FROM ${table} WHERE ctid = ANY(ARRAY(
+         SELECT ctid FROM ${table} WHERE expires_at <= $1 LIMIT $2))`,
+      [now, limit],
+    );
+    return result.rowCount ?? 0;
+  };
+  const secrets = await purge('idempotency_replay_secret');
+  return { records: await purge('idempotency_record'), secrets };
 }
 
 export class IdempotencyService {
@@ -185,15 +204,7 @@ export class IdempotencyService {
 
   /** Deletes expired records and replay secrets. Returns the number of rows removed. */
   public async purgeExpired(client: Queryable): Promise<{ records: number; secrets: number }> {
-    const now = this.now();
-    const secrets = await client.query(
-      'DELETE FROM idempotency_replay_secret WHERE expires_at <= $1',
-      [now],
-    );
-    const records = await client.query('DELETE FROM idempotency_record WHERE expires_at <= $1', [
-      now,
-    ]);
-    return { records: records.rowCount ?? 0, secrets: secrets.rowCount ?? 0 };
+    return purgeExpiredIdempotency(client, this.now());
   }
 
   /** Deletes every replay secret for an agent (supersession or deactivation, C-012). */

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // PostgreSQL 18 + pg + node-pg-migrate smoke test (T002 compatibility check, T005 helper).
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -61,6 +62,9 @@ describe('PostgreSQL 18 smoke test', () => {
       '005_lifecycle_event',
       '006_idempotency',
       '007_rate_limit_bucket',
+      '008_agent_signing_key',
+      '009_retention',
+      '010_challenge_retention',
     ];
     expect(await migrate(db.connectionUri, 'up')).toEqual(expected);
     for (const table of ['agent', 'lifecycle_event', 'rate_limit_bucket']) {

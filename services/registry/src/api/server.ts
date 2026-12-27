@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Fastify v5 server bootstrap (T031; FR-002, FR-013, D-016, D-017).
 // - Owner routes (route config `auth: 'owner'`) authenticate in `onRequest`, before body parsing,
 //   validation or any lookup. Every failure returns one identical 401 UNAUTHENTICATED body (G3c).
@@ -6,7 +7,9 @@
 // - ProblemError keeps its contract code. Every other error → generic 500 INTERNAL_ERROR with no
 //   stack, SQL, constraint names, internal messages or upstream details (G3a). Diagnostics go only
 //   to the redacted server log.
+import { requestLogBudget } from '@aen/protocol/logBudget';
 import Fastify, {
+  LogController,
   type FastifyBaseLogger,
   type FastifyError,
   type FastifyInstance,
@@ -42,7 +45,11 @@ export interface ServerDependencies {
   /** Registers feature routes. Phase 2 registers none. */
   readonly registerRoutes?: (app: FastifyInstance) => void | Promise<void>;
   readonly bodyLimitBytes?: number;
+  /** Request log records per minute; unset logs every request (tests). */
+  readonly logRecordsPerMinute?: number;
 }
+
+export const MAX_CONNECTIONS = 1024;
 
 function sendProblem(
   reply: FastifyReply,
@@ -83,10 +90,20 @@ export async function buildServer(deps: ServerDependencies): Promise<FastifyInst
   const app: FastifyInstance = Fastify({
     // A pino logger satisfies Fastify's logger interface; the cast only bridges the generic types.
     loggerInstance: deps.logger as unknown as FastifyBaseLogger,
+    ...(deps.logRecordsPerMinute === undefined
+      ? {}
+      : {
+          logController: new LogController({
+            disableRequestLogging: requestLogBudget(deps.logger, deps.logRecordsPerMinute),
+          }),
+        }),
+    requestTimeout: 15_000,
     bodyLimit: deps.bodyLimitBytes ?? 64 * 1024,
     return503OnClosing: true,
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false, allErrors: false } },
   });
+
+  app.server.maxConnections = MAX_CONNECTIONS;
 
   app.decorateRequest('principal', null);
 

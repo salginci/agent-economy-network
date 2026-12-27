@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Owner-operation observability (T099; I1 of the post-US5 analysis; Constitution observability rule).
 // Metrics and one structured log line per owner-management request. The append-only lifecycle events
 // remain the authoritative audit history; these signals are operational only.

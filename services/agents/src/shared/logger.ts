@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Structured logging with secret redaction (Feature 002 T018; FR-026). Owner credentials, agent
 // tokens and keys are never logged; these paths are censored wherever they appear.
 import pino, { type DestinationStream, type Logger } from 'pino';

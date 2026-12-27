@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
 // GET /v1/agents (T077; FR-007, FR-008, R-09, R-11, D-022; contracts/openapi.yaml `discoverAgents`).
 // Public. The per-IP public-read limit (60 per 60 s and 20 per 10 s, shared with profile reads) is
 // applied first, keyed on the socket peer address (forwarding headers are never trusted). Results
 // use the US4 public-profile projection, so no owner, challenge, attempt or audit data is exposed.
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
+import { directClientKey, type ClientKey } from '../clientAddress.js';
 import { decodeCursor, encodeCursor, type DiscoveryFilters } from '../../domain/agents/cursor.js';
 import {
   DEFAULT_PAGE_SIZE,
@@ -15,6 +17,7 @@ import { ProblemError } from '../problems.js';
 import type { RateLimiter } from '../rateLimit.js';
 
 export interface DiscoveryDependencies {
+  readonly clientKey?: ClientKey;
   readonly pool: pg.Pool;
   readonly rateLimiter: RateLimiter;
   /** HMAC key for cursors (AEN_CURSOR_SIGNING_KEY). */
@@ -55,7 +58,11 @@ export function registerDiscoverRoute(app: FastifyInstance, deps: DiscoveryDepen
     '/v1/agents',
     { config: { auth: 'public' }, schema: { querystring: querySchema } },
     async (request) => {
-      await deps.rateLimiter.enforce(deps.pool, 'public_read_ip', request.ip);
+      await deps.rateLimiter.enforce(
+        deps.pool,
+        'public_read_ip',
+        (deps.clientKey ?? directClientKey)(request),
+      );
       const filters: DiscoveryFilters = {
         ...(request.query.skillId !== undefined ? { skillId: request.query.skillId } : {}),
         // C-004: tags are matched in lowercase; input is lowercased before matching.

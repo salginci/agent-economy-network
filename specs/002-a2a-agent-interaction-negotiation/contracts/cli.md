@@ -73,6 +73,10 @@ npm run negotiate -- --config <personal file> --product <productId> --quantity <
 2. Obtains a token from the issuer with the buyer owner's credential (C-012).
 3. Negotiates under the approved rules (FR-019, I-1, I-2), checking the counterpart's ACTIVE status
    before every outgoing message (C-008).
+
+   **Amendment (D-058, 2026-12-22; approved, not implemented):** before each outgoing message in step 3, the command runs the
+   [security bootstrap](agent-cards.md#security-bootstrap-d-058). A failure ends the negotiation `FAILED`
+   (exit code `1`) with its bounded reason.
 4. Prints the final outcome and the negotiation ID.
 
 Exit code `0` covers any final outcome, including `NO_AGREEMENT`. Exit code `1` means `FAILED`, or no

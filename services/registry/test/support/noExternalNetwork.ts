@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // External-network guard for all automated tests (T006, R-20, Constitution VIII).
 // Any attempt to open a TCP/TLS connection to a non-loopback host, or to resolve a
 // non-localhost name through node:dns, fails immediately with ExternalNetworkBlockedError.

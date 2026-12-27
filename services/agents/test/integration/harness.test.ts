@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T029: smoke test of the integration harness. All components come up on loopback, and both agents
 // are ACTIVE through the Registry's public profile, registered through the real Feature 001 path.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -33,10 +34,11 @@ describe('integration harness (T029)', () => {
     expect(h.personal.config.agentId).toBe(h.personal.agentId);
   });
 
-  it('serves the local token issuer (fourth component)', async () => {
-    expect(h.issuer).toBeDefined();
-    const res = await fetch(`${h.issuerUrl}/.well-known/jwks.json`);
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { keys: unknown[] }).keys).toHaveLength(1);
+  it('registered both agents with signing keys the Registry serves', async () => {
+    for (const agent of [h.market, h.personal]) {
+      const res = await fetch(`${h.registryUrl}/v1/agents/${agent.agentId}/signing-key`);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { keyId: string }).keyId).toBe(agent.keyId);
+    }
   });
 });

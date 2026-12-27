@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Owner order listing (Feature 003 T057; FR-018, FR-019, OD-2; R-9;
 // contracts/market-agent-owner-orders.openapi.yaml). Read-only. Authority is the Feature 002 owner
 // check shared with the catalog routes: the caller's credential is verified with the Registry

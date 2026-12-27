@@ -1,0 +1,22 @@
+# TLS termination in front of the plain-HTTP services. One hostname per origin (D-013).
+# AEN_TLS=internal uses Caddy's own local CA: encryption only, it proves nothing about a domain.
+# On a real host, set the three hostnames to names you control and AEN_TLS to a contact email, and
+# publish port 443 (and 80) on a public address.
+(tls_policy) {
+	tls {$AEN_TLS}
+}
+
+{$REGISTRY_HOST} {
+	import tls_policy
+	reverse_proxy registry-api:8080
+}
+
+{$MARKET_HOST} {
+	import tls_policy
+	reverse_proxy market:8081
+}
+
+{$PERSONAL_HOST} {
+	import tls_policy
+	reverse_proxy personal:8082
+}

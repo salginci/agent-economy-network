@@ -1,0 +1,19 @@
+{
+  "name": "aen-spike-gke-agent-identity",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": "26.13.1"
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec spike.test.mjs probe.test.mjs"
+  },
+  "dependencies": {
+    "gcp-metadata": "9.3.0",
+    "google-auth-library": "11.4.1",
+    "http-message-signatures": "1.1.2",
+    "jose": "6.3.1"
+  }
+}

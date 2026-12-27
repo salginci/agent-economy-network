@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Hostname eligibility (T041; FR-023, C-010, D-013).
 // Applied after normalization and before any challenge is issued. Rejects:
 //   - single-label hostnames;

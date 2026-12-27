@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Verification request service (T061; FR-018, FR-020, C-009, C-013, R-11).
 // Order (plan.md §2.2 and §5):
 //   1. Owner-scoped lookup → the same 404 for unknown and non-owned agents.

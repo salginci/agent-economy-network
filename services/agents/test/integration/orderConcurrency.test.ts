@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
 // T042 (Feature 003, US3): parallel orders never oversell (Q9, SC-004; OD-1, D-050). Each of 20
 // repeated runs: stock S = 10 and 12 distinct genuine agreements whose quantities sum to 22 > S,
 // all ordered in parallel. Uses the harness's Registry rate-policy seam (D-041), as the Feature 002
 // concurrency tests do.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportEvents } from '../../src/shared/events.js';
-import { buyerToken, putProduct } from '../support/a2a.js';
+import { buyerCaller, putProduct, type Caller } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { agreedNegotiation, orderMessage, sendOrder, stockOf } from '../support/order.js';
 
@@ -13,11 +14,11 @@ const S = 10;
 const QUANTITIES = [1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 1]; // 12 agreements, total 22 > S
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
 });
 afterAll(async () => {
   await h?.close();

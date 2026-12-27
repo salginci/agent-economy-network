@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Small helpers for US5 owner-operation tests.
 import type { RegistryTestApp } from './registryApp.js';
 import { newIdempotencyKey } from './registryApp.js';

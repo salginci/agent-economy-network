@@ -1,21 +1,15 @@
-// Counterpart discovery and validation (Feature 002 T031; FR-001–FR-005, C-003, D-043).
-// 1. Discovery through the Registry by the negotiation skill (only ACTIVE agents are listed).
-// 2. The agent's own ID is never a counterpart (no self-negotiation).
-// 3. A fresh ACTIVE check through the public profile (FR-002).
-// 4. Endpoint selection from the Registry's verified card copy (FR-003, FR-004): a JSON-RPC interface
-//    with protocolVersion "1.0" that passes the Feature 001 interface policy for the verified origin.
-//    The live Agent Card is never fetched (C-003), and no URL from a payload is ever used (FR-005).
-import { checkInterfaceUrl } from '@aen/registry/a2a/interfacePolicy';
-import { normalizeOrigin } from '@aen/registry/origin/normalize';
-import { isProductionLike, type EnvironmentProfile } from '@aen/registry/config/config';
+// SPDX-License-Identifier: Apache-2.0
+// Counterpart selection (Feature 002 T031; FR-001–FR-005, D-043; Feature 006 SEL-01 to SEL-06, D-065).
+// The SDK finds the qualifying sellers and picks one: the lowest Agent ID unless one was named. A named
+// seller is never replaced. This agent records what was chosen and why others were refused.
+import { selectSeller, type SellerRejection } from '@aen/agent-sdk/selection';
+import type { EnvironmentProfile } from '@aen/registry/config/config';
+import type { Egress } from '../shared/egress.js';
 import { appendEvent } from '../shared/events.js';
-import { NEGOTIATION_SKILL_ID } from '../shared/negotiation/contract.js';
-import type {
-  AgentPublicProfile,
-  RegistryClient,
-  RegistryFailure,
-} from '../shared/registryClient.js';
+import type { RegistryClient, RegistryFailure } from '../shared/registryClient.js';
 import type { AgentStore } from '../shared/store/sqlite.js';
+
+export { selectEndpoint } from '@aen/agent-sdk/endpoint';
 
 export interface Counterpart {
   readonly agentId: string;
@@ -24,43 +18,31 @@ export interface Counterpart {
   readonly ownershipTruthLabel: 'LIVE' | 'SIMULATED';
 }
 
-export type DiscoveryFailure = 'NO_COUNTERPART_FOUND' | RegistryFailure;
+export type DiscoveryFailure =
+  'NO_COUNTERPART_FOUND' | 'CHOSEN_SELLER_UNAVAILABLE' | RegistryFailure;
 export type DiscoveryResult =
-  | { readonly ok: true; readonly counterpart: Counterpart }
+  | {
+      readonly ok: true;
+      readonly counterpart: Counterpart;
+      /** Other sellers that also qualified, by Agent ID; absent when there are none. */
+      readonly others?: readonly string[];
+    }
   | { readonly ok: false; readonly reason: DiscoveryFailure };
 
 export interface DiscoveryDeps {
   readonly registry: RegistryClient;
+  readonly egress: Egress;
   readonly store: AgentStore;
   readonly selfAgentId: string;
   readonly profile: EnvironmentProfile;
   readonly localDevelopmentEnabled: boolean;
 }
 
-export type RejectionReason = 'SELF_NEGOTIATION_REFUSED' | 'NOT_ACTIVE' | 'NO_QUALIFYING_INTERFACE';
-
-/** FR-003/FR-004: the JSON-RPC 1.0 interface from the verified card copy, under the interface policy. */
-export function selectEndpoint(
-  profile: AgentPublicProfile,
-  options: { profile: EnvironmentProfile; localDevelopmentEnabled: boolean },
-): string | null {
-  const origin = normalizeOrigin(profile.origin, {
-    localDevelopmentEnabled: options.localDevelopmentEnabled && !isProductionLike(options.profile),
-  });
-  if (!origin.ok) return null;
-  const candidate = profile.card.supportedInterfaces.find(
-    (i) =>
-      i.protocolBinding === 'JSONRPC' &&
-      i.protocolVersion === '1.0' &&
-      typeof i.url === 'string' &&
-      checkInterfaceUrl(i.url, origin.origin),
-  );
-  return candidate?.url ?? null;
-}
+export type RejectionReason = SellerRejection;
 
 export async function discoverCounterpart(
   deps: DiscoveryDeps,
-  options: { negotiationId?: string } = {},
+  options: { negotiationId?: string; sellerAgentId?: string } = {},
 ): Promise<DiscoveryResult> {
   const negotiationId = options.negotiationId ?? null;
   const record = (
@@ -70,55 +52,43 @@ export async function discoverCounterpart(
     deps.store.transaction(() => appendEvent(deps.store, { type, negotiationId, summary }));
   };
 
-  const listed = await deps.registry.discover(NEGOTIATION_SKILL_ID);
-  if (!listed.ok) {
-    record('NO_COUNTERPART_FOUND', { reason: listed.code });
-    return { ok: false, reason: listed.code };
+  // The D-058 bootstrap fetches the chosen seller's live card before the first message, so selection
+  // fetches live cards only to choose between sellers (C-003).
+  const selected = await selectSeller(deps, {
+    liveCardCheck: 'when-comparing',
+    ...(options.sellerAgentId !== undefined ? { agentId: options.sellerAgentId } : {}),
+  });
+  for (const { agentId, reason } of selected.rejected)
+    record('COUNTERPART_REJECTED', { counterpartAgentId: agentId, reason });
+  if (!selected.ok) {
+    // INVALID_CHOICE needs a custom function, which this agent does not use.
+    const reason =
+      selected.reason === 'NO_QUALIFYING_SELLER' || selected.reason === 'INVALID_CHOICE'
+        ? 'NO_COUNTERPART_FOUND'
+        : selected.reason;
+    record('NO_COUNTERPART_FOUND', reason === 'NO_COUNTERPART_FOUND' ? {} : { reason });
+    return { ok: false, reason };
   }
 
-  for (const candidate of listed.value) {
-    const reject = (reason: RejectionReason): void =>
-      record('COUNTERPART_REJECTED', { counterpartAgentId: candidate.agentId, reason });
-    if (candidate.agentId === deps.selfAgentId) {
-      reject('SELF_NEGOTIATION_REFUSED');
-      continue;
-    }
-    const current = await deps.registry.getActiveProfile(candidate.agentId);
-    if (!current.ok) {
-      if (current.code === 'NOT_FOUND') {
-        reject('NOT_ACTIVE');
-        continue;
-      }
-      record('NO_COUNTERPART_FOUND', { reason: current.code });
-      return { ok: false, reason: current.code };
-    }
-    const endpointUrl = selectEndpoint(current.value, deps);
-    if (endpointUrl === null) {
-      reject('NO_QUALIFYING_INTERFACE');
-      continue;
-    }
-    const counterpart: Counterpart = {
-      agentId: current.value.agentId,
-      origin: current.value.origin,
-      endpointUrl,
-      ownershipTruthLabel: current.value.ownershipTruthLabel,
-    };
-    record('COUNTERPART_DISCOVERED', {
-      counterpartAgentId: counterpart.agentId,
-      origin: counterpart.origin,
-      endpointUrl,
-      ownershipTruthLabel: counterpart.ownershipTruthLabel,
-    });
-    record('COUNTERPART_VALIDATED', {
-      counterpartAgentId: counterpart.agentId,
-      endpointUrl,
-      protocolBinding: 'JSONRPC',
-      protocolVersion: '1.0',
-      activeCheck: 'PASSED',
-    });
-    return { ok: true, counterpart };
-  }
-
-  record('NO_COUNTERPART_FOUND', {});
-  return { ok: false, reason: 'NO_COUNTERPART_FOUND' };
+  const { agentId, origin, endpointUrl, ownershipTruthLabel } = selected.seller;
+  const others = selected.others.map((s) => s.agentId);
+  record('COUNTERPART_DISCOVERED', {
+    counterpartAgentId: agentId,
+    origin,
+    endpointUrl,
+    ownershipTruthLabel,
+    ...(others.length > 0 ? { otherQualifyingAgentIds: others } : {}),
+  });
+  record('COUNTERPART_VALIDATED', {
+    counterpartAgentId: agentId,
+    endpointUrl,
+    protocolBinding: 'JSONRPC',
+    protocolVersion: '1.0',
+    activeCheck: 'PASSED',
+  });
+  return {
+    ok: true,
+    counterpart: { agentId, origin, endpointUrl, ownershipTruthLabel },
+    ...(others.length > 0 ? { others } : {}),
+  };
 }

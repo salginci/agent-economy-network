@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // R1 (T100): a real idle-client failure is logged safely, the pool recovers on its own, and query
 // errors still reject normally.
 import { Writable } from 'node:stream';

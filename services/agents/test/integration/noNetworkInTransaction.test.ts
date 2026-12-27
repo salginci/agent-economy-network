@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T023 (Feature 003): no SQLite write transaction is held across a network call (D-050, D-051).
 // Market side: the harness records, at the moment of every Market egress call (Registry ACTIVE and
 // owner checks), whether the Market store had a transaction open. Personal side: the order client's
@@ -9,7 +10,7 @@ import { createOrderClient } from '../../src/personal/order/client.js';
 import { openPersonalStore } from '../../src/personal/runtime.js';
 import type { OrderBuyerPayload } from '../../src/shared/order/contract.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
-import { buyerToken, putProduct } from '../support/a2a.js';
+import { buyerCaller, putProduct } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { agreedNegotiation, orderMessage, sendOrder, type AgreedIds } from '../support/order.js';
 
@@ -51,7 +52,7 @@ afterAll(async () => {
 describe('Market Agent', () => {
   it('order requests and owner catalog changes make every egress call outside a transaction', async () => {
     const start = h.egress.length;
-    const token = await buyerToken(h);
+    const token = await buyerCaller(h);
     await sendOrder(h, token, orderMessage('PLACE_ORDER', agreed));
     await sendOrder(h, token, orderMessage('GET_ORDER', agreed, { extensions: [] }));
     await putProduct(h, 'nn-item', {

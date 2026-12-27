@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
 // Integration harness (Feature 002 T029; FR-028, D-041, D-043). Brings up, in one test process:
 // - the Feature 001 Registry (real server, Testcontainers PostgreSQL), listening on a loopback port,
 //   with an optional rate-limit policy or clock through the existing test seam (D-041);
-// - the local token issuer, the Market Agent and the Personal Agent `serve` process, each on its
-//   own loopback port with its own temporary config file (parsed by the real loader) and store.
-// Both agents are registered and activated through the real Feature 001 path: registration, a
+// - the Market Agent and the Personal Agent `serve` process, each on its own loopback port with its
+//   own temporary config file (parsed by the real loader) and store.
+// Both agents are registered with a signing key by the real `register` command and activated through
+// the real Feature 001 path: registration, a
 // Simulated DNS TXT record (development-only, SIMULATED ownership label), the verification worker
 // fetching each agent's own served card over loopback, and atomic activation.
 // Owner credentials come from the Registry's guarded test principal (test-only ES256 JWTs).
@@ -15,6 +17,7 @@ import {
   createHarness,
   type Harness as RegistryHarness,
 } from '@aen/registry/test-support/verificationHarness';
+import type { KeyObject } from 'node:crypto';
 import {
   newIdempotencyKey,
   type RegistryTestAppOptions,
@@ -24,19 +27,15 @@ import {
   createPersonalServeRuntime,
   type PersonalServeRuntime,
 } from '../../src/personal/runtime.js';
-import {
-  loadConfig,
-  type MarketConfig,
-  type PersonalConfig,
-  type IssuerConfig,
-} from '../../src/shared/config.js';
+import { loadConfig, type MarketConfig, type PersonalConfig } from '../../src/shared/config.js';
 import { freePort } from './processes.js';
 import { captureLogger, type CapturedLogger } from './logCapture.js';
-import { startIssuerForHarness, type HarnessIssuer } from './issuerSlot.js';
+import { registerWithKey } from '../../src/cli/registerCommand.js';
+import { loadKeyFile } from '../../src/shared/signatures/keyFile.js';
 import { createAuditor, type Auditor } from './contractAudit.js';
 
 export interface EgressRecord {
-  readonly source: 'market' | 'personal' | 'issuer' | 'cli';
+  readonly source: 'market' | 'personal' | 'cli';
   readonly method: string;
   readonly url: string;
   /**
@@ -56,15 +55,30 @@ export interface HarnessOptions {
    * (T059) sets this to true to run against the unchanged default policies.
    */
   readonly registryDefaultLimits?: boolean;
-  /** Whether to start the issuer (default true). */
-  readonly withIssuer?: boolean;
+  /**
+   * D-065: functional tests send far more than one caller may in real use, so the receiver budgets are
+   * relaxed, as the Registry limits are (D-041). Abuse tests set this to keep the approved budgets.
+   */
+  readonly receiverDefaultLimits?: boolean;
 }
+
+const UNLIMITED_RATE = { capacity: 1_000_000, perSecond: 1_000_000 };
+export const RELAXED_ADMISSION = {
+  unverifiedPerSource: UNLIMITED_RATE,
+  unverifiedTotal: UNLIMITED_RATE,
+  establishedPerCaller: UNLIMITED_RATE,
+  establishedTotal: UNLIMITED_RATE,
+  maxUnverifiedInFlight: 1000,
+  maxInFlight: 1000,
+};
 
 export interface AgentHandle<C> {
   readonly agentId: string;
   readonly origin: string;
   readonly port: number;
   readonly ownerSubject: string;
+  readonly keyId: string;
+  readonly keyPath: string;
   readonly config: C;
   readonly configPath: string;
 }
@@ -74,16 +88,16 @@ export interface Harness {
   readonly db: TestDatabase;
   readonly registry: RegistryHarness;
   readonly registryUrl: string;
-  readonly issuer: HarnessIssuer | undefined;
-  readonly issuerUrl: string;
+  /** The signing keys of every agent this harness registered, by Agent ID. */
+  readonly keys: ReadonlyMap<string, { readonly keyId: string; readonly privateKey: KeyObject }>;
   readonly market: AgentHandle<MarketConfig> & { runtime: MarketRuntime; logs: CapturedLogger };
   readonly personal: AgentHandle<PersonalConfig> & {
     runtime: PersonalServeRuntime;
     logs: CapturedLogger;
   };
   readonly egress: EgressRecord[];
-  /** Contract audits of every response served by the Market Agent and the issuer (T062). */
-  readonly audits: { market: Auditor; issuer: Auditor };
+  /** Contract audits of every response served by the Market Agent (T062). */
+  readonly audits: { market: Auditor };
   /** The Market Agent's store clock (offers, expiry); advancing it does not affect token time. */
   readonly marketClock: { offsetMs: number; advance(ms: number): void };
   /** A long-lived owner credential (`Bearer <test JWT>`) for a subject. */
@@ -115,23 +129,32 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     if (found.length > 0) throw new Error(`contract audit violations:\n${found.join('\n')}`);
   };
   try {
+    const registryPort = await freePort();
+    const registryUrl = `http://localhost:${registryPort}`;
+    const unlimited = [{ limit: 1_000_000, windowSeconds: 10 }];
     const registry = await createHarness(db, {
       appOptions: {
+        signingKeys: 'required',
+        registryOrigin: registryUrl,
         ...(options.ratePolicies !== undefined
-          ? { ratePolicies: options.ratePolicies }
+          ? { ratePolicies: { key_challenge_owner: unlimited, ...options.ratePolicies } }
           : options.registryDefaultLimits === true
-            ? {}
-            : { ratePolicies: { public_read_ip: [{ limit: 1_000_000, windowSeconds: 10 }] } }),
+            ? { ratePolicies: { key_challenge_owner: unlimited } }
+            : {
+                ratePolicies: {
+                  public_read_ip: unlimited,
+                  key_resolution_ip: unlimited,
+                  key_challenge_owner: unlimited,
+                },
+              }),
         ...(options.rateLimiterNow !== undefined ? { rateLimiterNow: options.rateLimiterNow } : {}),
       },
     });
     closers.push(() => registry.close());
-    const registryPort = await freePort();
     await registry.api.app.listen({ host: '127.0.0.1', port: registryPort });
-    const registryUrl = `http://localhost:${registryPort}`;
     const egress: EgressRecord[] = [];
-    const audits = { market: createAuditor('market'), issuer: createAuditor('issuer') };
-    allAuditors.push(audits.market, audits.issuer);
+    const audits = { market: createAuditor('market') };
+    allAuditors.push(audits.market);
 
     const writeConfig = (name: string, entries: Record<string, string>): string => {
       const file = path.join(dir, name);
@@ -146,8 +169,32 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     };
     const ownerCredential = async (subject: string, ttlSeconds = 3600): Promise<string> =>
       `Bearer ${await registry.api.issuer.sign({ subject, expiresInSeconds: ttlSeconds })}`;
+    const keys = new Map<string, { keyId: string; privateKey: KeyObject }>();
+    let registrations = 0;
+    const registerAgent = async (origin: string, ownerSubject: string) => {
+      const n = ++registrations;
+      const keyPath = path.join(dir, `key-${n}.pem`);
+      const file = writeConfig(`register-${n}.env`, {
+        AEN_ENVIRONMENT_PROFILE: 'test',
+        AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
+        AEN_REGISTRY_URL: registryUrl,
+        AEN_AGENT_ORIGIN: origin,
+        AEN_AGENT_SIGNING_KEY_PATH: keyPath,
+        AEN_OWNER_CREDENTIAL: await ownerCredential(ownerSubject),
+      });
+      const registered = await registerWithKey(['--config', file], {
+        stdout: () => undefined,
+        stderr: () => undefined,
+        shellEnv: {},
+      });
+      keys.set(registered.agentId, {
+        keyId: registered.keyId,
+        privateKey: loadKeyFile(keyPath),
+      });
+      return { ...registered, keyPath };
+    };
     const activate = async (origin: string, ownerSubject: string): Promise<string> => {
-      const reg = await registry.register(origin, ownerSubject);
+      const reg = await registerAgent(origin, ownerSubject);
       registry.zone.addTxt(reg.recordName, reg.recordValue);
       const res = await registry.requestVerification(reg.agentId, ownerSubject);
       if (res.statusCode !== 202) throw new Error(`verification request failed: ${res.statusCode}`);
@@ -161,39 +208,19 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       return reg.agentId;
     };
 
-    // Issuer.
-    const issuerPort = await freePort();
-    const issuerUrl = `http://localhost:${issuerPort}`;
     const shared = {
       AEN_ENVIRONMENT_PROFILE: 'test',
       AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
       AEN_REGISTRY_URL: registryUrl,
-      AEN_AGENT_TOKEN_ISSUER_URL: issuerUrl,
       AEN_LOG_LEVEL: 'info',
     };
-    let issuer: HarnessIssuer | undefined;
-    if (options.withIssuer ?? true) {
-      const issuerConfig: IssuerConfig = loadConfig('issuer', {
-        argv: [
-          '--config',
-          writeConfig('issuer.env', { ...shared, AEN_HTTP_PORT: String(issuerPort) }),
-        ],
-        shellEnv: {},
-      });
-      issuer = await startIssuerForHarness(
-        issuerConfig,
-        (method, url) => egress.push({ source: 'issuer', method, url }),
-        audits.issuer.observe,
-      );
-      if (issuer !== undefined) closers.push(() => issuer?.close() ?? Promise.resolve());
-    }
 
     // Agents: register the origin first (the Registry assigns the canonical ID), then start the agent
     // with that ID, then verify so the worker fetches the agent's own served card.
     const startAgent = async <K extends 'market' | 'personal'>(kind: K, ownerSubject: string) => {
       const port = await freePort();
       const origin = `http://localhost:${port}`;
-      const reg = await registry.register(origin, ownerSubject);
+      const reg = await registerAgent(origin, ownerSubject);
       const credential = await ownerCredential(ownerSubject);
       const configPath = writeConfig(`${kind}.env`, {
         ...shared,
@@ -206,7 +233,11 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
         AEN_AGENT_VERSION: '0.1.0',
         ...(kind === 'market'
           ? { AEN_EXPIRY_SWEEP_INTERVAL_SECONDS: String(options.marketSweepSeconds ?? 30) }
-          : { AEN_OWNER_CREDENTIAL: credential }),
+          : {
+              AEN_OWNER_CREDENTIAL: credential,
+              AEN_AGENT_SIGNING_KEY_PATH: reg.keyPath,
+              AEN_AGENT_SIGNING_KEY_ID: reg.keyId,
+            }),
       });
       return { reg, port, origin, configPath };
     };
@@ -222,6 +253,7 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
     };
     const marketStoreRef: { store?: { db: { isTransaction: boolean } } } = {};
     const marketRuntime = await createMarketRuntime(marketConfig, {
+      ...(options.receiverDefaultLimits === true ? {} : { admissionLimits: RELAXED_ADMISSION }),
       now: () => new Date(Date.now() + marketClock.offsetMs),
       logger: marketLogs.logger,
       onEgress: (method, url) =>
@@ -265,13 +297,14 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       db,
       registry,
       registryUrl,
-      issuer,
-      issuerUrl,
+      keys,
       market: {
         agentId: m.reg.agentId,
         origin: m.origin,
         port: m.port,
         ownerSubject: 'market-owner',
+        keyId: m.reg.keyId,
+        keyPath: m.reg.keyPath,
         config: marketConfig,
         configPath: m.configPath,
         runtime: marketRuntime,
@@ -282,6 +315,8 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
         origin: p.origin,
         port: p.port,
         ownerSubject: 'personal-owner',
+        keyId: p.reg.keyId,
+        keyPath: p.reg.keyPath,
         config: personalConfig,
         configPath: p.configPath,
         runtime: personalRuntime,

@@ -1,15 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
 // T050 (US3): cancellation and task access (FR-018, FR-022, D-034; contracts/a2a-mapping.md §5).
 import { randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  buyerToken,
-  issueToken,
+  buyerCaller,
+  callerFor,
   payloads,
   putProduct,
   rpc,
   sendMessage,
   taskOf,
   type TaskView,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { buildCard } from '@aen/registry/test-support/agentFixtures';
@@ -35,11 +37,11 @@ async function activateSecondBuyer(): Promise<string> {
 }
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   await putProduct(h, 'p-task', { listPriceCents: 1000, floorPriceCents: 800 });
 });
 afterAll(async () => {
@@ -102,7 +104,7 @@ describe('messages and reads', () => {
     const f = await quote();
     // A second genuinely ACTIVE buyer agent, registered through the real Feature 001 path.
     const otherBuyer = await activateSecondBuyer();
-    const otherToken = await issueToken(h, otherBuyer, h.market.agentId, 'other-buyer-owner');
+    const otherToken = await callerFor(h, otherBuyer, h.market.agentId);
     const unknown = await call('GetTask', randomUUIDv7(), otherToken);
     const foreign = await call('GetTask', f.task.id, otherToken);
     expect(codeOf(foreign)).toBe(-32001);

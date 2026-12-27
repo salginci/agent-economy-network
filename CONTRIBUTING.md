@@ -19,3 +19,9 @@ AEN is a research-driven live demonstration project. Contributions should make t
 - Keep provider-specific implementations behind adapters where practical.
 
 For changes affecting identity, wallet ownership, authorization, or payments, update the relevant architecture notes or decision record.
+
+## License
+
+Contributions are accepted under the [Apache License 2.0](LICENSE), as its section 5 provides. Start new
+source files with `SPDX-License-Identifier: Apache-2.0` in a comment. Do not copy in material under other
+terms without recording it in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

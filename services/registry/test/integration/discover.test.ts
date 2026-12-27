@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T073: US-003 scenarios 1–4 and the per-IP discovery limit (FR-007, FR-008, C-004, R-11, D-022).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { activateLocalAgent } from '../support/activeAgent.js';

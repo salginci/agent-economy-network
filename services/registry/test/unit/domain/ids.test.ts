@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T020: UUIDv7 generator and opaque ID helpers (FR-001, D-010).
 import { describe, expect, it } from 'vitest';
 import { isUuidV7, parseAgentId, uuidv7 } from '../../../src/domain/ids.js';

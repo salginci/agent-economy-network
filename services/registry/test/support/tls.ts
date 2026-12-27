@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Test-only TLS material, generated locally with OpenSSL (no network). One self-signed certificate
 // per test process, valid for the given hostnames, used both as the server certificate and as the
 // extra trusted CA passed to the fetcher's test seam.

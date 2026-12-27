@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Shared CLI plumbing (Feature 002; contracts/cli.md). Commands are functions of (argv, io) that
 // return an exit code, so tests run them in-process and the entry files run them as processes.
 // Exit codes: 0 success, 1 refused or failed, 2 usage error. Secrets are never printed.
@@ -70,7 +71,14 @@ export async function runCli(name: string, io: CliIo, body: () => Promise<void>)
       io.stderr(`${name}: ${error.message}`);
       return 1;
     }
-    io.stderr(`${name}: failed (${error instanceof Error ? error.name : 'Error'})`);
+    // Only the error's class and code: messages can carry configuration values.
+    const code = (error as { code?: unknown } | null)?.code;
+    const unreachable = code === 'CONNECT_FAILED' || code === 'TIMEOUT';
+    io.stderr(
+      `${name}: failed (${error instanceof Error ? error.name : 'Error'}` +
+        `${typeof code === 'string' ? ` ${code}` : ''})` +
+        `${unreachable ? '. Check that the Registry and agents are running and that the configured URLs are right' : ''}`,
+    );
     return 1;
   }
 }

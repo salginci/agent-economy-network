@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 // Builds the real Registry server against a Testcontainers PostgreSQL 18 database for tests.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
+import pg from 'pg';
 import { IdempotencyService } from '../../src/api/idempotency.js';
 import { RateLimiter, type RatePolicies } from '../../src/api/rateLimit.js';
 import { registerFeatureRoutes } from '../../src/api/routes/index.js';
@@ -32,6 +34,8 @@ export interface RegistryTestAppOptions {
   readonly cursorSigningKey?: Buffer;
   /** Clock for the rate limiter (tests that cross fixed windows deterministically). */
   readonly rateLimiterNow?: () => Date;
+  readonly signingKeys?: 'optional' | 'required';
+  readonly registryOrigin?: string;
 }
 
 export async function buildRegistryTestApp(
@@ -50,8 +54,14 @@ export async function buildRegistryTestApp(
       },
     }),
   });
+  // The API runs with only the rights the migrations grant, as it does when deployed (D-068).
+  const pool = new pg.Pool({
+    connectionString: db.connectionUri,
+    options: '-c role=aen_registry_app',
+    max: 10,
+  });
   const deps = {
-    pool: db.pool,
+    pool,
     rateLimiter: new RateLimiter({
       metrics,
       ...(options.ratePolicies ? { policies: options.ratePolicies } : {}),
@@ -68,6 +78,8 @@ export async function buildRegistryTestApp(
     metrics,
     localDevelopmentEnabled: options.localDevelopmentEnabled ?? false,
     simulatedDnsEnabled: options.simulatedDnsEnabled ?? false,
+    signingKeys: options.signingKeys ?? 'optional',
+    registryOrigin: options.registryOrigin ?? 'https://registry.aen-demo.net',
   };
   const app = await buildServer({
     logger,
@@ -99,7 +111,10 @@ export async function buildRegistryTestApp(
     async bearer(subject = 'owner-1') {
       return `Bearer ${await issuer.sign({ subject })}`;
     },
-    close: () => app.close(),
+    close: async () => {
+      await app.close();
+      await pool.end();
+    },
   };
 }
 

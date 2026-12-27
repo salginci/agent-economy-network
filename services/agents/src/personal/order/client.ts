@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
 // Personal Agent order client: the shared send pipeline (Feature 003 T028; D-047, D-048, D-051,
 // D-052; contracts/a2a-order-mapping.md; plan §3). The Personal Agent stays client-only; every
 // exchange is started by an owner command. For each outgoing order message, in order:
 //   1. the seller's Registry public profile: the ACTIVE check, plus endpoint selection from the
 //      verified card copy (Feature 002 selectEndpoint); the endpoint is re-selected every time;
 //   2. the D-052 live card check (never cached);
-//   3. an agent token from the issuer;
+//   3. the live card, as part of the security bootstrap (D-058);
 //   4. a committed transaction that records the exact body in outbound_message (and lets the
 //      operation update its buyer_order copy) — nothing is recorded for a blocked message;
 //   5. the send: at most 2 transport attempts of the identical body, each carrying the order
@@ -16,7 +17,7 @@
 // status on top of this pipeline (T033, T056, T066).
 //
 // Status (T056, US5; FR-017, FR-031, OD-6, D-051): `status` first resends the oldest unconfirmed
-// PLACE_ORDER once (same messageId, byte-identical body, fresh token), then sends GET_ORDER with a
+// PLACE_ORDER once (same messageId, byte-identical body, signed anew), then sends GET_ORDER with a
 // new messageId. The copy changes only from validated answers; a contradiction with the agreement
 // or with the copy is recorded as a dispute and never overwrites the copy. An unanswered GET_ORDER
 // is read-only and is never reconciled or counted as pending.
@@ -28,8 +29,6 @@
 // before sending) → CONFIRMED | REFUSED, only from a validated answer. A contradicting answer is a
 // dispute. An unconfirmed cancellation is reconciled by `status`, like a placement.
 import type { Logger } from 'pino';
-import { isProductionLike } from '@aen/registry/config/config';
-import { normalizeOrigin } from '@aen/registry/origin/normalize';
 import {
   ORDER_A2A_EXTENSIONS_HEADER,
   buildOrderUserMessage,
@@ -52,11 +51,10 @@ import {
 } from '../../shared/order/contract.js';
 import { RegistryClient } from '../../shared/registryClient.js';
 import type { AgentStore } from '../../shared/store/sqlite.js';
-import { selectEndpoint } from '../discovery.js';
 import { getBuyerNegotiation, type BuyerNegotiation } from '../negotiation/repository.js';
-import { TokenClient } from '../tokenClient.js';
+import { createRequestSigner } from '../../shared/signatures/signer.js';
 import { getOffer, type OfferRow } from '../../shared/negotiation/records.js';
-import { checkLiveCard, type CardCheckFailure } from './cardCheck.js';
+import { bootstrapCounterpart, type BootstrapFailure } from '../bootstrap.js';
 import {
   compareStatus,
   compareWithAgreement,
@@ -78,9 +76,7 @@ export type OrderFailureReason =
   | 'MESSAGE_NOT_FOUND'
   | 'COUNTERPART_NOT_ACTIVE'
   | 'NO_QUALIFYING_INTERFACE'
-  | CardCheckFailure
-  | 'TOKEN_REFUSED'
-  | 'ISSUER_UNAVAILABLE'
+  | BootstrapFailure
   | 'SELLER_UNREACHABLE'
   | 'SELLER_AUTH_REJECTED'
   | 'SELLER_UNAVAILABLE'
@@ -122,7 +118,7 @@ export type PlaceResult =
     }
   /** A confirmed seller refusal: a business reason, or -32001 NEGOTIATION_NOT_FOUND (T040). */
   | { readonly status: 'REFUSED'; readonly reason: string }
-  /** A definitive seller error that is not a refusal (contract, correlation, HTTP 401/403/503). */
+  /** A definitive seller error that is not a refusal (contract, correlation, HTTP 401/403/429/503). */
   | { readonly status: 'FAILED'; readonly reason: string }
   /** The request may have been processed; nothing is reported until reconciled (`order status`). */
   | {
@@ -160,7 +156,7 @@ export type CancelResult =
     }
   /** A confirmed seller refusal: -32001 ORDER_NOT_FOUND. */
   | { readonly status: 'REFUSED'; readonly reason: string }
-  /** A definitive seller error that is not a refusal (contract, correlation, HTTP 401/403/503). */
+  /** A definitive seller error that is not a refusal (contract, correlation, HTTP 401/403/429/503). */
   | { readonly status: 'FAILED'; readonly reason: string }
   /** The request may have been processed; nothing is reported until reconciled (`order status`). */
   | {
@@ -216,7 +212,7 @@ export type StatusResult =
       readonly pending: boolean;
       readonly reconciled?: Reconciled;
     }
-  /** A definitive seller error (JSON-RPC error, HTTP 401/403/503). */
+  /** A definitive seller error (JSON-RPC error, HTTP 401/403/429/503). */
   | {
       readonly status: 'FAILED';
       readonly reason: string;
@@ -316,14 +312,7 @@ export function createOrderClient(options: OrderClientOptions) {
     ...(options.onEgress !== undefined ? { onRequest: options.onEgress } : {}),
   });
   const registry = new RegistryClient({ baseUrl: config.registryUrl, egress });
-  const tokens = new TokenClient({
-    issuerUrl: config.issuerUrl,
-    egress,
-    agentId: config.agentId,
-    ownerCredential: config.ownerCredential,
-    now: () => store.now(),
-  });
-  const localAllowed = config.localDevelopmentEnabled && !isProductionLike(config.profile);
+  const signer = createRequestSigner(config);
   const agreedSnapshot = (n: BuyerNegotiation) => agreedSnapshotOf(store.db, n);
   let rpcCounter = 0;
 
@@ -336,53 +325,13 @@ export function createOrderClient(options: OrderClientOptions) {
   ): void =>
     void store.transaction(() => appendEvent(store, { type, negotiationId, messageId, summary }));
 
-  /** Steps 1–3: ACTIVE check and endpoint, live card check, token. */
-  async function prepare(n: BuyerNegotiation): Promise<{ endpoint: string; token: string }> {
-    const profile = await registry.getActiveProfile(n.seller_agent_id);
-    if (!profile.ok) {
-      const notActive = profile.code === 'NOT_FOUND';
-      event('ACTIVE_CHECK_FAILED', n.negotiation_id, {
-        counterpartAgentId: n.seller_agent_id,
-        reason: notActive ? 'NOT_ACTIVE' : profile.code,
-      });
-      return stop(
-        notActive
-          ? 'COUNTERPART_NOT_ACTIVE'
-          : profile.code === 'UNAUTHORIZED'
-            ? 'REGISTRY_UNAVAILABLE'
-            : profile.code,
-      );
-    }
-    event('ACTIVE_CHECK_PASSED', n.negotiation_id, { counterpartAgentId: n.seller_agent_id });
-    const endpoint = selectEndpoint(profile.value, {
-      profile: config.profile,
-      localDevelopmentEnabled: config.localDevelopmentEnabled,
-    });
-    const origin = normalizeOrigin(profile.value.origin, { localDevelopmentEnabled: localAllowed });
-    if (endpoint === null || !origin.ok) return stop('NO_QUALIFYING_INTERFACE');
-    const card = await checkLiveCard(
-      { egress, store },
-      {
-        negotiationId: n.negotiation_id,
-        sellerAgentId: n.seller_agent_id,
-        origin: origin.origin.canonicalOrigin,
-        endpointUrl: endpoint,
-      },
+  /** Steps 1–3: the security bootstrap (own key, ACTIVE counterpart, live card). */
+  async function prepare(n: BuyerNegotiation): Promise<{ endpoint: string }> {
+    const ready = await bootstrapCounterpart(
+      { config, egress, registry, store, signer },
+      { negotiationId: n.negotiation_id, sellerAgentId: n.seller_agent_id, order: true },
     );
-    if (!card.ok) return stop(card.reason);
-    const token = await tokens.getToken(n.seller_agent_id);
-    if (!token.ok) {
-      event('TOKEN_REFUSED', n.negotiation_id, {
-        audienceAgentId: n.seller_agent_id,
-        reason: token.reason,
-      });
-      return stop(token.reason);
-    }
-    event('TOKEN_OBTAINED', n.negotiation_id, {
-      audienceAgentId: n.seller_agent_id,
-      expiresAt: token.expiresAt.toISOString(),
-    });
-    return { endpoint, token: token.token.reveal() };
+    return ready.ok ? { endpoint: ready.endpoint } : stop(ready.reason);
   }
 
   function agreement(negotiationId: string): BuyerNegotiation {
@@ -395,27 +344,33 @@ export function createOrderClient(options: OrderClientOptions) {
   /** Steps 5–6: transmit the recorded body and validate the answer. */
   async function transmit(
     n: BuyerNegotiation,
-    target: { endpoint: string; token: string },
+    target: { endpoint: string },
     messageId: string,
     body: string,
     requestType: OrderBuyerPayload['type'],
+    resent = false,
   ): Promise<SendResult> {
-    const request = {
+    // Signed anew on every attempt: new times and nonce, same messageId and body (§12).
+    const request = () => ({
       method: 'POST' as const,
       url: target.endpoint, // from the Registry's verified card copy, never from a payload or card
-      headers: {
-        authorization: `Bearer ${target.token}`,
-        'a2a-version': '1.0',
-        'a2a-extensions': ORDER_A2A_EXTENSIONS_HEADER,
-      },
+      headers: signer.sign({
+        url: target.endpoint,
+        body,
+        a2aExtensions: ORDER_A2A_EXTENSIONS_HEADER,
+        targetAgentId: n.seller_agent_id,
+      }),
       body,
-    };
+    });
     let response;
+    // Whether an earlier transmission of this message may have reached the seller.
+    let possiblyDelivered = resent;
     for (let attempt = 1; ; attempt++) {
       try {
-        response = await egress.request(request);
+        response = await egress.request(request());
         break;
       } catch {
+        possiblyDelivered = true;
         if (attempt >= 2) {
           event(
             'ORDER_REQUEST_UNCONFIRMED',
@@ -440,15 +395,27 @@ export function createOrderClient(options: OrderClientOptions) {
           summary,
         });
       });
-    if ([401, 403, 503].includes(response.statusCode)) {
-      // Refused before any processing (Feature 002 auth / fail-closed ACTIVE check): definitive.
+    if ([401, 403, 429, 503].includes(response.statusCode)) {
+      const reason =
+        response.statusCode === 401 || response.statusCode === 403
+          ? 'SELLER_AUTH_REJECTED'
+          : 'SELLER_UNAVAILABLE';
+      if (possiblyDelivered) {
+        // A refusal now says nothing about the earlier attempt: reconcile (D-051).
+        event(
+          'ORDER_REQUEST_UNCONFIRMED',
+          n.negotiation_id,
+          { requestType, failure: reason },
+          messageId,
+        );
+        return stop(reason, { messageId, unconfirmed: true });
+      }
+      // Refused before any processing: definitive.
       close(
         { httpStatus: response.statusCode },
         { payloadType: 'HTTP_REFUSAL', status: response.statusCode },
       );
-      return stop(response.statusCode === 503 ? 'SELLER_UNAVAILABLE' : 'SELLER_AUTH_REJECTED', {
-        messageId,
-      });
+      return stop(reason, { messageId });
     }
     const invalid = (): never => {
       event(
@@ -532,7 +499,7 @@ export function createOrderClient(options: OrderClientOptions) {
         return { status: 'UNCONFIRMED', reason: sent.reason, messageId: sent.messageId };
       // A definitive answer without processing: nothing was recorded by the seller. -32001 is the
       // uniform NEGOTIATION_NOT_FOUND refusal (T040) → REFUSED; any other received error (HTTP
-      // 401/403/503, other JSON-RPC errors) is a technical FAILED observation. Either way the copy
+      // 401/403/429/503, other JSON-RPC errors) is a technical FAILED observation. Either way the copy
       // stays orderable (a later attempt uses a new messageId); neither is resent automatically.
       const reason = sent.rpcError?.reason ?? sent.reason;
       const refusal = sent.rpcError?.code === -32001 && reason === 'NEGOTIATION_NOT_FOUND';
@@ -649,7 +616,7 @@ export function createOrderClient(options: OrderClientOptions) {
       // A definitive answer without processing (JSON-RPC errors and HTTP refusals are not stored).
       const reason = sent.rpcError?.reason ?? sent.reason;
       // Only the seller's own -32001 ORDER_NOT_FOUND is a refusal; every other received definitive
-      // error (HTTP 401/403/503, other JSON-RPC errors) is a buyer-side FAILED observation (OD-6).
+      // error (HTTP 401/403/429/503, other JSON-RPC errors) is a buyer-side FAILED observation (OD-6).
       // Neither is auto-resent; the owner may retry with a new messageId.
       const refusal = sent.rpcError?.code === -32001 && reason === 'ORDER_NOT_FOUND';
       store.transaction(() => {
@@ -775,7 +742,7 @@ export function createOrderClient(options: OrderClientOptions) {
 
     /**
      * D-051 reconciliation: resends a stored, unconfirmed order message byte-for-byte (same
-     * messageId) after a fresh ACTIVE, card and token check. The seller replays or processes it.
+     * messageId) after a fresh security bootstrap. The seller replays or processes it.
      */
     resend(negotiationId: string, messageId: string): Promise<SendResult> {
       return guarded(async () => {
@@ -795,7 +762,7 @@ export function createOrderClient(options: OrderClientOptions) {
           return stop('MESSAGE_NOT_FOUND');
         const target = await prepare(n);
         event('ORDER_REQUESTED', negotiationId, { requestType: type, resend: true }, messageId);
-        return transmit(n, target, messageId, row.payload_json, type);
+        return transmit(n, target, messageId, row.payload_json, type, true);
       });
     },
 

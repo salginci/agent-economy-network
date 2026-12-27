@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
 // Market Agent runtime: wires the store, egress, Registry client and HTTP server from one config.
 // Used by the process entry point (main.ts) and by in-process tests, so both wire the same
 // components (Feature 002 T028, T029).
+import type { AdmissionLimits } from '@aen/agent-sdk/receiver/admission';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import type { MarketConfig } from '../shared/config.js';
@@ -9,12 +11,14 @@ import { createLogger } from '../shared/logger.js';
 import type { HttpObserver } from '../shared/http.js';
 import { RegistryClient } from '../shared/registryClient.js';
 import { openStore, type AgentStore } from '../shared/store/sqlite.js';
-import { createAuthenticator, createTokenVerifier } from './auth.js';
+import { createAuthenticator } from './auth.js';
 import { buildMarketServer } from './server.js';
 import { startExpirySweep } from './expiry.js';
 import { MARKET_MIGRATIONS } from './store/schema.js';
 
 export interface RuntimeOptions {
+  /** Test seam: the receiver budgets (D-065). The approved defaults apply when absent. */
+  readonly admissionLimits?: Partial<AdmissionLimits>;
   readonly logger?: Logger;
   /** Observation only (logs, test spies) of every outbound request. */
   readonly onEgress?: (method: string, url: string) => void;
@@ -52,12 +56,15 @@ export async function createMarketRuntime(
       ...(options.onEgress !== undefined ? { onRequest: options.onEgress } : {}),
     });
     const registry = new RegistryClient({ baseUrl: config.registryUrl, egress });
-    const verifier = createTokenVerifier({
-      issuerUrl: config.issuerUrl,
-      audience: config.agentId,
-      egress,
+    const authenticator = createAuthenticator({
+      registry,
+      store,
+      agentId: config.agentId,
+      agentOrigin: config.agentOrigin,
+      trustedProxies: config.trustedProxies ?? [],
+      ...(config.receiverLimits !== undefined ? { receiverLimits: config.receiverLimits } : {}),
+      ...(options.admissionLimits !== undefined ? { limits: options.admissionLimits } : {}),
     });
-    const authenticator = createAuthenticator({ verifier, registry, store });
     const app = await buildMarketServer({
       config,
       store,
@@ -81,6 +88,7 @@ export async function createMarketRuntime(
       async close() {
         sweep.stop();
         await app.close();
+        authenticator.close?.();
         store.close();
       },
     };

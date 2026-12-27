@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T027: Agent Cards (D-039, C-005, FR-009, FR-009a; contracts/agent-cards.md,
 // contracts/negotiation-extension.md §5). Cards are technical only and must pass Feature 001 card
 // validation and the interface policy; the served Market Agent card must match the negotiation
@@ -77,7 +78,9 @@ beforeAll(async () => {
     store,
     registry,
     logger,
-    authenticator: { authenticate: () => Promise.resolve({ ok: false, status: 401 }) },
+    authenticator: {
+      authenticate: () => Promise.resolve({ ok: false, kind: 'REFUSED', status: 401 }),
+    },
   });
   personal = await buildPersonalServer({ config: personalConfig, logger });
 });
@@ -142,23 +145,27 @@ describe('Market Agent card', () => {
     });
   });
 
-  it('matches the negotiation contract: bearer scheme, security requirement and required extension (D-039)', async () => {
+  it('matches the negotiation contract: AEN-Signature scheme, security requirement and required extensions (D-064)', async () => {
     const { json } = await servedCard(market);
     expect(json['securitySchemes']).toEqual({
-      aenAgentToken: {
+      aenSignature: {
         httpAuthSecurityScheme: {
-          scheme: 'Bearer',
-          bearerFormat: 'JWT',
+          scheme: 'AEN-Signature',
           description:
-            "Short-lived agent token from the AEN local token issuer; sub = caller's AEN Agent ID, aud = this agent's AEN Agent ID.",
+            'AEN HTTP scheme; the proof is an RFC 9421 signature. See the signed-request extension.',
         },
       },
     });
-    expect(json['securityRequirements']).toEqual([{ schemes: { aenAgentToken: { list: [] } } }]);
+    expect(json['securityRequirements']).toEqual([{ schemes: { aenSignature: { list: [] } } }]);
     expect(json['capabilities']).toEqual({
       streaming: false,
       pushNotifications: false,
       extensions: [
+        {
+          uri: 'urn:uuid:a78d3a5b-e432-4f8c-8bd9-677d8c864f82',
+          description: 'AEN signed requests v1: RFC 9421, tag aen-a2a-v1, ecdsa-p256-sha256.',
+          required: true,
+        },
         {
           uri: NEGOTIATION_EXTENSION_URI,
           description:
@@ -175,12 +182,13 @@ describe('Market Agent card', () => {
     });
   });
 
-  it('T015 (D-047): declares exactly the negotiation (required) and order (optional) extensions, adds no skill', async () => {
+  it('T015 (D-047): declares exactly the signed-request and negotiation (required) and order (optional) extensions, adds no skill', async () => {
     const { json } = await servedCard(market);
     const extensions = (
       json['capabilities'] as { extensions: { uri: string; required: boolean }[] }
     ).extensions;
     expect(extensions.map((e) => [e.uri, e.required])).toEqual([
+      ['urn:uuid:a78d3a5b-e432-4f8c-8bd9-677d8c864f82', true],
       [NEGOTIATION_EXTENSION_URI, true],
       [ORDER_EXTENSION_URI, false],
     ]);

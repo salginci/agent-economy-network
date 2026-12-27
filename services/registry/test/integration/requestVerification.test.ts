@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T051: requesting verification (FR-018, FR-020, C-009, C-013, R-11).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startPostgres, type TestDatabase } from '../support/postgres.js';

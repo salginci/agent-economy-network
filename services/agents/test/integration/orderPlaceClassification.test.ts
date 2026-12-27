@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Review resolution (2026-12-18, OD-6, D-051): the buyer's PLACE_ORDER outcome classification, aligned
 // with the cancellation classification.
 // - a seller refusal (-32001 NEGOTIATION_NOT_FOUND here; stored business refusals are in
@@ -79,6 +80,7 @@ describe('PLACE_ORDER: a received definitive technical error is FAILED', () => {
     ['HTTP 401', undefined, 401],
     ['HTTP 403', undefined, 403],
     ['HTTP 503', undefined, 503],
+    ['HTTP 429', undefined, 429],
   ] as const)(
     '%s → FAILED, ORDER_REQUEST_FAILED, no ORDER_REFUSED',
     async (_n, responder, http) => {
@@ -87,7 +89,7 @@ describe('PLACE_ORDER: a received definitive technical error is FAILED', () => {
       if (http !== undefined) double.httpStatus = http;
       const r = await client().place(nid);
       expect(r.status).toBe('FAILED');
-      if (http === 503) expect(r).toMatchObject({ reason: 'SELLER_UNAVAILABLE' });
+      if (http === 503 || http === 429) expect(r).toMatchObject({ reason: 'SELLER_UNAVAILABLE' });
       if (http === 401 || http === 403) expect(r).toMatchObject({ reason: 'SELLER_AUTH_REJECTED' });
       expect(getBuyerOrder(store.db, nid)).toMatchObject({
         request_state: 'FAILED',

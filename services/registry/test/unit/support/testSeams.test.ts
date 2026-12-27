@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // D-026: production code never imports test support, so the entry points cannot select the
 // test-only fetcher factory or any other test seam.
 import { readdirSync, readFileSync, statSync } from 'node:fs';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T029 (Feature 003, US1): a buyer places an order from an AGREED negotiation (Q1, SC-001, SC-002;
 // FR-005–FR-008, FR-014, FR-019; D-047, D-048, D-049, D-050). Agreements are created through the
 // real Feature 002 flow, so both agents hold genuine records.
@@ -12,7 +13,7 @@ import { openPersonalStore } from '../../src/personal/runtime.js';
 import { exportEvents } from '../../src/shared/events.js';
 import { ORDER_NOTICE, validateOrderPayload } from '../../src/shared/order/contract.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
-import { buyerToken, putProduct } from '../support/a2a.js';
+import { buyerCaller, putProduct, signedHeaders } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import {
   ORDER_HEADER,
@@ -205,17 +206,13 @@ describe('US1 over raw A2A (the Market Agent alone)', () => {
       floorPriceCents: 600,
       stockQuantity: 6,
     });
-    const token = await buyerToken(h);
+    const token = buyerCaller(h);
     const agreed = await agreedNegotiation(h, { productId: 'raw-item', quantity: 2, token });
+    const raw = JSON.stringify(orderMessage('PLACE_ORDER', agreed));
     const res = await fetch(`http://localhost:${h.market.port}/a2a/jsonrpc`, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${token}`,
-        'a2a-version': '1.0',
-        'a2a-extensions': ORDER_HEADER,
-      },
-      body: JSON.stringify(orderMessage('PLACE_ORDER', agreed)),
+      headers: signedHeaders(h, token, raw, { a2aExtensions: ORDER_HEADER }),
+      body: raw,
     });
     expect(res.headers.get('a2a-extensions')).toBeNull();
     const body = (await res.json()) as {
@@ -243,7 +240,7 @@ describe('US1 over raw A2A (the Market Agent alone)', () => {
 
   it('INSUFFICIENT_STOCK: TASK_STATE_REJECTED; no order, no stock change; the agreement stays orderable', async () => {
     await putProduct(h, 'raw-low', { listPriceCents: 700, floorPriceCents: 600, stockQuantity: 5 });
-    const token = await buyerToken(h);
+    const token = buyerCaller(h);
     const agreed = await agreedNegotiation(h, { productId: 'raw-low', quantity: 3, token });
     await putProduct(h, 'raw-low', { listPriceCents: 700, floorPriceCents: 600, stockQuantity: 2 });
     const r = await sendOrder(h, token, orderMessage('PLACE_ORDER', agreed));
@@ -274,7 +271,7 @@ describe('US1 over raw A2A (the Market Agent alone)', () => {
 
   it('ALREADY_ORDERED: TASK_STATE_REJECTED with the existing order; no second order or decrement', async () => {
     await putProduct(h, 'raw-dup', { listPriceCents: 700, floorPriceCents: 600, stockQuantity: 9 });
-    const token = await buyerToken(h);
+    const token = buyerCaller(h);
     const agreed = await agreedNegotiation(h, { productId: 'raw-dup', quantity: 1, token });
     await sendOrder(h, token, orderMessage('PLACE_ORDER', agreed));
     const second = await sendOrder(h, token, orderMessage('PLACE_ORDER', agreed));
@@ -295,7 +292,7 @@ describe('US1 over raw A2A (the Market Agent alone)', () => {
 
   it('T017 (completed here): after an activation refusal, the same messageId sent correctly is placed normally', async () => {
     await putProduct(h, 'raw-act', { listPriceCents: 700, floorPriceCents: 600, stockQuantity: 3 });
-    const token = await buyerToken(h);
+    const token = buyerCaller(h);
     const agreed = await agreedNegotiation(h, { productId: 'raw-act', quantity: 1, token });
     const messageId = randomUUIDv7();
     const refused = await sendOrder(

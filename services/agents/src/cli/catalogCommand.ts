@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // `catalog` command: the Market Agent owner's thin client for the owner catalog interface
 // (Feature 002 T041; C-011, I-3; contracts/cli.md, contracts/market-agent-owner.openapi.yaml).
 // Reads AEN_MARKET_AGENT_URL and AEN_OWNER_CREDENTIAL from its own --config file; the Market Agent

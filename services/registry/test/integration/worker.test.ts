@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T052: the verification worker (FR-016, FR-018, FR-020, C-009, R-11).
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { reapExpiredLeases } from '../../src/worker/leaseReaper.js';

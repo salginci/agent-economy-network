@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // `timeline` command (Feature 002 T058; FR-024a; contracts/cli.md). Merges event exports by occurredAt,
 // then agent role, then seq. Every line shows its truth label; an input line with a missing or
 // unknown truth label is reported as an error and nothing is displayed silently.

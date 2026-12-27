@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T034: origin normalization (FR-021, FR-022, R-04).
 import { describe, expect, it } from 'vitest';
 import { agentCardUrlFor, normalizeOrigin } from '../../../src/domain/origin/normalize.js';

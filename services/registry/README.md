@@ -36,6 +36,9 @@ services/registry`).
 
 ## 2. Local setup
 
+For a ready local network, use the [Quickstart](../../QUICKSTART.md) (`npm run local:up`). The steps below
+run the Registry by hand; [`.env.example`](.env.example) lists the settings.
+
 A local-only PostgreSQL 18 is defined in `docker-compose.local.yml`. It binds to `127.0.0.1:55432`
 only, and its credentials are local placeholders. It is not for production.
 
@@ -207,6 +210,7 @@ export AEN_ENVIRONMENT_PROFILE=local
 export AEN_LOCAL_DEVELOPMENT_ENABLED=true
 export AEN_AUTH_MOCK_PRINCIPAL_ENABLED=true
 export AEN_DNS_SIMULATED_ENABLED=true
+export AEN_REGISTRY_PUBLIC_URL=http://localhost:8080          # required to register agent signing keys
 export DATABASE_URL='postgres://aen_dev:aen_dev_local_only@127.0.0.1:55432/aen_registry_dev'
 export AEN_REPLAY_SECRET_KEYS='local1:<base64 32-byte key>'      # placeholder: generate locally
 export AEN_REPLAY_SECRET_ACTIVE_KEY_ID=local1
@@ -237,10 +241,30 @@ curl -s -X POST http://127.0.0.1:8080/v1/agents \
 Continue with the steps in `specs/001-agent-registration-discovery/quickstart.md` §3. Stop each
 process with Ctrl+C. The worker removes its seeding socket on shutdown.
 
+## Agent signing keys (D-064)
+
+| Variable                  | Meaning                                                                                                                           |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `AEN_AGENT_SIGNING_KEYS`  | `optional` (default): keyless registration still works. `required`: every registration needs a key and proof (D-060-A)            |
+| `AEN_REGISTRY_PUBLIC_URL` | This Registry's own `https` origin (`http` on loopback for development), named in key proofs. Without it no key can be registered |
+
+An agent with a key cannot change origin, and a key cannot be rotated or recovered yet: deactivate the agent
+(which revokes the key) and register again.
+
 ## 10. Production use
 
-There is no production start command or build artefact in Feature 001. In `production` or
+Container images and a local production-profile setup are in [`hosting/local`](../../hosting/local/README.md);
+that is not a deployment to any environment. In `production` or
 `staging` the processes need the real OIDC configuration (issuer allowlist, audience, JWKS URL), the
 replay-secret keys, the cursor signing key and a database URL. The startup guard refuses every
 local-only switch there (section 4). The `start:*` scripts and the tools in `tools/` are not a
-production deployment method. Packaging and deployment are out of scope for this feature.
+production deployment method.
+
+## Preview defaults (D-068)
+
+- `AEN_AGENT_SIGNING_KEYS` is `required` by default and needs `AEN_REGISTRY_PUBLIC_URL`; `optional` is for
+  old clients only.
+- `AEN_AUTH_MOCK_PRINCIPAL_ENABLED` works only with a loopback `AEN_HTTP_HOST`.
+- `AEN_TRUSTED_PROXIES` (default empty) names the proxies whose `X-Forwarded-For` is believed.
+- The worker removes expired temporary records, and domain challenges a week after they were replaced;
+  run it. An agent's current challenge and all audit history are kept (D-068, D-069).

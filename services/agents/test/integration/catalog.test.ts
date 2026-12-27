@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T040 (US2): the Market Agent owner's catalog (FR-015, FR-015a, I-3, C-011;
 // contracts/market-agent-owner.openapi.yaml). Owner authority comes only from the Registry's owner
 // lookup of the Market Agent's canonical ID. No product data ships with the repository.

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+build/
+coverage/
+package-lock.json
+
+# Byte-identical copies of the approved contracts (D-047); never reformat.
+src/negotiation/negotiation-v1.schema.json
+src/order/order-v1.schema.json

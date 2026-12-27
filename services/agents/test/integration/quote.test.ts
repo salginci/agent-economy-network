@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T044 (US2): quote request and structured offer (FR-006, FR-007, FR-014, FR-015, FR-017, FR-021,
 // D-034, D-035). Seller side over real HTTP A2A with real issuer tokens; buyer side through the
 // Personal Agent's quote step.
@@ -10,7 +11,7 @@ import { exportEvents } from '../../src/shared/events.js';
 import { validateNegotiationPayload } from '../../src/shared/negotiation/contract.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
 import {
-  buyerToken,
+  buyerCaller,
   count,
   payloads,
   putProduct,
@@ -18,15 +19,16 @@ import {
   rpc,
   sendMessage,
   taskOf,
+  type Caller,
 } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 
 let h: Harness;
-let token: string;
+let token: Caller;
 
 beforeAll(async () => {
   h = await startHarness();
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   await putProduct(h, 'test-quote', {
     listPriceCents: 499,
     floorPriceCents: 400,
@@ -129,7 +131,8 @@ describe('US-2.3: invalid requests', () => {
 
   it('requires A2A-Version 1.0 (-32009) and the extension (-32008)', async () => {
     const body = sendMessage(payloads.quote(randomUUIDv7(), 'test-quote', 1));
-    expect(errorOf(await rpc(h, token, body, { 'a2a-version': undefined })).code).toBe(-32009);
+    // A removed version header breaks the signature: refused before any JSON-RPC processing.
+    expect((await rpc(h, token, body, { 'a2a-version': undefined })).status).toBe(401);
     expect(errorOf(await rpc(h, token, body, { 'a2a-version': '0.3' })).code).toBe(-32009);
     expect(errorOf(await rpc(h, token, body, { 'a2a-extensions': undefined })).code).toBe(-32008);
   });
@@ -219,7 +222,7 @@ describe('buyer side: the Personal Agent quote step', () => {
       'COUNTERPART_DISCOVERED',
       'COUNTERPART_VALIDATED',
       'ACTIVE_CHECK_PASSED',
-      'TOKEN_OBTAINED',
+      'COUNTERPART_VALIDATED',
       'MESSAGE_SENT',
       'MESSAGE_RECEIVED',
       'NEGOTIATION_STATE_CHANGED',

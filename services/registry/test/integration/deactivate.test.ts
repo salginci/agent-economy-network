@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T082: permanent deactivation and the five-field tombstone (FR-011, FR-015, C-012, US-005.4,
 // US-005.6; data-model.md Agent tombstone).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

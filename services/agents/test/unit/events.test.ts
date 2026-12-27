@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T017: event records and logging (FR-024, FR-025, FR-026; data-model.md §1.5, §3).
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';

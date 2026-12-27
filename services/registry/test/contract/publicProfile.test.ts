@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T068: getPublicAgentProfile matches contracts/openapi.yaml (200 AgentPublicProfile, 404, 429).
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { activateLocalAgent } from '../support/activeAgent.js';

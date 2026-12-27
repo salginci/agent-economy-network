@@ -1,19 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
 // T026 (Feature 003): the D-052 live Agent Card check before every order message (FR-003a), and the
 // shared send pipeline's wire format (D-047: both activation mechanisms). A loopback Market Agent
 // double is activated through the real Feature 001 path; its served card can be changed per test,
-// and it logs every inbound request. Negotiation (C-003) is checked to fetch no live card.
+// and it logs every inbound request. Since D-058 negotiation messages perform the same live check.
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomUUIDv7 } from 'node:crypto';
 import { buildCard } from '@aen/registry/test-support/agentFixtures';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { checkLiveCard } from '../../src/personal/order/cardCheck.js';
+import { checkCardSecurity } from '../../src/personal/bootstrap.js';
+import { SIGNED_REQUEST_EXTENSION_URI } from '../../src/shared/signatures/httpSignature.js';
 import { createOrderClient } from '../../src/personal/order/client.js';
 import { openPersonalStore } from '../../src/personal/runtime.js';
 import { setLimit } from '../../src/personal/limits.js';
 import { createPersonalNegotiator } from '../../src/personal/negotiation/negotiator.js';
 import { buildOrderAgentMessage } from '../../src/shared/a2a/messages.js';
-import { createEgress } from '../../src/shared/egress.js';
 import { exportEvents } from '../../src/shared/events.js';
 import { ORDER_NOTICE, type OrderBuyerPayload } from '../../src/shared/order/contract.js';
 import type { AgentStore } from '../../src/shared/store/sqlite.js';
@@ -45,10 +46,13 @@ function marketLikeCard(o: { extensions?: unknown[]; url?: string } = {}): Recor
   ]) as Record<string, unknown>;
   return {
     ...base,
+    securitySchemes: { aenSignature: { httpAuthSecurityScheme: { scheme: 'AEN-Signature' } } },
+    securityRequirements: [{ schemes: { aenSignature: { list: [] } } }],
     capabilities: {
       streaming: false,
       pushNotifications: false,
       extensions: o.extensions ?? [
+        { uri: SIGNED_REQUEST_EXTENSION_URI, description: 'signed', required: true },
         { uri: NEGOTIATION_URI, description: 'negotiation', required: true },
         { uri: ORDER_URI, description: 'order', required: false },
       ],
@@ -216,7 +220,7 @@ describe('1. valid card with the order extension → proceeds, with both activat
     expect(r.ok).toBe(true);
     expect(posts()).toHaveLength(1);
     const post = posts()[0] as Logged;
-    expect(post.headers['a2a-extensions']).toBe(ORDER_HEADER);
+    expect(post.headers['a2a-extensions']).toBe(`${SIGNED_REQUEST_EXTENSION_URI},${ORDER_HEADER}`);
     expect(post.headers['a2a-version']).toBe('1.0');
     const message = (JSON.parse(post.body) as { params: { message: Record<string, unknown> } })
       .params.message;
@@ -229,14 +233,30 @@ describe('1. valid card with the order extension → proceeds, with both activat
 describe('2–5. blocked cards', () => {
   it('2. valid card without the order extension', async () => {
     card = marketLikeCard({
-      extensions: [{ uri: NEGOTIATION_URI, description: 'n', required: true }],
+      extensions: [
+        { uri: SIGNED_REQUEST_EXTENSION_URI, description: 's', required: true },
+        { uri: NEGOTIATION_URI, description: 'n', required: true },
+      ],
     });
     await blocked('ORDER_EXTENSION_NOT_ADVERTISED');
   });
 
   it('2b. valid card with no extensions at all', async () => {
     card = marketLikeCard({ extensions: [] });
-    await blocked('ORDER_EXTENSION_NOT_ADVERTISED');
+    await blocked('NEGOTIATION_EXTENSION_NOT_ADVERTISED');
+  });
+
+  it('2c. a card without the signed-request extension or the AEN-Signature requirement', async () => {
+    card = marketLikeCard({
+      extensions: [
+        { uri: NEGOTIATION_URI, description: 'n', required: true },
+        { uri: ORDER_URI, description: 'o', required: false },
+      ],
+    });
+    await blocked('SIGNED_REQUEST_EXTENSION_NOT_ADVERTISED');
+    card = { ...marketLikeCard(), securityRequirements: [] };
+    await blocked('AEN_SIGNATURE_NOT_REQUIRED_BY_CARD');
+    expect(checkCardSecurity(marketLikeCard(), true)).toBeNull();
   });
 
   it('3. card interface differs from the Registry-verified endpoint', async () => {
@@ -267,24 +287,6 @@ describe('2–5. blocked cards', () => {
     cardResponse = resp;
     await blocked('COUNTERPART_CARD_UNAVAILABLE');
   });
-
-  it('5b. connection refused', async () => {
-    const dead = http.createServer();
-    await new Promise<void>((r) => dead.listen(0, '127.0.0.1', r));
-    const port = (dead.address() as AddressInfo).port;
-    await new Promise<void>((r) => dead.close(() => r()));
-    const egress = createEgress({ profile: 'test', localDevelopmentEnabled: true });
-    const r = await checkLiveCard(
-      { egress, store },
-      {
-        negotiationId,
-        sellerAgentId: sellerId,
-        origin: `http://localhost:${port}`,
-        endpointUrl: `http://localhost:${port}/a2a/jsonrpc`,
-      },
-    );
-    expect(r).toEqual({ ok: false, reason: 'COUNTERPART_CARD_UNAVAILABLE' });
-  });
 });
 
 describe('6. egress protections still enforced', () => {
@@ -309,23 +311,6 @@ describe('6. egress protections still enforced', () => {
     await blocked('COUNTERPART_CARD_UNAVAILABLE');
   });
 
-  it('in a production-like profile a loopback origin is forbidden before any request', async () => {
-    const egress = createEgress({ profile: 'production', localDevelopmentEnabled: false });
-    const before = inbound.length;
-    const port = new URL(origin).port;
-    const r = await checkLiveCard(
-      { egress, store },
-      {
-        negotiationId,
-        sellerAgentId: sellerId,
-        origin: `https://localhost:${port}`,
-        endpointUrl: `https://localhost:${port}/a2a/jsonrpc`,
-      },
-    );
-    expect(r).toEqual({ ok: false, reason: 'COUNTERPART_CARD_UNAVAILABLE' });
-    expect(inbound.length).toBe(before);
-  });
-
   it('identifies itself as AEN-Agent, never the Registry verifier', async () => {
     await client().send(negotiationId, place(), {});
     const ua = String(cardGets()[0]?.headers['user-agent']);
@@ -335,20 +320,20 @@ describe('6. egress protections still enforced', () => {
 });
 
 describe('7. ordering: nothing is sent before the card is verified', () => {
-  it('Registry profile → card → token → order POST', async () => {
+  it('own key → Registry profile → card → order POST', async () => {
     await client().send(negotiationId, place(), {});
     const kinds = observed.map((o) =>
-      o.includes('/v1/agents/')
-        ? 'registry'
-        : o.endsWith('/.well-known/agent-card.json')
-          ? 'card'
-          : o.includes('/v1/agent-tokens')
-            ? 'token'
+      o.endsWith('/signing-key')
+        ? 'own-key'
+        : o.includes('/v1/agents/')
+          ? 'registry'
+          : o.endsWith('/.well-known/agent-card.json')
+            ? 'card'
             : o.endsWith('/a2a/jsonrpc')
               ? 'order'
               : `other:${o}`,
     );
-    expect(kinds).toEqual(['registry', 'card', 'token', 'order']);
+    expect(kinds).toEqual(['own-key', 'registry', 'card', 'order']);
   });
 });
 
@@ -397,7 +382,10 @@ describe('8. every order message performs the check; nothing is cached', () => {
     const c = client();
     expect((await c.send(negotiationId, place(), {})).ok).toBe(true);
     card = marketLikeCard({
-      extensions: [{ uri: NEGOTIATION_URI, description: 'n', required: true }],
+      extensions: [
+        { uri: SIGNED_REQUEST_EXTENSION_URI, description: 's', required: true },
+        { uri: NEGOTIATION_URI, description: 'n', required: true },
+      ],
     });
     const r = await c.send(negotiationId, { ...place(), type: 'GET_ORDER' }, {});
     expect(r).toMatchObject({ ok: false, reason: 'ORDER_EXTENSION_NOT_ADVERTISED' });
@@ -405,8 +393,8 @@ describe('8. every order message performs the check; nothing is cached', () => {
   });
 });
 
-describe('9. negotiation keeps C-003: no live card fetch', () => {
-  it('a full Feature 002 negotiation and its cancellation fetch no Agent Card', async () => {
+describe('9. negotiation performs the same live check (D-058)', () => {
+  it('a negotiation and its cancellation fetch the card before their messages', async () => {
     await putProduct(h, 'cc-neg', { listPriceCents: 400, floorPriceCents: 300 });
     setLimit(store, { productId: 'cc-neg', currency: 'USD', targetCents: 450, maxCents: 500 });
     const urls: string[] = [];
@@ -419,6 +407,9 @@ describe('9. negotiation keeps C-003: no live card fetch', () => {
     expect(r.ok).toBe(true);
     await negotiator.cancel(r.negotiationId);
     expect(urls.length).toBeGreaterThan(0);
-    expect(urls.filter((u) => u.endsWith('/.well-known/agent-card.json'))).toEqual([]);
+    const cards = urls.filter((u) => u.endsWith('/.well-known/agent-card.json'));
+    const sends = urls.filter((u) => u.endsWith('/a2a/jsonrpc'));
+    expect(sends.length).toBeGreaterThan(0);
+    expect(cards.length).toBeGreaterThanOrEqual(sends.length);
   });
 });

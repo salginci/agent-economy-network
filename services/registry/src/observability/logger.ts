@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Pino logger with redaction (T024; FR-012, R-14, D-018).
 // Redacts authorization headers, tokens, challenge values, raw bodies, DNS TXT contents and resolved
 // addresses wherever they appear at the top level or one level deep. Callers should still avoid

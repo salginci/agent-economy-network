@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // In-process expiry sweep (Feature 002 T053; FR-018, FR-019, D-040). Expiry is also checked on every
 // access and state change (engine.ts). The sweep is a timer inside the Market Agent process, not a
 // separate worker: every AEN_EXPIRY_SWEEP_INTERVAL_SECONDS it moves outstanding expired offers to

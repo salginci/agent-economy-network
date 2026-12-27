@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T030 (US1): discover and validate a counterpart (FR-001–FR-005, C-003, D-043). The Personal Agent
 // finds ACTIVE Market Agents through the Registry, re-checks ACTIVE status, and selects the JSON-RPC
 // 1.0 endpoint from the Registry's verified card copy. It never fetches the live card.
@@ -18,15 +19,16 @@ let store: AgentStore;
 const requests: string[] = [];
 const fixtures: http.Server[] = [];
 
-function personalRegistry(): RegistryClient {
-  return new RegistryClient({
-    baseUrl: h.personal.config.registryUrl,
-    egress: createEgress({
-      profile: h.personal.config.profile,
-      localDevelopmentEnabled: h.personal.config.localDevelopmentEnabled,
-      onRequest: (_m, url) => requests.push(url),
-    }),
+function personalEgress() {
+  return createEgress({
+    profile: h.personal.config.profile,
+    localDevelopmentEnabled: h.personal.config.localDevelopmentEnabled,
+    onRequest: (_m, url) => requests.push(url),
   });
+}
+
+function personalRegistry(): RegistryClient {
+  return new RegistryClient({ baseUrl: h.personal.config.registryUrl, egress: personalEgress() });
 }
 
 /** Serves a card for an extra agent on a loopback port, then activates it through the Registry. */
@@ -47,7 +49,7 @@ async function activateFixture(
 }
 
 beforeAll(async () => {
-  h = await startHarness({ withIssuer: false });
+  h = await startHarness();
   store = openPersonalStore(h.personal.config);
 });
 
@@ -62,6 +64,7 @@ afterAll(async () => {
 
 const deps = () => ({
   registry: personalRegistry(),
+  egress: personalEgress(),
   store,
   selfAgentId: h.personal.agentId,
   localDevelopmentEnabled: h.personal.config.localDevelopmentEnabled,
@@ -130,7 +133,10 @@ describe('US-1.3 and US-1.2: non-ACTIVE agents and no match', () => {
         ),
       'fixture-owner-2',
     );
-    await h.changeOrigin(id, 'fixture-owner-2', 'http://localhost:1');
+    await expect(h.changeOrigin(id, 'fixture-owner-2', 'http://localhost:1')).rejects.toThrow(
+      /KEY_AUTHORIZATION_REQUIRED/,
+    );
+    await h.deactivate(id, 'fixture-owner-2');
     requests.length = 0;
     const r = await discoverCounterpart(deps(), { negotiationId: 'n-us13a' });
     expect(r.ok && r.counterpart.agentId).toBe(h.market.agentId);

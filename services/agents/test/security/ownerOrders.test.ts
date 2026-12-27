@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T053 (Feature 003, US5): the seller owner's order listing (US5-AC3; Q18, FR-018, FR-019, OD-2;
 // R-9; contracts/market-agent-owner-orders.openapi.yaml, contracts/cli.md `orders`).
 // GET /owner/v1/orders reuses the Feature 002 owner authentication unchanged: the credential is
@@ -12,7 +13,7 @@ import { markCanceled } from '../../src/market/order/repository.js';
 import { createMarketRuntime, type MarketRuntime } from '../../src/market/runtime.js';
 import { loadConfig } from '../../src/shared/config.js';
 import { ORDER_NOTICE } from '../../src/shared/order/contract.js';
-import { buyerToken, putProduct } from '../support/a2a.js';
+import { buyerCaller, putProduct, type Caller } from '../support/a2a.js';
 import { startHarness, type Harness } from '../support/harness.js';
 import { captureLogger } from '../support/logCapture.js';
 import { FEATURE_003_CONTRACTS_DIR, loadContract } from '../support/openapi.js';
@@ -23,7 +24,7 @@ const contract = loadContract('market-agent-owner-orders.openapi.yaml', FEATURE_
 
 let h: Harness;
 let owner: string;
-let token: string;
+let token: Caller;
 let placedIds: AgreedIds;
 let canceledLater: AgreedIds;
 let registryDown: MarketRuntime;
@@ -32,7 +33,7 @@ let registryDownPort: number;
 beforeAll(async () => {
   h = await startHarness();
   owner = await h.ownerCredential(h.market.ownerSubject);
-  token = await buyerToken(h);
+  token = await buyerCaller(h);
   await putProduct(h, 'oo-item', { listPriceCents: 900, floorPriceCents: 800, stockQuantity: 10 });
   placedIds = await agreedNegotiation(h, { productId: 'oo-item', quantity: 2, token });
   canceledLater = await agreedNegotiation(h, { productId: 'oo-item', quantity: 1, token });
@@ -64,7 +65,6 @@ beforeAll(async () => {
         AEN_ENVIRONMENT_PROFILE: 'test',
         AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
         AEN_REGISTRY_URL: `http://localhost:${await freePort()}`,
-        AEN_AGENT_TOKEN_ISSUER_URL: h.issuerUrl,
         AEN_HTTP_PORT: String(registryDownPort),
         AEN_AGENT_ID: h.market.agentId,
         AEN_AGENT_ORIGIN: `http://localhost:${registryDownPort}`,

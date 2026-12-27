@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T009 (Feature 003): migration v2 and the agent_event rebuild (R-8, D-050; data-model.md §3).
 // Preservation boundary: the agent_event table definition is the one intentional exception
 // (extended event-type CHECK, added order_id). Every Feature 002 row keeps its persisted values and
@@ -56,7 +57,7 @@ const v2Objects: Record<AgentRole, readonly string[]> = {
 };
 
 const cases: { role: AgentRole; migrations: readonly Migration[] }[] = [
-  { role: 'MARKET_AGENT', migrations: MARKET_MIGRATIONS },
+  { role: 'MARKET_AGENT', migrations: MARKET_MIGRATIONS.slice(0, 2) }, // v2 only; v3 is D-064
   { role: 'PERSONAL_AGENT', migrations: PERSONAL_MIGRATIONS },
 ];
 

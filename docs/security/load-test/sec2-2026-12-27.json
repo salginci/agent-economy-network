@@ -1,0 +1,611 @@
+{
+  "at": "2026-12-27T09:02:26.818Z",
+  "host": {
+    "platform": "darwin arm64",
+    "cpus": 12,
+    "node": "v26.13.1"
+  },
+  "secondsPerScenario": 60,
+  "results": [
+    {
+      "id": "A",
+      "title": "Normal traffic, no attack",
+      "seconds": 61,
+      "attack": {
+        "sent": 0,
+        "achievedPerSecond": 0,
+        "agents": 0,
+        "owners": 0,
+        "statuses": {}
+      },
+      "quietKnown": {
+        "attempts": 29,
+        "accepted": 29,
+        "successPercent": 100,
+        "statuses": {
+          "200": 29
+        },
+        "latencyMs": {
+          "p50": 21,
+          "p95": 30,
+          "max": 32
+        }
+      },
+      "busyKnown": {
+        "attempts": 59,
+        "accepted": 59,
+        "successPercent": 100,
+        "statuses": {
+          "200": 59
+        },
+        "latencyMs": {
+          "p50": 18,
+          "p95": 27,
+          "max": 29
+        }
+      },
+      "firstContact": {
+        "callers": 20,
+        "firstAttemptOk": 20,
+        "okWithinThreeAttempts": 20,
+        "firstAttemptStatuses": {
+          "200": 20
+        }
+      },
+      "registryLookups": {
+        "total": 108,
+        "busiest10s": 19
+      },
+      "resources": {
+        "sellerCpuPercent": 1,
+        "sellerPeakRssMb": 110,
+        "registryCpuPercent": 0,
+        "registryPeakRssMb": 99,
+        "generatorCpuPercent": 2
+      },
+      "growth": {
+        "registryLogKb": 22,
+        "sellerOutputKb": 0,
+        "sellerDataKb": 24,
+        "registryDbKb": 104
+      }
+    },
+    {
+      "id": "B1",
+      "title": "Unregistered flood, 1 source",
+      "seconds": 61,
+      "attack": {
+        "sent": 11997,
+        "achievedPerSecond": 200,
+        "agents": 0,
+        "owners": 0,
+        "sources": 1,
+        "statuses": {
+          "401": 4128,
+          "429": 7868,
+          "ERR": 1
+        }
+      },
+      "quietKnown": {
+        "attempts": 29,
+        "accepted": 29,
+        "successPercent": 100,
+        "statuses": {
+          "200": 29
+        },
+        "latencyMs": {
+          "p50": 17,
+          "p95": 24,
+          "max": 41
+        }
+      },
+      "busyKnown": {
+        "attempts": 59,
+        "accepted": 59,
+        "successPercent": 100,
+        "statuses": {
+          "200": 59
+        },
+        "latencyMs": {
+          "p50": 15,
+          "p95": 25,
+          "max": 32
+        }
+      },
+      "firstContact": {
+        "callers": 20,
+        "firstAttemptOk": 20,
+        "okWithinThreeAttempts": 20,
+        "firstAttemptStatuses": {
+          "200": 20
+        }
+      },
+      "registryLookups": {
+        "total": 237,
+        "busiest10s": 39
+      },
+      "resources": {
+        "sellerCpuPercent": 6,
+        "sellerPeakRssMb": 116,
+        "registryCpuPercent": 1,
+        "registryPeakRssMb": 76,
+        "generatorCpuPercent": 9
+      },
+      "growth": {
+        "registryLogKb": 28,
+        "sellerOutputKb": 4,
+        "sellerDataKb": 28,
+        "registryDbKb": 8
+      }
+    },
+    {
+      "id": "B2",
+      "title": "Unregistered flood, 2 sources",
+      "seconds": 61,
+      "attack": {
+        "sent": 11998,
+        "achievedPerSecond": 200,
+        "agents": 0,
+        "owners": 0,
+        "sources": 2,
+        "statuses": {
+          "401": 4228,
+          "429": 7770
+        }
+      },
+      "quietKnown": {
+        "attempts": 29,
+        "accepted": 29,
+        "successPercent": 100,
+        "statuses": {
+          "200": 29
+        },
+        "latencyMs": {
+          "p50": 19,
+          "p95": 25,
+          "max": 26
+        }
+      },
+      "busyKnown": {
+        "attempts": 59,
+        "accepted": 59,
+        "successPercent": 100,
+        "statuses": {
+          "200": 59
+        },
+        "latencyMs": {
+          "p50": 16,
+          "p95": 22,
+          "max": 26
+        }
+      },
+      "firstContact": {
+        "callers": 20,
+        "firstAttemptOk": 20,
+        "okWithinThreeAttempts": 20,
+        "firstAttemptStatuses": {
+          "200": 20
+        }
+      },
+      "registryLookups": {
+        "total": 337,
+        "busiest10s": 55
+      },
+      "resources": {
+        "sellerCpuPercent": 6,
+        "sellerPeakRssMb": 91,
+        "registryCpuPercent": 1,
+        "registryPeakRssMb": 51,
+        "generatorCpuPercent": 9
+      },
+      "growth": {
+        "registryLogKb": 35,
+        "sellerOutputKb": 4,
+        "sellerDataKb": 4,
+        "registryDbKb": 0
+      }
+    },
+    {
+      "id": "B3",
+      "title": "Unregistered flood, 1000 sources",
+      "seconds": 61,
+      "attack": {
+        "sent": 29993,
+        "achievedPerSecond": 500,
+        "agents": 0,
+        "owners": 0,
+        "sources": 1000,
+        "statuses": {
+          "401": 10256,
+          "429": 19737
+        }
+      },
+      "quietKnown": {
+        "attempts": 29,
+        "accepted": 29,
+        "successPercent": 100,
+        "statuses": {
+          "200": 29
+        },
+        "latencyMs": {
+          "p50": 20,
+          "p95": 25,
+          "max": 31
+        }
+      },
+      "busyKnown": {
+        "attempts": 59,
+        "accepted": 59,
+        "successPercent": 100,
+        "statuses": {
+          "200": 59
+        },
+        "latencyMs": {
+          "p50": 17,
+          "p95": 25,
+          "max": 28
+        }
+      },
+      "firstContact": {
+        "callers": 20,
+        "firstAttemptOk": 0,
+        "okWithinThreeAttempts": 0,
+        "firstAttemptStatuses": {
+          "429": 20
+        }
+      },
+      "registryLookups": {
+        "total": 347,
+        "busiest10s": 56
+      },
+      "resources": {
+        "sellerCpuPercent": 9,
+        "sellerPeakRssMb": 109,
+        "registryCpuPercent": 1,
+        "registryPeakRssMb": 45,
+        "generatorCpuPercent": 14
+      },
+      "growth": {
+        "registryLogKb": 22,
+        "sellerOutputKb": 4,
+        "sellerDataKb": 0,
+        "registryDbKb": 0
+      }
+    },
+    {
+      "id": "B4",
+      "title": "Unregistered bursts, 1000 sources",
+      "seconds": 61,
+      "attack": {
+        "sent": 6000,
+        "achievedPerSecond": 100,
+        "agents": 0,
+        "owners": 0,
+        "sources": 1000,
+        "statuses": {
+          "401": 2073,
+          "429": 3927
+        }
+      },
+      "quietKnown": {
+        "attempts": 29,
+        "accepted": 29,
+        "successPercent": 100,
+        "statuses": {
+          "200": 29
+        },
+        "latencyMs": {
+          "p50": 20,
+          "p95": 25,
+          "max": 28
+        }
+      },
+      "busyKnown": {
+        "attempts": 59,
+        "accepted": 59,
+        "successPercent": 100,
+        "statuses": {
+          "200": 59
+        },
+        "latencyMs": {
+          "p50": 18,
+          "p95": 25,
+          "max": 27
+        }
+      },
+      "firstContact": {
+        "callers": 20,
+        "firstAttemptOk": 20,
+        "okWithinThreeAttempts": 20,
+        "firstAttemptStatuses": {
+          "200": 20
+        }
+      },
+      "registryLookups": {
+        "total": 181,
+        "busiest10s": 35
+      },
+      "resources": {
+        "sellerCpuPercent": 1,
+        "sellerPeakRssMb": 116,
+        "registryCpuPercent": 0,
+        "registryPeakRssMb": 50,
+        "generatorCpuPercent": 2
+      },
+      "growth": {
+        "registryLogKb": 22,
+        "sellerOutputKb": 4,
+        "sellerDataKb": 0,
+        "registryDbKb": 8
+      }
+    },
+    {
+      "id": "C1",
+      "title": "Registered flood: 3 owners, 5 agents each",
+      "seconds": 61,
+      "attack": {
+        "sent": 5998,
+        "achievedPerSecond": 100,
+        "agents": 15,
+        "owners": 3,
+        "statuses": {
+          "200": 387,
+          "429": 5611
+        }
+      },
+      "quietKnown": {
+        "attempts": 29,
+        "accepted": 29,
+        "successPercent": 100,
+        "statuses": {
+          "200": 29
+        },
+        "latencyMs": {
+          "p50": 17,
+          "p95": 25,
+          "max": 28
+        }
+      },
+      "busyKnown": {
+        "attempts": 59,
+        "accepted": 59,
+        "successPercent": 100,
+        "statuses": {
+          "200": 59
+        },
+        "latencyMs": {
+          "p50": 16,
+          "p95": 24,
+          "max": 35
+        }
+      },
+      "firstContact": {
+        "callers": 20,
+        "firstAttemptOk": 20,
+        "okWithinThreeAttempts": 20,
+        "firstAttemptStatuses": {
+          "200": 20
+        }
+      },
+      "registryLookups": {
+        "total": 495,
+        "busiest10s": 79
+      },
+      "resources": {
+        "sellerCpuPercent": 12,
+        "sellerPeakRssMb": 117,
+        "registryCpuPercent": 1,
+        "registryPeakRssMb": 44,
+        "generatorCpuPercent": 20
+      },
+      "growth": {
+        "registryLogKb": 22,
+        "sellerOutputKb": 4,
+        "sellerDataKb": 84,
+        "registryDbKb": 0
+      }
+    },
+    {
+      "id": "C2",
+      "title": "Registered flood: 15 owners, 1 agent each",
+      "seconds": 61,
+      "attack": {
+        "sent": 5999,
+        "achievedPerSecond": 100,
+        "agents": 15,
+        "owners": 15,
+        "statuses": {
+          "200": 814,
+          "429": 5185
+        }
+      },
+      "quietKnown": {
+        "attempts": 29,
+        "accepted": 28,
+        "successPercent": 96.6,
+        "statuses": {
+          "200": 28,
+          "429": 1
+        },
+        "latencyMs": {
+          "p50": 15,
+          "p95": 20,
+          "max": 22
+        }
+      },
+      "busyKnown": {
+        "attempts": 59,
+        "accepted": 17,
+        "successPercent": 28.8,
+        "statuses": {
+          "200": 17,
+          "429": 42
+        },
+        "latencyMs": {
+          "p50": 16,
+          "p95": 20,
+          "max": 20
+        }
+      },
+      "firstContact": {
+        "callers": 20,
+        "firstAttemptOk": 20,
+        "okWithinThreeAttempts": 20,
+        "firstAttemptStatuses": {
+          "200": 20
+        }
+      },
+      "registryLookups": {
+        "total": 879,
+        "busiest10s": 144
+      },
+      "resources": {
+        "sellerCpuPercent": 14,
+        "sellerPeakRssMb": 143,
+        "registryCpuPercent": 2,
+        "registryPeakRssMb": 54,
+        "generatorCpuPercent": 19
+      },
+      "growth": {
+        "registryLogKb": 22,
+        "sellerOutputKb": 4,
+        "sellerDataKb": 168,
+        "registryDbKb": 0
+      }
+    },
+    {
+      "id": "C3",
+      "title": "Registered flood: 30 owners, 1 agent each",
+      "seconds": 61,
+      "attack": {
+        "sent": 5998,
+        "achievedPerSecond": 100,
+        "agents": 30,
+        "owners": 30,
+        "statuses": {
+          "200": 823,
+          "429": 5175
+        }
+      },
+      "quietKnown": {
+        "attempts": 29,
+        "accepted": 22,
+        "successPercent": 75.9,
+        "statuses": {
+          "200": 22,
+          "429": 7
+        },
+        "latencyMs": {
+          "p50": 17,
+          "p95": 22,
+          "max": 30
+        }
+      },
+      "busyKnown": {
+        "attempts": 59,
+        "accepted": 14,
+        "successPercent": 23.7,
+        "statuses": {
+          "200": 14,
+          "429": 45
+        },
+        "latencyMs": {
+          "p50": 18,
+          "p95": 28,
+          "max": 28
+        }
+      },
+      "firstContact": {
+        "callers": 20,
+        "firstAttemptOk": 20,
+        "okWithinThreeAttempts": 20,
+        "firstAttemptStatuses": {
+          "200": 20
+        }
+      },
+      "registryLookups": {
+        "total": 879,
+        "busiest10s": 144
+      },
+      "resources": {
+        "sellerCpuPercent": 15,
+        "sellerPeakRssMb": 137,
+        "registryCpuPercent": 2,
+        "registryPeakRssMb": 49,
+        "generatorCpuPercent": 20
+      },
+      "growth": {
+        "registryLogKb": 31,
+        "sellerOutputKb": 4,
+        "sellerDataKb": 64,
+        "registryDbKb": 0
+      }
+    },
+    {
+      "id": "D",
+      "title": "300 connections held open without a request",
+      "seconds": 61,
+      "attack": {
+        "sent": 0,
+        "achievedPerSecond": 0,
+        "agents": 0,
+        "owners": 0,
+        "statuses": {}
+      },
+      "quietKnown": {
+        "attempts": 29,
+        "accepted": 18,
+        "successPercent": 62.1,
+        "statuses": {
+          "200": 18,
+          "ERR": 11
+        },
+        "latencyMs": {
+          "p50": 20,
+          "p95": 43,
+          "max": 43
+        }
+      },
+      "busyKnown": {
+        "attempts": 59,
+        "accepted": 36,
+        "successPercent": 61,
+        "statuses": {
+          "200": 36,
+          "ERR": 23
+        },
+        "latencyMs": {
+          "p50": 18,
+          "p95": 34,
+          "max": 38
+        }
+      },
+      "firstContact": {
+        "callers": 20,
+        "firstAttemptOk": 12,
+        "okWithinThreeAttempts": 14,
+        "firstAttemptStatuses": {
+          "200": 12,
+          "ERR": 8
+        }
+      },
+      "registryLookups": {
+        "total": 68,
+        "busiest10s": 19
+      },
+      "resources": {
+        "sellerCpuPercent": 2,
+        "sellerPeakRssMb": 112,
+        "registryCpuPercent": 0,
+        "registryPeakRssMb": 45,
+        "generatorCpuPercent": 3
+      },
+      "growth": {
+        "registryLogKb": 16,
+        "sellerOutputKb": 0,
+        "sellerDataKb": 0,
+        "registryDbKb": 0
+      }
+    }
+  ]
+}

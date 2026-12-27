@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Market Agent A2A JSON-RPC handler (Feature 002 T045, T051; FR-006–FR-008, FR-021, D-034;
 // contracts/a2a-mapping.md). Called after authentication with the caller's AEN Agent ID.
 // - Envelope (-32700 / -32600), then A2A-Version and A2A-Extensions (-32009 / -32008).

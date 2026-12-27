@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T023: JSON-RPC and A2A helpers (FR-006, D-034; contracts/a2a-mapping.md). Built shapes are
 // validated against the vendored A2A v1.0.1 schema bundle (checksum-pinned, shared with Feature 001).
 import { describe, expect, it } from 'vitest';

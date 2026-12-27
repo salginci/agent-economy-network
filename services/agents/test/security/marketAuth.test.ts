@@ -1,220 +1,394 @@
-// T036 (US5): Market Agent request authentication (FR-010–FR-012, SC-005). Every invalid credential is
-// refused with an identical 401 (WWW-Authenticate: Bearer) and creates no negotiation state; a valid
-// token whose subject is not ACTIVE gets 403; Registry ownership of an origin never authenticates.
+// SPDX-License-Identifier: Apache-2.0
+// Direct signed A2A requests at the Market Agent (D-054, D-064; D-055 specification §9). Every refusal
+// is checked to leave business state untouched.
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import path from 'node:path';
-import { SignJWT, calculateJwkThumbprint, exportJWK, generateKeyPair, type JWK } from 'jose';
+import { generateKeyPairSync, randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createMarketRuntime, type MarketRuntime } from '../../src/market/runtime.js';
-import { loadConfig } from '../../src/shared/config.js';
-import { NEGOTIATION_EXTENSION_URI } from '../../src/shared/negotiation/contract.js';
+import { createAuthenticator, REVOCATION_WINDOW_MS } from '../../src/market/auth.js';
 import { exportEvents } from '../../src/shared/events.js';
+import { createEgress } from '../../src/shared/egress.js';
+import { RegistryClient } from '../../src/shared/registryClient.js';
+import {
+  SIGNED_REQUEST_EXTENSION_URI,
+  signRequest,
+} from '../../src/shared/signatures/httpSignature.js';
+import {
+  buyerCaller,
+  callerFor,
+  payloads,
+  putProduct,
+  sendMessage,
+  signedHeaders,
+  type Caller,
+} from '../support/a2a.js';
+import { activateSecondBuyer } from '../support/order.js';
+import { startControlledMarket, type ControlledMarket } from '../support/controlledMarket.js';
 import { startHarness, type Harness } from '../support/harness.js';
-import { captureLogger } from '../support/logCapture.js';
 import { freePort } from '../support/processes.js';
 
 let h: Harness;
-let jwksServer: http.Server;
-let testIssuer: string;
-let key: { kid: string; privateKey: CryptoKey; jwk: JWK };
-let controlled: MarketRuntime; // a second Market Agent instance that trusts the controlled issuer
-let controlledUrl: string;
+let caller: Caller;
+let market: ControlledMarket;
+let registryDown: ControlledMarket;
 
 beforeAll(async () => {
   h = await startHarness();
-  const pair = await generateKeyPair('ES256');
-  const pub = await exportJWK(pair.publicKey);
-  const kid = await calculateJwkThumbprint(pub);
-  key = { kid, privateKey: pair.privateKey, jwk: { ...pub, kid, alg: 'ES256', use: 'sig' } };
-  jwksServer = http.createServer((_req, res) => {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ keys: [key.jwk] }));
-  });
-  await new Promise<void>((r) => jwksServer.listen(0, '127.0.0.1', r));
-  testIssuer = `http://localhost:${(jwksServer.address() as AddressInfo).port}`;
-
-  const port = await freePort();
-  const config = loadConfig('market', {
-    argv: [
-      '--config',
-      h.writeConfig('market-controlled.env', {
-        AEN_ENVIRONMENT_PROFILE: 'test',
-        AEN_LOCAL_DEVELOPMENT_ENABLED: 'true',
-        AEN_REGISTRY_URL: h.registryUrl,
-        AEN_AGENT_TOKEN_ISSUER_URL: testIssuer,
-        AEN_HTTP_PORT: String(port),
-        AEN_AGENT_ID: h.market.agentId,
-        AEN_AGENT_ORIGIN: `http://localhost:${port}`,
-        AEN_AGENT_STORE_PATH: path.join(h.dir, 'market-controlled.sqlite'),
-        AEN_AGENT_NAME: 'Controlled market',
-        AEN_AGENT_DESCRIPTION: 'Test-only',
-        AEN_AGENT_VERSION: '0.1.0',
-      }),
-    ],
-    shellEnv: {},
-  });
-  controlled = await createMarketRuntime(config, { logger: captureLogger().logger });
-  await controlled.listen();
-  controlledUrl = `http://localhost:${port}`;
+  caller = buyerCaller(h);
+  await putProduct(h, 'auth-item', { listPriceCents: 800, floorPriceCents: 700 });
+  market = await startControlledMarket(h, 'auth');
+  registryDown = await startControlledMarket(
+    h,
+    'auth-down',
+    `http://localhost:${await freePort()}`,
+  );
 });
-
 afterAll(async () => {
-  await controlled?.close();
-  jwksServer?.closeAllConnections();
-  await new Promise<void>((r) => jwksServer?.close(() => r()));
+  await market?.rt.close();
+  await registryDown?.rt.close();
   await h?.close();
 });
 
-const rpcBody = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'GetTask', params: { id: 'x' } });
+const quote = () => JSON.stringify(sendMessage(payloads.quote(randomUUIDv7(), 'auth-item', 1)));
 
-async function call(
-  base: string,
-  headers: Record<string, string>,
-): Promise<{ status: number; body: string; auth: string | null }> {
-  const res = await fetch(`${base}/a2a/jsonrpc`, {
+function signed(
+  body: string,
+  options: { url?: string; caller?: Caller; now?: number } = {},
+): Record<string, string> {
+  const who = options.caller ?? caller;
+  return signRequest({
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'a2a-version': '1.0',
-      'a2a-extensions': NEGOTIATION_EXTENSION_URI,
-      ...headers,
-    },
-    body: rpcBody,
+    url: `${options.url ?? market.url}/a2a/jsonrpc`,
+    body,
+    a2aExtensions: 'urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72',
+    agentId: who.agentId,
+    targetAgentId: who.targetAgentId,
+    keyId: who.keyId,
+    privateKey: who.privateKey,
+    now: options.now ?? Math.floor(Date.now() / 1000),
   });
-  return { status: res.status, body: await res.text(), auth: res.headers.get('www-authenticate') };
 }
 
-async function signed(
-  claims: { iss?: string; aud?: string; sub?: string; exp?: number; nbf?: number },
-  alg: 'ES256' | 'HS256' = 'ES256',
-): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  const builder = new SignJWT({})
-    .setProtectedHeader({ alg, kid: key.kid, typ: 'JWT' })
-    .setIssuer(claims.iss ?? testIssuer)
-    .setAudience(claims.aud ?? h.market.agentId)
-    .setSubject(claims.sub ?? h.personal.agentId)
-    .setIssuedAt(now)
-    .setNotBefore(claims.nbf ?? now)
-    .setExpirationTime(claims.exp ?? now + 300)
-    .setJti('0193f4e0-0000-7000-8000-0000000000d4');
-  return alg === 'HS256'
-    ? builder.sign(new TextEncoder().encode('a-shared-secret-that-must-not-work'))
-    : builder.sign(key.privateKey);
+interface Reply {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  text: string;
 }
 
-function unsecured(): string {
-  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ iss: testIssuer, aud: h.market.agentId, sub: h.personal.agentId, iat: now, exp: now + 300 })}.`;
-}
-
-const negotiationRows = (rt: MarketRuntime) =>
-  (rt.store.db.prepare('SELECT COUNT(*) AS c FROM negotiation').get() as { c: number }).c;
-
-describe('US-5.1: invalid credentials', () => {
-  it('refuses every invalid token with an identical 401 and no negotiation state', async () => {
-    const now = Math.floor(Date.now() / 1000);
-    const good = await signed({});
-    const tampered = `${good.slice(0, -4)}${good.slice(-4) === 'AAAA' ? 'BBBB' : 'AAAA'}`;
-    const cases: Record<string, Record<string, string>> = {
-      missing: {},
-      'empty bearer': { authorization: 'Bearer' },
-      'wrong scheme': { authorization: `Basic ${Buffer.from('a:b').toString('base64')}` },
-      malformed: { authorization: 'Bearer not.a.jwt' },
-      'bad signature': { authorization: `Bearer ${tampered}` },
-      'wrong iss': { authorization: `Bearer ${await signed({ iss: 'http://localhost:1' })}` },
-      'wrong aud': { authorization: `Bearer ${await signed({ aud: h.personal.agentId })}` },
-      expired: { authorization: `Bearer ${await signed({ exp: now - 61 })}` },
-      'not yet valid': { authorization: `Bearer ${await signed({ nbf: now + 120 })}` },
-      'alg none': { authorization: `Bearer ${unsecured()}` },
-      HS256: { authorization: `Bearer ${await signed({}, 'HS256')}` },
-    };
-    const results = await Promise.all(
-      Object.entries(cases).map(
-        async ([name, headers]) => [name, await call(controlledUrl, headers)] as const,
-      ),
-    );
-    const reference = results[0]?.[1];
-    for (const [name, r] of results) {
-      expect(r.status, name).toBe(401);
-      expect(r.auth, name).toBe('Bearer');
-      expect(r.body, name).toBe(reference?.body);
-    }
-    expect(negotiationRows(controlled)).toBe(0);
-    const reasons = exportEvents(controlled.store)
-      .filter((e) => e.eventType === 'AUTH_REJECTED')
-      .map((e) => e.summary['reason']);
-    expect(new Set(reasons)).toEqual(
-      new Set([
-        'TOKEN_MISSING',
-        'TOKEN_MALFORMED',
-        'TOKEN_SIGNATURE_INVALID',
-        'TOKEN_ISSUER_INVALID',
-        'TOKEN_AUDIENCE_INVALID',
-        'TOKEN_EXPIRED',
-        'TOKEN_NOT_YET_VALID',
-        'TOKEN_ALGORITHM_NOT_ALLOWED',
-      ]),
-    );
+/** Raw request, so that a header can be sent twice. */
+function post(
+  body: string | Buffer,
+  headers: Record<string, string | string[]>,
+  url = market.url,
+  requestPath = '/a2a/jsonrpc',
+): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(`${url}${requestPath}`, { method: 'POST', headers }, (res) => {
+      let text = '';
+      res.on('data', (c: Buffer) => (text += c.toString('utf8')));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text }));
+    });
+    req.on('error', reject);
+    req.end(body);
   });
+}
 
-  it('accepts a valid token from the trusted issuer', async () => {
-    const r = await call(controlledUrl, { authorization: `Bearer ${await signed({})}` });
+const rows = (m: ControlledMarket = market) =>
+  ['processed_message', 'negotiation', 'offer', 'market_order'].map(
+    (t) => (m.rt.store.db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get() as { c: number }).c,
+  );
+const reasons = (m: ControlledMarket = market) =>
+  exportEvents(m.rt.store)
+    .filter((e) => e.eventType === 'AUTH_REJECTED')
+    .map((e) => e.summary['reason']);
+
+async function expectRefused(reply: Promise<Reply>, reason: string, m = market) {
+  const before = rows(m);
+  const r = await reply;
+  expect(r.status).toBe(401);
+  expect(r.text).toBe('{"error":"unauthorized"}');
+  expect(r.headers['www-authenticate']).toBe('AEN-Signature');
+  expect(r.headers['accept-signature']).toMatch(/^aen=\(.*tag="aen-a2a-v1"/);
+  expect(rows(m)).toEqual(before);
+  expect(reasons(m).at(-1)).toBe(reason);
+}
+
+describe('a correctly signed request', () => {
+  it('is dispatched once, under the verified Agent ID', async () => {
+    const body = quote();
+    const before = rows();
+    const r = await post(body, signed(body));
     expect(r.status).toBe(200);
-    expect(exportEvents(controlled.store).some((e) => e.eventType === 'AUTH_ACCEPTED')).toBe(true);
+    expect(JSON.parse(r.text)).toHaveProperty('result');
+    expect(rows()[1]).toBe((before[1] as number) + 1);
+    const accepted = exportEvents(market.rt.store).find((e) => e.eventType === 'AUTH_ACCEPTED');
+    expect(accepted?.summary).toEqual({ callerAgentId: h.personal.agentId });
   });
 });
 
-describe('US-5.2: caller not ACTIVE', () => {
-  it('returns 403 for a valid token whose subject is not ACTIVE, with no state', async () => {
-    const pending = await h.registry.register('http://localhost:7', 'someone-else');
-    const r = await call(controlledUrl, {
-      authorization: `Bearer ${await signed({ sub: pending.agentId })}`,
-    });
-    expect(r.status).toBe(403);
-    expect(r.auth).toBeNull();
-    expect(negotiationRows(controlled)).toBe(0);
-    const failed = exportEvents(controlled.store).filter(
-      (e) => e.eventType === 'ACTIVE_CHECK_FAILED',
+describe('altered or incomplete requests', () => {
+  it('a changed body', async () => {
+    const body = quote();
+    await expectRefused(
+      post(body.replace('"quantity":1', '"quantity":9'), signed(body)),
+      'CONTENT_DIGEST_MISMATCH',
     );
-    expect(failed.at(-1)?.summary).toMatchObject({ callerAgentId: pending.agentId });
+  });
+
+  it.each([
+    ['a2a-extensions', `${SIGNED_REQUEST_EXTENSION_URI},urn:uuid:other`],
+    ['a2a-version', '0.3'],
+    ['aen-agent-id', '0193f4e0-0000-7000-8000-000000000999'],
+  ])('a changed covered header: %s', async (name, value) => {
+    const body = quote();
+    const before = rows();
+    const r = await post(body, { ...signed(body), [name]: value });
+    expect(r.status).toBe(401);
+    expect(rows()).toEqual(before);
+  });
+
+  it('a signature made for another receiver origin or path', async () => {
+    const body = quote();
+    await expectRefused(
+      post(body, signed(body, { url: 'http://localhost:1' })),
+      'SIGNATURE_INVALID',
+    );
+    await expectRefused(
+      post(body, { ...signed(body), host: 'localhost:1' }),
+      'TARGET_URI_MISMATCH',
+    );
+    const before = rows();
+    const r = await post(body, signed(body), market.url, '/a2a/jsonrpc?x=1');
+    expect(r.status).toBe(401);
+    expect(rows()).toEqual(before);
+  });
+
+  it('another target Agent ID', async () => {
+    const body = quote();
+    await expectRefused(
+      post(body, signed(body, { caller: { ...caller, targetAgentId: caller.agentId } })),
+      'TARGET_AGENT_MISMATCH',
+    );
+  });
+
+  it.each(['signature', 'signature-input', 'authorization', 'content-digest', 'aen-agent-id'])(
+    'a repeated %s header',
+    async (name) => {
+      const body = quote();
+      const headers = signed(body);
+      const value = headers[name] as string;
+      await expectRefused(post(body, { ...headers, [name]: [value, value] }), 'DUPLICATE_HEADER');
+    },
+  );
+
+  it.each([
+    ['no signature', (h0: Record<string, string>) => ({ ...h0, signature: '' })],
+    ['a Bearer token', (h0: Record<string, string>) => ({ ...h0, authorization: 'Bearer a.b.c' })],
+    [
+      'a DER-length signature',
+      (h0: Record<string, string>) => ({
+        ...h0,
+        signature: `aen=:${Buffer.alloc(70, 1).toString('base64')}:`,
+      }),
+    ],
+    [
+      'an extra signature parameter',
+      (h0: Record<string, string>) => ({
+        ...h0,
+        'signature-input': `${h0['signature-input']};extra="1"`,
+      }),
+    ],
+  ])('%s', async (_label, change) => {
+    const body = quote();
+    await expectRefused(post(body, change(signed(body))), 'SIGNATURE_MALFORMED');
+  });
+
+  it('a plain Bearer request without the extension gets -32008 and nothing else', async () => {
+    const before = rows();
+    const r = await post(quote(), {
+      'content-type': 'application/json',
+      authorization: 'Bearer a.b.c',
+      'a2a-version': '1.0',
+      'a2a-extensions': 'urn:uuid:2a78412e-97ed-4d87-86df-e86b4239db72',
+    });
+    expect(r.status).toBe(200);
+    expect(JSON.parse(r.text)).toMatchObject({ error: { code: -32008 } });
+    expect(r.headers['www-authenticate']).toBeUndefined();
+    expect(rows()).toEqual(before);
   });
 });
 
-describe('real issuer tokens', () => {
-  async function issued(agentId: string, audienceAgentId: string, owner: string): Promise<string> {
-    const res = await fetch(`${h.issuerUrl}/v1/agent-tokens`, {
+describe('keys and identities', () => {
+  it('another private key under the registered key ID', async () => {
+    const body = quote();
+    const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    await expectRefused(
+      post(body, signed(body, { caller: { ...caller, privateKey } })),
+      'SIGNATURE_INVALID',
+    );
+  });
+
+  it('an unknown key ID, and another agent’s key ID', async () => {
+    const body = quote();
+    for (const keyId of [randomUUIDv7(), h.market.keyId])
+      await expectRefused(
+        post(body, signed(body, { caller: { ...caller, keyId } })),
+        'KEY_MISMATCH',
+      );
+  });
+
+  it('an unregistered Agent ID', async () => {
+    const body = quote();
+    await expectRefused(
+      post(body, signed(body, { caller: { ...caller, agentId: randomUUIDv7() } })),
+      'KEY_NOT_ACTIVE',
+    );
+  });
+
+  it('a deactivated agent: its key is refused from then on', async () => {
+    const buyer = await activateSecondBuyer(h, 'auth-second');
+    const second = callerFor(h, buyer.agentId, h.market.agentId);
+    const ok = quote();
+    expect((await post(ok, signed(ok, { caller: second }))).status).toBe(200);
+    await h.deactivate(second.agentId, 'auth-second');
+    await buyer.close();
+    const body = quote();
+    await expectRefused(post(body, signed(body, { caller: second })), 'KEY_NOT_ACTIVE');
+    // The Registry no longer serves the key.
+    const key = await h.registry.api.app.inject({
+      method: 'GET',
+      url: `/v1/agents/${second.agentId}/signing-key`,
+    });
+    expect(key.statusCode).toBe(404);
+  });
+});
+
+describe('time window: 60 s lifetime, 5 s skew', () => {
+  it.each([
+    ['64 s old', -64, 200],
+    ['67 s old', -67, 401],
+    ['4 s in the future', 4, 200],
+    ['8 s in the future', 8, 401],
+  ])('%s → %s', async (_l, offset, status) => {
+    const body = quote();
+    const now = Math.floor(Date.now() / 1000) + (offset as number);
+    expect((await post(body, signed(body, { now }))).status).toBe(status);
+  });
+});
+
+describe('replay', () => {
+  it('the same request again is refused', async () => {
+    const body = quote();
+    const headers = signed(body);
+    expect((await post(body, headers)).status).toBe(200);
+    await expectRefused(post(body, headers), 'REPLAYED');
+  });
+
+  it('concurrent copies: exactly one is dispatched', async () => {
+    const body = quote();
+    const headers = signed(body);
+    const before = rows();
+    const replies = await Promise.all(Array.from({ length: 8 }, () => post(body, headers)));
+    expect(replies.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(replies.filter((r) => r.status === 401)).toHaveLength(7);
+    expect(rows()[1]).toBe((before[1] as number) + 1);
+  });
+
+  it('is still refused after the receiver restarts', async () => {
+    const body = quote();
+    const headers = signed(body);
+    expect((await post(body, headers)).status).toBe(200);
+    await market.restart();
+    await expectRefused(post(body, headers), 'REPLAYED');
+  });
+});
+
+describe('fail closed', () => {
+  it('Registry unavailable → 503 and no state change', async () => {
+    const body = quote();
+    const before = rows(registryDown);
+    const r = await post(body, signed(body, { url: registryDown.url }), registryDown.url);
+    expect(r.status).toBe(503);
+    expect(r.text).toBe('{"error":"unavailable"}');
+    expect(rows(registryDown)).toEqual(before);
+  });
+
+  it('the replay record cannot be written → 503 and no state change', async () => {
+    const db = market.rt.store.db;
+    db.exec(
+      "CREATE TRIGGER fail_nonce BEFORE INSERT ON signed_request_nonce BEGIN SELECT RAISE(ABORT, 'x'); END",
+    );
+    try {
+      const body = quote();
+      const before = rows();
+      expect((await post(body, signed(body))).status).toBe(503);
+      expect(rows()).toEqual(before);
+    } finally {
+      db.exec('DROP TRIGGER fail_nonce');
+    }
+  });
+
+  it('a commit later than the revocation window is rolled back', async () => {
+    const body = quote();
+    let clock = 0;
+    const authenticator = createAuthenticator({
+      registry: new RegistryClient({
+        baseUrl: h.registryUrl,
+        egress: createEgress({ profile: 'test', localDevelopmentEnabled: true }),
+      }),
+      store: market.rt.store,
+      agentId: h.market.agentId,
+      agentOrigin: market.url,
+      monotonicNow: () => clock,
+    });
+    const headers = { ...signed(body), host: new URL(market.url).host };
+    const outcome = await authenticator.authenticate({
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: await h.ownerCredential(owner),
-      },
-      body: JSON.stringify({ agentId, audienceAgentId }),
+      target: '/a2a/jsonrpc',
+      rawHeaders: Object.entries(headers).flat(),
+      body: Buffer.from(body),
     });
-    return ((await res.json()) as { token: string }).token;
-  }
-
-  it('accepts an owner-issued token for this Market Agent', async () => {
-    const token = await issued(h.personal.agentId, h.market.agentId, h.personal.ownerSubject);
+    if (!outcome.ok) throw new Error('expected acceptance');
+    clock = REVOCATION_WINDOW_MS + 1;
+    const store = market.rt.store;
+    const count = () =>
+      (store.db.prepare('SELECT COUNT(*) AS c FROM agent_event').get() as { c: number }).c;
+    const before = count();
+    expect(() =>
+      store.withCommitGuard(outcome.assertFresh, () =>
+        store.transaction((db) => db.exec('DELETE FROM signed_request_nonce')),
+      ),
+    ).toThrow();
     expect(
-      (await call(`http://localhost:${h.market.port}`, { authorization: `Bearer ${token}` }))
-        .status,
-    ).toBe(200);
+      (store.db.prepare('SELECT COUNT(*) AS c FROM signed_request_nonce').get() as { c: number }).c,
+    ).toBeGreaterThan(0);
+    expect(count()).toBe(before);
   });
+});
 
-  it('refuses a token issued for another audience', async () => {
-    const token = await issued(h.market.agentId, h.personal.agentId, h.market.ownerSubject); // aud = Personal Agent
-    const r = await call(`http://localhost:${h.market.port}`, { authorization: `Bearer ${token}` });
-    expect(r.status).toBe(401);
-  });
-
-  it('never authenticates a request by origin alone (FR-011)', async () => {
-    const r = await call(`http://localhost:${h.market.port}`, {
-      origin: h.personal.origin,
-      referer: `${h.personal.origin}/`,
+describe('owner authentication is unchanged', () => {
+  it('the owner’s OIDC credential still manages the catalog; a signature does not', async () => {
+    const owner = await h.ownerCredential(h.market.ownerSubject);
+    const ok = await fetch(`${h.market.origin}/owner/v1/catalog/products`, {
+      headers: { authorization: owner },
     });
-    expect(r.status).toBe(401);
+    expect(ok.status).toBe(200);
+    const refused = await fetch(`${h.market.origin}/owner/v1/catalog/products`, {
+      headers: signedHeaders(h, caller, ''),
+    });
+    expect(refused.status).toBe(401);
+  });
+});
+
+describe('records', () => {
+  it('events and logs carry no signature, nonce or key', async () => {
+    const body = quote();
+    const headers = signed(body);
+    await post(body, headers);
+    const nonce = /nonce="([^"]+)"/.exec(headers['signature-input'] as string)?.[1] as string;
+    const signature = (headers['signature'] as string).slice(5, -1);
+    const text = JSON.stringify(exportEvents(market.rt.store)) + market.logs.text();
+    expect(text).not.toContain(nonce);
+    expect(text).not.toContain(signature);
+    expect(text).not.toContain(String(caller.privateKey.export({ format: 'jwk' }).d));
   });
 });

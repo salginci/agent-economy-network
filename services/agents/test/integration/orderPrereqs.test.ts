@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T068 (Feature 003): the buyer's prerequisites before every order message (Q22, FR-003, FR-003a;
 // D-052; contracts/cli.md). Before `order place`, `order cancel` or `order status` sends anything,
 // the Personal Agent checks the seller with the Registry:

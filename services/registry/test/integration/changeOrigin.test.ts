@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T080: origin change (FR-017, FR-020, FR-021–FR-023, C-013, US-002.4, US-005.2).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { activateLocalAgent } from '../support/activeAgent.js';
