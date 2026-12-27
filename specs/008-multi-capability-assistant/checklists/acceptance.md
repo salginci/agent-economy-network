@@ -2,7 +2,7 @@
 
 Run on 2026-12-27, macOS (arm64), Node 26.13.1, Docker 29.9.3. Local network only; sign-in, DNS, goods,
 payment and delivery are simulated. Not run: GitHub CI (nothing pushed), the Linux check
-(`scripts/linux/check.sh`), any hosted deployment.
+(`scripts/linux-check.sh`), any hosted deployment.
 
 Test files: `unit` = `examples/personal-assistant/test/`, `journey` = `examples/e2e/test/assistant.test.ts`,
 `sdk` = `packages/agent-sdk/test/commerceSkill.test.ts`, `check` = `scripts/assistant-check.sh`.
