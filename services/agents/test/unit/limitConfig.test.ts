@@ -32,6 +32,34 @@ function market(extra: Record<string, string>) {
   return loadConfig('market', { argv: ['--config', file], shellEnv: {} });
 }
 
+// D-069: local development accepts the Registry's SIMULATED sign-in on the owner routes.
+describe('listen address', () => {
+  it.each(['127.0.0.1', '127.0.0.2', '::1', 'localhost'])(
+    'allows %s in local development',
+    (host) => {
+      expect(market({ AEN_HTTP_HOST: host }).httpHost).toBe(host);
+    },
+  );
+
+  it.each(['0.0.0.0', '::', '192.168.1.20', 'agent.example'])(
+    'refuses %s in local development',
+    (host) => {
+      expect(() => market({ AEN_HTTP_HOST: host })).toThrow('AEN_HTTP_HOST must be a loopback');
+    },
+  );
+
+  it('allows any address outside local development', () => {
+    const config = market({
+      AEN_ENVIRONMENT_PROFILE: 'production',
+      AEN_LOCAL_DEVELOPMENT_ENABLED: 'false',
+      AEN_REGISTRY_URL: 'https://registry.example',
+      AEN_AGENT_ORIGIN: 'https://market.example',
+      AEN_HTTP_HOST: '0.0.0.0',
+    });
+    expect(config.httpHost).toBe('0.0.0.0');
+  });
+});
+
 describe('configurable limits', () => {
   it('defaults to the approved values', () => {
     const config = market({});

@@ -75,6 +75,8 @@ values. Rules the processes enforce:
   loopback hosts in the `local` or `test` profile.
 - The examples set `AEN_HTTP_HOST=localhost`, which listens on both `127.0.0.1` and `::1` (loopback
   only), so the development origin `http://localhost:<port>` works however `localhost` resolves.
+- With local development enabled, an agent process **refuses to start** on any other `AEN_HTTP_HOST`:
+  its owner routes accept the Registry's simulated sign-in (D-069).
 
 ## 3. Local walkthrough
 

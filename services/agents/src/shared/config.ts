@@ -10,6 +10,7 @@
 //   profiles refuse local development and every http:// URL or origin. Plain HTTP is allowed only
 //   to loopback hosts, and only in an enabled local or test profile.
 import { readFileSync, statSync } from 'node:fs';
+import { isIPv4 } from 'node:net';
 import path from 'node:path';
 import { parseEnv } from 'node:util';
 import {
@@ -320,9 +321,21 @@ function baseConfig(kind: ProcessKind, configPath: string, r: Reader): BaseConfi
   return { kind, configPath, profile, localDevelopmentEnabled, logLevel: level as LogLevel };
 }
 
-function listener(kind: ProcessKind, r: Reader): Listener {
+const isLoopbackAddress = (host: string): boolean =>
+  host === 'localhost' || host === '::1' || (isIPv4(host) && host.startsWith('127.'));
+
+/**
+ * In local development the owner routes accept whatever the local Registry accepts, including its
+ * SIMULATED sign-in, so they are served on loopback only (D-069).
+ */
+function listener(kind: ProcessKind, base: BaseConfig, r: Reader): Listener {
+  const httpHost = r.value('AEN_HTTP_HOST')?.trim() || '127.0.0.1';
+  if (base.localDevelopmentEnabled && !isLoopbackAddress(httpHost))
+    throw new ConfigError(
+      'AEN_HTTP_HOST must be a loopback address (127.0.0.1, ::1 or localhost) with local development enabled',
+    );
   return {
-    httpHost: r.value('AEN_HTTP_HOST')?.trim() || '127.0.0.1',
+    httpHost,
     httpPort: parseInteger(
       'AEN_HTTP_PORT',
       r.value('AEN_HTTP_PORT'),
@@ -364,7 +377,7 @@ function agentIdentity(kind: ProcessKind, base: BaseConfig, r: Reader): AgentIde
   return {
     ...base,
     registryUrl: serviceUrl('AEN_REGISTRY_URL', r.required('AEN_REGISTRY_URL'), base),
-    ...listener(kind, r),
+    ...listener(kind, base, r),
     agentId,
     agentOrigin: canonicalOrigin(base, r),
     storePath,
