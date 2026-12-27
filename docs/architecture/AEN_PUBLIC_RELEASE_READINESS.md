@@ -8,11 +8,15 @@
 > register and verify only (no status or deactivate command). The rest of this audit describes `89c992e`, before
 > those changes. SEC-2 and REL-1 remain release blockers.
 
+> **Update, 2026-12-27:** `LICENSE` now holds the full Apache License 2.0 (item 2 below is done). Checks were
+> run on macOS and in an Ubuntu 24.04 container (arm64); CI has still not run on GitHub. A
+> [load test](../security/SEC2_LOAD_TEST.md) measured SEC-2 and found a further open risk, connection
+> exhaustion (T21). SEC-2 stays open.
+
 > **Update, 2026-12-25 (D-068):** developer preview hardening. SEC-2 is reduced further and **stays open**.
 > Owner actions still needed before the branch is presented publicly:
 > 1. Review and merge into `main`, which is stale.
-> 2. `LICENSE` holds only the Apache 2.0 *notice*, not the licence text. If Apache 2.0 is intended, replace it
->    with the full text from <https://www.apache.org/licenses/LICENSE-2.0.txt>. Left unchanged here.
+> 2. ~~`LICENSE` holds only the Apache 2.0 notice.~~ Done on 2026-12-27.
 > 3. Enable GitHub private vulnerability reporting.
 > 4. Claim the `@aen` npm scope or rename the packages before anything is published.
 > 5. Older commits carry a personal email address in public history. History was not rewritten.
