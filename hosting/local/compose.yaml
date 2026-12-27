@@ -27,8 +27,9 @@ x-registry-env: &registry-env
 
 x-registry: &registry
   logging: *logging
+  # Built once, by `migrate`: several services building one tag fails on Linux ("already exists").
   image: ${AEN_IMAGE_PREFIX:-aen}/registry:local
-  build: { context: ../.., dockerfile: hosting/Dockerfile, target: registry }
+  pull_policy: never
   environment: *registry-env
   init: true
 
@@ -59,6 +60,7 @@ services:
 
   migrate:
     <<: *registry
+    build: { context: ../.., dockerfile: hosting/Dockerfile, target: registry }
     command: ['npm', 'run', 'db:migrate']
     environment:
       <<: *registry-env
