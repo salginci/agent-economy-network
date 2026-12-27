@@ -1550,3 +1550,16 @@ or infrastructure, out of preview scope).
 in the same instant, or about 70 owners at their sustained allowance, can use up the reserve. A flood from
 many addresses still blocks first contact. SEC-2 therefore stays a public-release blocker for anything
 beyond a local preview.
+
+## D-069 — Developer preview hardening: agent listen address, replaced challenges and container logs
+**Status:** Implemented under the owner's remediation mandate. The retention and log sizes are the
+implementer's choice and open to the owner's change. Completes D-068 items 4 and 7.
+
+1. **Agent processes in local development listen on loopback only.** The Market Agent's owner routes ask
+   the Registry who owns the agent, so they accept the simulated sign-in whenever the Registry does. Startup
+   fails on any other `AEN_HTTP_HOST`. Production-like profiles, which refuse local development, are
+   unaffected.
+2. **Replaced domain challenges are deleted 7 days after invalidation** (migration 010). An agent's current
+   challenge is never deleted, so owner views and renewal are unchanged. Verification attempts are kept;
+   their reference to a deleted challenge becomes null, as at deactivation.
+3. **Compose container logs rotate** at 3 files of 10 MB.

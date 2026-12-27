@@ -7,3 +7,6 @@
 - [x] T005 SDK file owner checks, connection limits, bounded example state, full order check
 - [x] T006 CI: secret scan, dependency audit, Compose check (HR-10, HR-11)
 - [x] T007 Documentation: threat model, SECURITY.md, guides, README
+- [x] T008 Loopback guard for agent processes in local development (HR-12)
+- [x] T009 Retention of replaced domain challenges, migration 010 (HR-13)
+- [x] T010 Container log rotation (HR-14)

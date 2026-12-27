@@ -1,6 +1,6 @@
 # Feature 007 — Developer preview hardening
 
-**Status:** implemented. **Authority:** the owner's remediation mandate of 2026-12-25; decision D-068.
+**Status:** implemented. **Authority:** the owner's remediation mandate of 2026-12-25; decisions D-068 and D-069.
 This feature adds no commerce behaviour, payment or new protocol.
 
 ## Requirements
@@ -18,6 +18,9 @@ This feature adds no commerce behaviour, payment or new protocol.
 | HR-09 | Forwarding headers are read only from configured proxies | SDK `receiver`, `agentHome`; Registry `unit/config/startupGuard`, `unit/api/clientAddress` |
 | HR-10 | A packaged consumer installs from the two tarballs alone | `scripts/sdk-consumer-check.sh` |
 | HR-11 | The hosted-style Compose stack builds, is healthy and keeps its data | `scripts/compose-check.sh` |
+| HR-12 | An agent process in local development refuses a non-loopback listen address | Agents `unit/limitConfig` ("listen address") |
+| HR-13 | Replaced domain challenges are removed after a week; current ones and attempt history stay | Registry `integration/worker/retention` |
+| HR-14 | Container logs are rotated | `scripts/compose-check.sh` |
 
 ## Residual risks
 
