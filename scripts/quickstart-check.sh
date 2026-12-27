@@ -18,7 +18,7 @@ cleanup() {
   for pid in ${pids[@]+"${pids[@]}"}; do kill -INT -- "-$pid" 2>/dev/null || true; done
   wait 2>/dev/null || true
   # Ctrl+C must stop the whole network, including the database.
-  if [ "$status" -eq 0 ] && ! grep -q '^Stopped' "$logs/network.log"; then
+  if [ "$status" -eq 0 ] && ! grep -q '^Stopped' "$logs/network-again.log"; then
     echo "local:up did not shut down cleanly" >&2
     status=1
   fi
@@ -53,6 +53,12 @@ run() { # expected text, command...
   grep -q -- "$expected" <<<"$out" || { echo "Expected '$expected'" >&2; return 1; }
 }
 
+stop_all() { # Ctrl+C to every background job, then wait for them
+  for pid in ${pids[@]+"${pids[@]}"}; do kill -INT -- "-$pid" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+  pids=()
+}
+
 background network local:up
 wait_for "$logs/network.log" 'AEN local network is ready'
 
@@ -79,6 +85,36 @@ run 'status CANCELED' npm run -s buyer:order -- cancel "$negotiation"
 run 'status CANCELED' npm run -s buyer:order -- status "$negotiation"
 run 'status CANCELED' npm run -s seller:orders -- list
 run 'stock 25' npm run -s seller:catalog -- list
+
+# Stop everything and resume: registrations, stock and orders are kept.
+stop_all
+grep -q '^Stopped' "$logs/network.log"
+background network-again local:up
+wait_for "$logs/network-again.log" 'AEN local network is ready'
+background seller-again agent:seller
+wait_for "$logs/seller-again.log" 'market agent listening'
+background buyer-again agent:buyer
+wait_for "$logs/buyer-again.log" 'personal agent listening'
+run '"registration": "ACTIVE"' npm run -s local:status -- seller
+run '"registration": "ACTIVE"' npm run -s local:status -- buyer
+sleep 11
+run 'status CANCELED' npm run -s buyer:order -- status "$negotiation"
+run 'stock 25' npm run -s seller:catalog -- list
+
+# Deactivation: the seller leaves discovery and can no longer be traded with.
+sleep 11
+run 'signing key is revoked' npm run -s local:deactivate -- seller --yes
+run '"registration": "DEACTIVATED"' npm run -s local:status -- seller
+run '"data":\[\]' curl -sS 'http://localhost:8080/v1/agents?skillId=grocery-price-negotiation'
+sleep 11
+echo '$ npm run -s buyer:negotiate -- --product demo-apples --quantity 1   # must fail'
+if out=$(npm run -s buyer:negotiate -- --product demo-apples --quantity 1 2>&1); then
+  echo "$out"
+  echo "A deactivated seller was still traded with" >&2
+  exit 1
+fi
+echo "$out"
+grep -q 'no counterpart' <<<"$out"
 
 # SEC-1: the private keys this run generated are invisible to Git.
 test -f .aen-local/keys/buyer-signing-key.pem

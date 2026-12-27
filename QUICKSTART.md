@@ -117,12 +117,34 @@ npm run seller:catalog -- list                   # stock is 25 again
 
 Each order answer says `not paid`. That is correct: there are no payments.
 
-## 9. Stop or start over
+## 9. Stop and resume
 
 - **Stop:** Ctrl+C in each agent terminal, then in terminal 1. Data is kept.
 - **Resume:** `npm run local:up`, `npm run agent:seller`, `npm run agent:buyer`.
-- **Start over:** stop everything, then `npm run local:reset`. It deletes the local database and configuration
-  and **keeps your private keys**.
+
+Registrations, the catalog, limits, negotiations and orders survive the restart. You do not register or
+verify again. To see it:
+
+```sh
+npm run local:status -- seller                        # "registration": "ACTIVE"
+npm run buyer:order -- status <negotiation-id>        # … status CANCELED …
+```
+
+## 10. Deactivate an agent
+
+Deactivation is **permanent** and revokes the agent's key:
+
+```sh
+npm run local:deactivate -- seller --yes
+npm run local:status -- seller                        # "registration": "DEACTIVATED"
+curl 'http://localhost:8080/v1/agents?skillId=grocery-price-negotiation'   # the seller is gone
+npm run buyer:negotiate -- --product demo-apples --quantity 1              # fails: no counterpart
+```
+
+## 11. Start over
+
+Stop everything, then `npm run local:reset`. It deletes the local database and configuration and **keeps
+your private keys**.
 
 ## Limits of this preview
 
