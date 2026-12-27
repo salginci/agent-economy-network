@@ -1,6 +1,6 @@
 # Implementation Plan: Multi-Capability Personal Assistant (Phase 1)
 
-**Branch**: none created (feature `008-multi-capability-assistant`) | **Date**: 2026-12-27 | **Spec**: [spec.md](spec.md)
+**Branch**: `feature/008-multi-capability-assistant` | **Date**: 2026-12-27 | **Spec**: [spec.md](spec.md)
 
 ## Summary
 

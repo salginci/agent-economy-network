@@ -1,12 +1,14 @@
 # Validation guide: Feature 008
 
-For after implementation. Nothing below exists yet.
+`scripts/assistant-check.sh` runs these steps.
 
 **Prerequisites:** those of [QUICKSTART.md](../../QUICKSTART.md).
 
 1. `npm run local:up`, and leave it running.
-2. Create three settings files (assistant 8094, shop 8095, purchaser 8096), each with its own owner
-   (`npm run -s local:owner -- <name>`), and give the shop and purchaser their items files.
+2. In `examples/personal-assistant`, create three settings files from `.env.example`: `.env` (assistant, port
+   8094), `data/shop/.env` (8095) and `data/purchaser/.env` (8096), each with its own owner
+   (`npm run -s local:owner -- <name>`). Add `AEN_ASSISTANT_ITEMS=../../items.shop.json` to the shop's and
+   `../../items.purchaser.json` to the purchaser's.
 3. For each: `register`, `serve`, `npm run local:dns -- <registration file>`, `verify`.
 4. **Scenario A:** assistant `buy -- --product laptop-new`. Expect an order placed at or below 1,300.00 USD.
 5. **Scenario B:** purchaser `buy -- --product laptop-old`. Expect the assistant's `serve` output to show an

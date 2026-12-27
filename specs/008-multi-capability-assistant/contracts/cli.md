@@ -1,7 +1,8 @@
 # Contract: assistant program
 
 `examples/personal-assistant`. Settings file as in the other examples (`AEN_AGENT_SETTINGS`), plus
-`AEN_ASSISTANT_ITEMS` (path of the items file; default `items.json` beside the program).
+`AEN_ASSISTANT_ITEMS` (path of the items file, from the environment or the settings file, relative to the settings file; default
+`items.json` beside the program).
 
 | Command | Behaviour | Exit |
 |---|---|---|
@@ -12,6 +13,9 @@
 Output lines name the Agent ID and key ID used, the role (`as buyer`, `as seller`), and start with
 `SIMULATED` where goods, payment or delivery are mentioned. A limit refusal names the item, price and limit.
 No key, credential or signature is printed.
+
+A seller that answers busy (HTTP 429 or 503) is sent the identical message again after one second, at most 5
+times (research.md R8).
 
 Note: the negotiation and order payloads carry `truthLabel: "LIVE"`, which labels the protocol exchange, not
 the goods. The output says so once.

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft, awaiting owner approval. Not implemented.
+**Status**: Approved 2026-12-27; implemented and tested locally; not merged.
 
 **Input**: Owner brief "AEN Phase 1: Generic Multi-Capability Personal Assistant" (2026-12-27); design input
 [FEATURE_GENERIC_MULTI_CAPABILITY_AGENT.md](../../docs/features/FEATURE_GENERIC_MULTI_CAPABILITY_AGENT.md);

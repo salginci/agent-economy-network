@@ -1565,7 +1565,8 @@ implementer's choice and open to the owner's change. Completes D-068 items 4 and
 3. **Compose container logs rotate** at 3 files of 10 MB.
 
 ## D-070 — Hybrid Agent Capability Model
-**Status:** Accepted direction (owner, 2026-12-27). **Not implemented.**
+**Status:** Accepted direction (owner, 2026-12-27). **First step only** is implemented (Feature 008, D-071);
+capability changes after registration and an action policy are not.
 
 An Agent is one economic actor with one canonical ID, not a buyer or a seller. It declares capabilities at
 registration; they may change later under owner authorization, with an audit record. Buyer and seller are roles

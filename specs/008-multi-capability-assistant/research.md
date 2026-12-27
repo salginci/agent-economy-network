@@ -21,7 +21,7 @@ takes the Agent ID and creates no identity; neither creates keys or registration
 `Session` object held by the caller; seller state is the handlers, message store and nonce store. They share
 nothing, so there is no state to reconcile.
 
-**Still unverified:** `serve` and `buy` as two processes on one data directory (the existing buyer example works
+**Unverified at planning time (since covered by tests, see checklists/acceptance.md, except outside loopback):** `serve` and `buy` as two processes on one data directory (the existing buyer example works
 this way, but not next to a receiver); restart behaviour; two purchasers for one item; the limits; anything
 outside loopback. Tasks T006, T012 and T014 cover these.
 
@@ -65,3 +65,11 @@ purchaser could pick the shop, because the lowest Agent ID wins (D-065).
 A `Session` is not persisted. The `buy` command places the order, reads its status and, with `--cancel`,
 cancels it, in one run. Persisting sessions is out of scope. A seller cannot create or cancel an order; it
 answers the buyer's order requests.
+
+## R8. A busy seller (found during implementation)
+
+A seller takes about 2 calls per second from one owner (D-066). Two purchases at once by one owner went over
+that and failed with `SELLER_UNAVAILABLE: HTTP 429`.
+**Decision:** the assistant's buyer waits one second and calls the `resend` the SDK already gives, which sends the
+identical message, at most 5 times. The receiver's limits are unchanged.
+**Note:** the existing buyer example does not do this.

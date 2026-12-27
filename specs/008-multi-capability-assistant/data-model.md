@@ -15,7 +15,7 @@ No Registry, database or protocol schema changes.
 
 Entries are `ForSaleItem` (`productId`, `name`, `unit`, `tag`, `listCents`, `floorCents`, `stock`) and
 `WantedItem` (`productId`, `tag`, `quantity`, `targetCents`, `maxCents`). Every field is required. `name` 1-200
-characters; `unit` 1-32; `tag` 1-64, lowercase; `stock` a non-negative integer.
+characters; `unit` 1-32; `tag` 1-64 lowercase letters, digits and hyphens; amounts at most 1,000,000,000,000 cents (the contract's bound); `stock` a non-negative integer.
 
 | Rule | Requirement |
 |---|---|
