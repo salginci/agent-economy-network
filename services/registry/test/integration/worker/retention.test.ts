@@ -62,6 +62,7 @@ describe('retention', () => {
       idempotencyRecords: 0,
       replaySecrets: 0,
       keyChallenges: 0,
+      domainChallenges: 0,
     });
   });
 
@@ -71,6 +72,80 @@ describe('retention', () => {
       idempotencyRecords: 2,
     });
     await runRetention(db.pool);
+  });
+});
+
+// An agent with a current challenge and older ones that were replaced.
+async function agentWithChallenges(invalidatedDaysAgo: readonly number[]) {
+  const agentId = randomUUID();
+  await db.pool.query(
+    `INSERT INTO agent (agent_id, owner_issuer, owner_subject, canonical_origin, origin_kind,
+       agent_card_url, status)
+     VALUES ($1, 'i', 's', 'https://a.example', 'PRODUCTION', 'https://a.example/card',
+       'PENDING_VERIFICATION')`,
+    [agentId],
+  );
+  const insert = async (state: string, days: number) => {
+    const challengeId = randomUUID();
+    await db.pool.query(
+      `INSERT INTO domain_challenge (challenge_id, agent_id, bound_origin, dns_record_name,
+         value_hash, issued_at, expires_at, state, invalidation_reason, invalidated_at, truth_label)
+       VALUES ($1, $2, 'https://a.example', '_aen.a.example', $3,
+         now() - make_interval(days => $5 + 1), now() - make_interval(days => $5), $4,
+         CASE WHEN $4 = 'INVALIDATED' THEN 'SUPERSEDED' END,
+         CASE WHEN $4 = 'INVALIDATED' THEN now() - make_interval(days => $5) END, 'SIMULATED')`,
+      [challengeId, agentId, Buffer.alloc(32), state, days],
+    );
+    return challengeId;
+  };
+  const old = [];
+  for (const days of invalidatedDaysAgo) old.push(await insert('INVALIDATED', days));
+  const current = await insert('INVALIDATED', 30);
+  await db.pool.query('UPDATE agent SET current_challenge_id = $2 WHERE agent_id = $1', [
+    agentId,
+    current,
+  ]);
+  return { agentId, old, current };
+}
+
+const challengesOf = async (agentId: string) =>
+  (
+    await db.pool.query<{ challenge_id: string }>(
+      'SELECT challenge_id FROM domain_challenge WHERE agent_id = $1',
+      [agentId],
+    )
+  ).rows.map((r) => r.challenge_id);
+
+describe('replaced domain challenges (D-069)', () => {
+  it('are removed after a week; the current one and recent ones stay', async () => {
+    const { agentId, old, current } = await agentWithChallenges([8, 6]);
+    expect(await runRetention(db.pool)).toMatchObject({ domainChallenges: 1 });
+    expect((await challengesOf(agentId)).sort()).toEqual([old[1], current].sort());
+  });
+
+  it('can be removed by the application role, keeping the attempt history', async () => {
+    const { agentId, old } = await agentWithChallenges([8]);
+    const attemptId = randomUUID();
+    await db.pool.query(
+      `INSERT INTO verification_attempt (attempt_id, agent_id, challenge_id, status, result_code,
+         finished_at, truth_label)
+       VALUES ($1, $2, $3, 'FAILED', 'DNS_TIMEOUT', now(), 'SIMULATED')`,
+      [attemptId, agentId, old[0]],
+    );
+    const pool = new pg.Pool({
+      connectionString: db.connectionUri,
+      options: '-c role=aen_registry_app',
+    });
+    try {
+      expect(await runRetention(pool)).toMatchObject({ domainChallenges: 1 });
+    } finally {
+      await pool.end();
+    }
+    const { rows } = await db.pool.query(
+      'SELECT challenge_id FROM verification_attempt WHERE attempt_id = $1',
+      [attemptId],
+    );
+    expect(rows).toEqual([{ challenge_id: null }]);
   });
 });
 

@@ -2,6 +2,11 @@
 # Run ./init.sh once, then: docker compose up -d --build --wait
 name: aen-hosting
 
+# Container logs are rotated, so they cannot fill the disk (D-069).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: '3' }
+
 x-registry-env: &registry-env
   AEN_ENVIRONMENT_PROFILE: production
   AEN_HTTP_HOST: 0.0.0.0
@@ -21,12 +26,14 @@ x-registry-env: &registry-env
   AEN_REGISTRY_PUBLIC_URL: ${AEN_REGISTRY_PUBLIC_URL:-https://registry.invalid}
 
 x-registry: &registry
+  logging: *logging
   image: ${AEN_IMAGE_PREFIX:-aen}/registry:local
   build: { context: ../.., dockerfile: hosting/Dockerfile, target: registry }
   environment: *registry-env
   init: true
 
 x-agent: &agent
+  logging: *logging
   init: true
   restart: unless-stopped
   depends_on:
@@ -36,6 +43,7 @@ x-agent: &agent
 services:
   postgres:
     image: postgres:18.7
+    logging: *logging
     restart: unless-stopped
     environment:
       POSTGRES_DB: aen_registry
@@ -63,6 +71,7 @@ services:
   # Creates or updates the application login after the migrations have created its role.
   grant:
     image: postgres:18.7
+    logging: *logging
     restart: 'no'
     environment:
       PGHOST: postgres
@@ -131,6 +140,7 @@ services:
   proxy:
     profiles: [tls]
     image: caddy:2.11.4-alpine
+    logging: *logging
     restart: unless-stopped
     environment:
       REGISTRY_HOST: ${REGISTRY_HOST:-registry.localhost}

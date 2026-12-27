@@ -38,6 +38,8 @@ password and the replay-secret key in it belong to that data.
 Networks: `database` is internal and holds PostgreSQL, the migration and the two Registry processes. The
 agents are on `frontend` only and cannot reach the database.
 
+Container logs are rotated: three files of 10 MB per container.
+
 Data: volumes `registry-db` (PostgreSQL), `market-data` and `personal-data` (one SQLite file per Agent ID,
 in `/data`), and `proxy-data` (certificates). Compose prefixes them with `aen-hosting_`.
 

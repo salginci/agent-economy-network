@@ -266,4 +266,5 @@ production deployment method.
   old clients only.
 - `AEN_AUTH_MOCK_PRINCIPAL_ENABLED` works only with a loopback `AEN_HTTP_HOST`.
 - `AEN_TRUSTED_PROXIES` (default empty) names the proxies whose `X-Forwarded-For` is believed.
-- The worker removes expired temporary records; run it.
+- The worker removes expired temporary records, and domain challenges a week after they were replaced;
+  run it. An agent's current challenge and all audit history are kept (D-068, D-069).

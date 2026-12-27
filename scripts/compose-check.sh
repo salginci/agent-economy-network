@@ -19,6 +19,9 @@ sql() { compose exec -T postgres psql -U aen -d aen_registry -Atc "$1"; }
 
 ./init.sh
 compose up -d --build --wait
+for id in $(compose ps -q); do
+  test "$(docker inspect -f '{{index .HostConfig.LogConfig.Config "max-size"}}' "$id")" = 10m
+done
 test "$(sql "select rolsuper from pg_roles where rolname='aen_app'")" = f
 test "$(sql "select distinct usename from pg_stat_activity where application_name like 'aen%'")" = aen_app
 sql "insert into rate_limit_bucket values ('kept', now(), 1), ('expired', now() - interval '3 days', 1)" >/dev/null
