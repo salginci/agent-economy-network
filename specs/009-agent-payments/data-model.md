@@ -40,6 +40,8 @@ to edit their files; a payment already recorded keeps the address it was signed 
 | `orderExpiresAt` | `placedAt + 15 minutes` |
 | `validAfter`, `validBefore` | Authorization lifetime; `validBefore` equals `orderExpiresAt` |
 | `authorization` | The signed payload. Sensitive: owner-only file, never logged, removed once final |
+| `facilitatorReason` | Seller only: the facilitator's short reason code for a refusal or an uncertain outcome. Never its free text, a signature or a payload. Not evidence; not sent to the buyer |
+| `verificationPendingSince` | Set while chain checks fail or are incomplete; shown as `VERIFICATION_PENDING`. Held; not a state and not "unpaid" |
 | `state`, `reason` | Below |
 | `evidence` | `transaction`, `blockNumber`, `blockHash`, `confirmations`, `verifiedAt`, `truthLabel` |
 | `createdAt`, `updatedAt` | — |
@@ -53,11 +55,16 @@ to edit their files; a payment already recorded keeps the address it was signed 
 | `AUTHORIZED` | Recorded, then signed | Yes |
 | `SUBMITTED` | Handed to the seller (buyer) or to the facilitator (seller) | Yes |
 | `UNKNOWN` | A transfer may or may not exist | Yes |
-| `FAILED` | A transaction reverted; the same authorization may be sent again while valid | Yes |
+| `FAILED` | Proven not to have moved anything: refused before broadcast (`FACILITATOR_REFUSED`), not given to the facilitator (`TOKEN_UNVERIFIED`, `WINDOW_CLOSED`) or reverted (`REVERTED`). The same authorization may be sent again while valid. The buyer is told `FACILITATOR_REFUSED` for all but a revert: the message contract is unchanged | Yes |
 | `SETTLED` | Verified on chain. Final | Yes, for 24 hours from verification |
 | `EXPIRED` | A confirmed block is at or past `validBefore` and the nonce is unused. Final for the order | No |
 
 One record and one authorization per order. There is no transition from any state to a new authorization.
+
+**One unresolved purchase per seller and product (buyer).** While a record with the same `sellerAgentId` and
+`productId` is `AUTHORIZED`, `SUBMITTED`, `UNKNOWN` or `FAILED`, the buyer places no other order for that pair,
+and the reservation transaction refuses a second signature (`REFUSED`, reason `PAYMENT_UNRESOLVED`). `SETTLED`
+and `EXPIRED` lift it; both need chain proof. It applies within one payment database.
 
 ### Allowed transitions
 

@@ -12,11 +12,12 @@ import {
 import { atomicFromCents, usdText } from './amounts.js';
 import { assertSigningWindow, orderNonce, validBeforeOf } from './authorization.js';
 import type { ChainReader } from './chain.js';
-import { orderResource, reconcileWithChain } from './reconcile.js';
-import { PaymentError, assertNetwork } from './network.js';
+import { orderResource, pendingText, reconcileWithChain } from './reconcile.js';
+import { PaymentError, assertNetwork, chainText, explorerUrl, modeOf } from './network.js';
 import { checkSpend, reserve, type Decision } from './policy.js';
 import type { PaymentSigner } from './signer.js';
 import type { PaymentRecord, PaymentStore } from './store.js';
+import { assertVerifiedToken } from './token.js';
 import { OUTSTANDING } from './states.js';
 
 export interface OrderToPay {
@@ -86,12 +87,15 @@ export function createBuyerPayments(deps: BuyerPaymentsDeps) {
   const describe = (r: PaymentRecord): string => {
     const amount = usdText(r.amountCents);
     const until = new Date(r.validBefore * 1000).toISOString();
-    if (r.state === 'SETTLED')
-      return `paid ${amount} on ${r.truthLabel === 'LIVE' ? 'testnet' : 'the SIMULATED chain'}, transaction ${r.evidence?.transaction}. Not delivered`;
+    if (r.state === 'SETTLED') {
+      const transaction = r.evidence?.transaction as string;
+      const link = explorerUrl(r.truthLabel, transaction);
+      return `paid ${amount} on ${chainText(r.truthLabel)}, transaction ${transaction}${link ? ` ${link}` : ''}. Not delivered`;
+    }
     if (r.state === 'EXPIRED') return `not paid: the authorization can no longer transfer anything`;
     if (r.state === 'REFUSED') return `not paid, nothing signed: ${r.reason}`;
     if (r.state === 'REQUIRED') return `not paid, nothing signed`;
-    return `${amount} not confirmed (${r.state}). It stays counted, and the authorization is usable until ${until}; canceling the order does not revoke it`;
+    return `${amount} not confirmed (${r.state}). It stays counted, and the authorization is usable until ${until}; canceling the order does not revoke it.${pendingText(r)}`;
   };
   const done = (orderId: string, extra?: string): PayResult => {
     const record = get(orderId);
@@ -101,18 +105,31 @@ export function createBuyerPayments(deps: BuyerPaymentsDeps) {
     };
   };
 
+  /** `complete` is false when the chain could not be read or searched to the end. */
   const check = async (orderId: string) => {
-    await reconcileWithChain(store, chain, 'buyer', orderId, now).catch(() => undefined);
-    return get(orderId);
+    let complete = true;
+    await reconcileWithChain(store, chain, 'buyer', orderId, now).catch(() => {
+      complete = false;
+    });
+    return { record: get(orderId), complete };
   };
+
+  /** Why nothing may be signed or sent now, or undefined. Asked immediately before either (FR-029). */
+  const tokenProblem = (): Promise<string | undefined> =>
+    assertVerifiedToken(chain, deps.truthLabel).then(
+      () => undefined,
+      (error: unknown) => (error as Error).message,
+    );
 
   /** Sends the one stored payload if the chain and the seller allow it, then waits a bounded time. */
   async function follow(orderId: string): Promise<PayResult> {
     const ref = refOf(get(orderId));
     const deadline = now() + POLL_FOR_MS;
     let note: string | undefined;
+    /** Chain checks in a row that could not finish: each one doubles the pause, within the same deadline. */
+    let misses = 0;
     for (let first = true; ; first = false) {
-      const record = await check(orderId);
+      const { record, complete } = await check(orderId);
       if (!OUTSTANDING.includes(record.state)) return done(orderId);
       let answer: PaymentResponsePayload;
       try {
@@ -120,10 +137,14 @@ export function createBuyerPayments(deps: BuyerPaymentsDeps) {
         // The same stored payload, only when the seller does not hold it or proved it moved nothing.
         if (
           first &&
+          // Nothing is submitted while the chain cannot be checked.
+          complete &&
           record.authorization !== undefined &&
           (answer.result === 'NONE' || answer.result === 'FAILED') &&
           now() < (record.validBefore - 30) * 1000
         ) {
+          const problem = await tokenProblem();
+          if (problem !== undefined) return done(orderId, `Not sent: ${problem}`);
           if (record.state === 'AUTHORIZED' || record.state === 'FAILED')
             store.move('buyer', orderId, 'SUBMITTED');
           answer = await send(ref, {
@@ -147,9 +168,10 @@ export function createBuyerPayments(deps: BuyerPaymentsDeps) {
         return done(orderId, `the seller reports ${answer.reason}`);
       }
       const after = await check(orderId);
-      if (!OUTSTANDING.includes(after.state)) return done(orderId);
+      if (!OUTSTANDING.includes(after.record.state)) return done(orderId);
       if (now() >= deadline || answer.result === 'NONE') return done(orderId, note);
-      await sleep(POLL_MS);
+      misses = after.complete ? 0 : misses + 1;
+      await sleep(POLL_MS * Math.min(2 ** misses, 16));
     }
   }
 
@@ -208,13 +230,12 @@ export function createBuyerPayments(deps: BuyerPaymentsDeps) {
       sellerAgentId: order.sellerAgentId,
       orderId: order.orderId,
     });
-    const decision = reserve(
-      store,
-      deps.policyFile,
-      order.orderId,
-      { payer, nonce },
-      await balance(),
-    );
+    const held = await balance();
+    // The last thing awaited before signing: a failure here reserves and signs nothing.
+    const problem = await tokenProblem();
+    if (problem !== undefined)
+      return { record: get(order.orderId), message: `not paid, nothing signed: ${problem}` };
+    const decision = reserve(store, deps.policyFile, order.orderId, { payer, nonce }, held);
     if (!decision.ok)
       return {
         record: get(order.orderId),
@@ -243,6 +264,7 @@ export function createBuyerPayments(deps: BuyerPaymentsDeps) {
 
   return {
     pay,
+    mode: modeOf(deps.truthLabel),
 
     /** Before placing an order: may this seller be paid this much now (FR-026)? Reserves nothing. */
     async precheck(sellerAgentId: string, amountCents: number): Promise<Decision> {

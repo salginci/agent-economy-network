@@ -222,6 +222,9 @@ payment tests.
 - **Cancelling an order does not revoke a signed authorization.** It stays usable until it expires, at most 15
   minutes after the order. AEN sends no on-chain revocation.
 - After an unknown outcome the seller never submits again. When the authorization expires, buy with a new order.
+- Until a payment is proven settled or expired, the buyer orders nothing more of that product from that seller.
+- Before signing or submitting, an agent checks that the token is still the reviewed code, and refuses otherwise.
+  This cannot see an upgrade made after the check.
 - An unpaid order expires after 15 minutes. `order-v1` still says `Not paid` for a paid order; the payment
   record is the status. Paid never means delivered.
 - `npm run payments -- resume` finishes what a restart or a lost answer left open.
@@ -230,9 +233,14 @@ payment tests.
 
 `AEN_PAYMENT_MODE=testnet` uses Base Sepolia through public `https` endpoints (for example
 `https://sepolia.base.org` and `https://x402.org/facilitator`). Its test USDC has no intended real value; this is
-not mainnet support. The buyer's owner creates a wallet with `npm run payments -- create-wallet`, funds it by
-hand with at most 20 test USDC, and runs `scripts/payment-preflight.sh`, which reads and checks but signs
-nothing. The key file is unencrypted: use it for nothing else.
+not mainnet support. The buyer's owner creates a wallet with
+`npm run payments -- create-wallet --approve-wallet`, funds it by hand with at most 20 test USDC, and runs
+`scripts/payment-preflight.sh`, which reads and checks but signs nothing. The key file is unencrypted: use it for
+nothing else.
+
+On testnet, `register`, `create-wallet`, `buy`, a buyer's `payments -- resume` and a paid seller's `serve` do
+nothing without their own `--approve-…` flag: see the
+[testnet runbook](../../specs/009-agent-payments/testnet-runbook.md#approval-flags).
 
 ## Demo limits
 

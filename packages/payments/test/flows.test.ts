@@ -2,9 +2,13 @@
 // T012 and T013: the two flows against the fake chain. SIMULATED; no network beyond loopback.
 import type { PaymentBuyerPayload, PaymentPayload } from '@aen/agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PAYEE, SELLER, BUYER, address } from './helpers.js';
-import { createBuyerPayments } from '../src/buyerPayments.js';
+import { PAYEE, SELLER, BUYER, address, newPayment, tempDir } from './helpers.js';
+import { createBuyerPayments, type PayResult } from '../src/buyerPayments.js';
 import { rpcChain } from '../src/chain.js';
+import { x402Facilitator } from '../src/facilitator.js';
+import { createSellerPayments } from '../src/sellerPayments.js';
+import { openPaymentStore, type PaymentRecord } from '../src/store.js';
+import path from 'node:path';
 import { world, type World } from './world.js';
 
 let current: World | undefined;
@@ -283,5 +287,78 @@ describe('the limit after an abandoned payment', () => {
     w.pass(920);
     w.restartBuyer();
     await expect(w.buyer.precheck(SELLER, 100)).resolves.toEqual({ ok: true });
+  });
+});
+
+describe('what the owner is shown', () => {
+  it('keeps the facilitator refusal reason on the record and audit trail, without the payload', async () => {
+    const w = await start();
+    w.fake.control.verifyInvalid = true;
+    w.fake.control.verifyReason = 'invalid_exact_evm_signature';
+    const order = w.order();
+    await w.buyer.pay(order);
+    await w.seller.idle();
+    const record = w.sellerStore().get('seller', order.orderId) as PaymentRecord;
+    expect(record).toMatchObject({
+      state: 'FAILED',
+      reason: 'FACILITATOR_REFUSED',
+      facilitatorReason: 'invalid_exact_evm_signature',
+    });
+    expect(w.seller.describe(record)).toContain('facilitator: invalid_exact_evm_signature');
+    const events = w.sellerStore().events(order.orderId);
+    expect(events.at(-1)).toMatchObject({ facilitatorReason: 'invalid_exact_evm_signature' });
+    expect(JSON.stringify(events)).not.toContain(record.authorization?.payload.signature);
+  });
+
+  it('names the chain and mode, with an explorer link for testnet only', async () => {
+    const w = await start();
+    const order = w.order();
+    await w.buyer.pay(order);
+    const simulated = w.buyer.status()[0] as PayResult;
+    expect(w.buyer.mode).toBe('SIMULATED');
+    expect(simulated.message).toContain('SIMULATED chain (stand-in for eip155:84532)');
+    expect(simulated.message).not.toContain('basescan');
+
+    // A testnet record written by hand: nothing is signed or sent for it.
+    const transaction = `0x${'c'.repeat(64)}`;
+    const store = openPaymentStore(path.join(tempDir(), 'live.sqlite'));
+    for (const role of ['buyer', 'seller'] as const) {
+      const { orderId } = store.create(newPayment({ role, truthLabel: 'LIVE' }));
+      if (role === 'buyer') store.move(role, orderId, 'AUTHORIZED');
+      store.move(role, orderId, 'SUBMITTED');
+      store.move(role, orderId, 'SETTLED', {
+        evidence: {
+          transaction,
+          blockNumber: '1',
+          blockHash: '0x0',
+          confirmations: '25',
+          verifiedAt: new Date().toISOString(),
+          truthLabel: 'LIVE',
+        },
+      });
+    }
+    const unused = { chain: rpcChain(w.fake.url), store, truthLabel: 'LIVE' } as const;
+    const buyer = createBuyerPayments({
+      ...unused,
+      signer: w.signer,
+      send: () => Promise.reject(new Error('not used')),
+      policyFile: w.policyFile,
+      buyerAgentId: BUYER,
+    });
+    const seller = createSellerPayments({
+      ...unused,
+      facilitator: x402Facilitator(w.fake.url),
+      payTo: PAYEE,
+      agentId: SELLER,
+    });
+    const [mine] = buyer.status() as [PayResult];
+    const [theirs] = seller.status() as [PaymentRecord];
+    for (const line of [mine.message, seller.describe(theirs)]) {
+      expect(line).toContain('TESTNET');
+      expect(line).toContain('eip155:84532');
+      expect(line).toContain(`https://sepolia.basescan.org/tx/${transaction}`);
+      expect(line).not.toContain('SIMULATED');
+    }
+    expect([buyer.mode, seller.mode]).toEqual(['TESTNET', 'TESTNET']);
   });
 });

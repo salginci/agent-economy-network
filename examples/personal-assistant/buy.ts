@@ -2,7 +2,7 @@
 // The agent as buyer: find a seller, bargain within the owner's limit, order, report and optionally
 // cancel. Every commitment is checked against the limit immediately before it is sent.
 import { BuyerError, type Buyer, type OrderResponsePayload, type Session } from '@aen/agent-sdk';
-import type { BuyerPayments } from '@aen/payments';
+import { pendingText, type BuyerPayments, type PaymentRecord } from '@aen/payments';
 import type { WantedItem } from './items.js';
 import { buyerMayPay, buyerStep, usdText } from './limits.js';
 
@@ -13,7 +13,12 @@ export interface Purchase {
   readonly cancel: boolean;
   readonly say: (line: string) => void;
   /** Present when the owner configured payments and this seller takes them (Feature 009). */
-  readonly payments?: Pick<BuyerPayments, 'precheck' | 'pay'>;
+  readonly payments?: Pick<BuyerPayments, 'precheck' | 'pay' | 'mode'>;
+  /** Present for a buyer that pays: an unresolved payment for this seller and product forbids ordering. */
+  readonly unresolved?: {
+    readonly mode: BuyerPayments['mode'];
+    readonly find: (sellerAgentId: string, productId: string) => Promise<PaymentRecord | undefined>;
+  };
   /** How long to wait when the seller is busy; a test passes its own. */
   readonly pause?: () => Promise<void>;
 }
@@ -39,8 +44,11 @@ export async function purchase({
   say: out,
   pause = oneSecond,
   payments,
+  unresolved,
 }: Purchase): Promise<void> {
   const say = (line: string) => out(`SIMULATED as buyer: ${line}`);
+  // Payment lines carry the payment's own mode: a testnet payment is never shown as simulated.
+  const sayPayment = (line: string) => out(`${payments?.mode} as buyer: ${line}`);
   const overLimit = (cents: number) =>
     say(
       `${item.productId}: price ${usdText(cents)} is over your maximum ${usdText(item.maxCents)}; nothing was bought`,
@@ -63,6 +71,13 @@ export async function purchase({
       }
     }
   }
+
+  // Before anything is asked of the seller, also for a run that would only cancel.
+  const held = await unresolved?.find(sellerAgentId, item.productId);
+  if (held !== undefined)
+    return out(
+      `${unresolved?.mode} as buyer: no order placed: the payment for order ${held.orderId} (${item.productId}, this seller) is not resolved: ${held.state}${pendingText(held)}. Buying it again could pay twice. See: npm run payments -- status`,
+    );
 
   let session: Session = await patiently(() =>
     buyer.quote({ sellerAgentId, productId: item.productId, quantity: item.quantity }),
@@ -96,7 +111,8 @@ export async function purchase({
   // Before holding the seller's stock: would the payment be allowed at all (FR-026)?
   if (payments !== undefined && !cancel) {
     const decision = await payments.precheck(sellerAgentId, agreed.totalPrice.amountCents);
-    if (!decision.ok) return say(`no order placed: paying would be refused (${decision.detail})`);
+    if (!decision.ok)
+      return sayPayment(`no order placed: paying would be refused (${decision.detail})`);
   }
 
   let placed: OrderResponsePayload;
@@ -142,9 +158,9 @@ export async function purchase({
         placedAt: order.placedAt,
         amountCents: order.totalPrice.amountCents,
       });
-      say(`payment: ${result.message}`);
+      sayPayment(`payment: ${result.message}`);
     } catch (error) {
-      say(
+      sayPayment(
         `payment not completed: ${error instanceof Error ? error.message : 'unknown error'}. See: npm run payments -- status`,
       );
       throw error;

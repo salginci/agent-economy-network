@@ -2,7 +2,7 @@
 // The chain reader port and its JSON-RPC implementation (Feature 009 T010). Every failure throws: an error is
 // never a negative answer. A wrong chain is refused before anything is read.
 import { decodeFunctionResult, encodeFunctionData, parseAbi, toEventSelector } from 'viem';
-import { postJson } from './endpoint.js';
+import { HttpError, postJson } from './endpoint.js';
 import { CHAIN_ID, PaymentError, USDC_ADDRESS, sameAddress } from './network.js';
 
 const ABI = parseAbi([
@@ -19,6 +19,9 @@ export const CANCELED_TOPIC = toEventSelector('AuthorizationCanceled(address,byt
 /** An address as an indexed event topic. */
 export const addressTopic = (address: string): string =>
   `0x${address.slice(2).toLowerCase().padStart(64, '0')}`;
+
+/** The widest log search: what the public Base Sepolia RPC accepts (observed 2026-12-27). */
+export const MAX_LOG_BLOCKS = 200n;
 
 export interface Block {
   readonly number: bigint;
@@ -43,10 +46,14 @@ export interface ChainReader {
   head(): Promise<Block>;
   block(number: bigint): Promise<Block>;
   receipt(transaction: string): Promise<Receipt | undefined>;
-  /** USDC logs with these topics, in a range of at most 1,900 blocks. */
+  /** USDC logs with these topics, in a range of at most MAX_LOG_BLOCKS blocks, both ends included. */
   logs(topics: readonly string[], fromBlock: bigint, toBlock: bigint): Promise<readonly Log[]>;
   authorizationUsed(payer: string, nonce: string, atBlock: bigint): Promise<boolean>;
   balanceOf(account: string): Promise<bigint>;
+  /** For the token check: read now, never remembered. */
+  chainId(): Promise<bigint>;
+  codeAt(address: string): Promise<string>;
+  storageAt(address: string, slot: string): Promise<string>;
   /** What the token says about itself, for the preflight check. */
   token(): Promise<{ name: string; version: string; decimals: number }>;
 }
@@ -59,15 +66,32 @@ interface RawLog {
 }
 const hex = (n: bigint) => `0x${n.toString(16)}`;
 
-export function rpcChain(url: string, timeoutMs = 3000): ChainReader {
+/** A rate-limited request (HTTP 429) is tried again this many times, waiting longer each time. */
+export const RATE_LIMIT_RETRIES = 3;
+/** A server asking for a longer pause than this is not waited for: the caller tries again later. */
+const MAX_PAUSE_MS = 5000;
+
+export function rpcChain(
+  url: string,
+  timeoutMs = 3000,
+  sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+): ChainReader {
   let id = 0;
   let checked = false;
+  async function request(method: string, params: unknown[]): Promise<unknown> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await postJson(url, { jsonrpc: '2.0', id: ++id, method, params }, timeoutMs);
+      } catch (error) {
+        if (!(error instanceof HttpError) || error.status !== 429) throw error;
+        const pause = error.retryAfterMs ?? 500 * 2 ** attempt;
+        if (attempt === RATE_LIMIT_RETRIES || pause > MAX_PAUSE_MS) throw error;
+        await sleep(pause);
+      }
+    }
+  }
   async function rpc(method: string, params: unknown[]): Promise<unknown> {
-    const answer = (await postJson(
-      url,
-      { jsonrpc: '2.0', id: ++id, method, params },
-      timeoutMs,
-    )) as { result?: unknown; error?: unknown };
+    const answer = (await request(method, params)) as { result?: unknown; error?: unknown };
     if (answer.error !== undefined || answer.result === undefined)
       throw new PaymentError('RPC_ERROR', `${method} failed`);
     return answer.result;
@@ -93,6 +117,10 @@ export function rpcChain(url: string, timeoutMs = 3000): ChainReader {
     (await call('eth_call', [{ to: USDC_ADDRESS, data }, atBlock])) as `0x${string}`;
 
   return {
+    chainId: async () => BigInt((await rpc('eth_chainId', [])) as string),
+    codeAt: async (address) => (await call('eth_getCode', [address, 'latest'])) as string,
+    storageAt: async (address, slot) =>
+      (await call('eth_getStorageAt', [address, slot, 'latest'])) as string,
     async token() {
       const ask = async <T>(functionName: 'name' | 'version' | 'decimals') =>
         decodeFunctionResult({

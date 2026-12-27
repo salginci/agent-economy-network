@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // T005: every refusal happens before anything is signed.
 import { writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkSpend, reserve } from '../src/policy.js';
@@ -20,7 +21,8 @@ function setup(overrides: Record<string, unknown> = {}) {
   const check = (change: Partial<typeof request> = {}, ...balance: [(bigint | undefined)?]) =>
     checkSpend(store, policy, { ...request, ...change }, balance.length ? balance[0] : BALANCE);
   const buy = (amountCents: number) => {
-    const { orderId } = store.create(newPayment({ amountCents }));
+    // Another product each time: these tests are about amounts, not about buying the same thing twice.
+    const { orderId } = store.create(newPayment({ amountCents, productId: randomUUID() }));
     return { orderId, decision: reserve(store, policy, orderId, signing, BALANCE) };
   };
   return { dir, clock, store, policy, check, buy };
@@ -90,6 +92,23 @@ describe('policy', () => {
     s.clock.ms += 1;
     // The outstanding one still counts however old it is.
     expect(s.store.countedCents()).toBe(500);
+  });
+
+  it('reserves again for the same product only from another seller, until the first is resolved', () => {
+    const other = '01900000-0000-7000-8000-0000000000ff';
+    const s = setup({
+      payees: [SELLER, other].map((agentId) => ({ agentId, address: PAYEE, label: 'x' })),
+    });
+    const buy = (sellerAgentId: string) => {
+      const { orderId } = s.store.create(newPayment({ amountCents: 100, sellerAgentId }));
+      return { orderId, result: reason(reserve(s.store, s.policy, orderId, signing, BALANCE)) };
+    };
+    const first = buy(SELLER);
+    expect(first.result).toBe('OK');
+    expect(buy(SELLER).result).toBe('PAYMENT_UNRESOLVED');
+    expect(buy(other).result).toBe('OK');
+    s.store.move('buyer', first.orderId, 'EXPIRED');
+    expect(buy(SELLER).result).toBe('OK');
   });
 
   it('reserves at most once for an order', () => {

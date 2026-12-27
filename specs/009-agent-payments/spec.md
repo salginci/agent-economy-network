@@ -75,7 +75,8 @@ checked the chain.
 
 Insufficient balance; authorization expires before submission; transaction reverts; transaction stays
 pending; two concurrent purchases that together exceed the daily limit; the same signed payment sent twice;
-cancellation requested while a payment is outstanding; seller restart after settlement; wrong chain
+cancellation requested while a payment is outstanding; buying the same product again while a payment is
+unresolved; the token replaced between two payments; seller restart after settlement; wrong chain
 configured; unreadable or missing policy (refuse); settlement after the buyer gave up waiting.
 
 ## Requirements *(mandatory)*
@@ -125,6 +126,18 @@ configured; unreadable or missing policy (refuse); settlement after the buyer ga
   signature, the buyer does not sign again. A seller submits a held authorization again only when it knows no
   transfer resulted (refused before broadcast, or a reverted transaction seen on chain); while the outcome is
   unknown it only reads the chain, until a conclusive result or expiry; after expiry a new order is needed.
+
+- **FR-028**: While a previous authorization for the same seller Agent ID and product is still usable, or its
+  outcome is unresolved, the buyer MUST NOT place another order for that pair, and MUST NOT sign for one. Other
+  products and other sellers stay available. Only chain evidence at the depth of FR-025 lifts it: the payment is
+  settled, or the authorization can no longer transfer (a confirmed block at or past `validBefore` with the
+  nonce unused, or the nonce canceled or spent elsewhere). A failed or incomplete read lifts nothing. The rule
+  MUST survive restarts. It applies within the buyer's own payment records.
+- **FR-029**: Immediately before signing, before the buyer sends an authorization, and before the seller gives one
+  to the facilitator, the agent MUST read the chain ID, the token proxy, its implementation address and the
+  deployed code hashes and compare them with the reviewed values ([USDC verification](usdc-verification.md)). If
+  any read fails or any value differs, it MUST NOT sign or send, and MUST NOT create another authorization to
+  recover. This shows what was deployed when it was read; the token can still be upgraded afterwards.
 
 **Verification**
 

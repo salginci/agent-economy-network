@@ -27,6 +27,18 @@ export function checkEndpoint(url: string, mode: PaymentTruthLabel): string {
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
+export class HttpError extends PaymentError {
+  public constructor(
+    public readonly status: number,
+    /** The parsed body, if it was JSON. Untrusted. */
+    public readonly body: unknown,
+    /** The server's Retry-After, when it gave one in seconds. */
+    public readonly retryAfterMs?: number,
+  ) {
+    super('HTTP_ERROR', `HTTP ${status}`);
+  }
+}
+
 /** One JSON request with a time limit, a size limit and no redirects. The URL may hold a key: never log it. */
 async function requestJson(url: string, init: RequestInit, timeoutMs: number): Promise<unknown> {
   const response = await fetch(url, {
@@ -34,7 +46,6 @@ async function requestJson(url: string, init: RequestInit, timeoutMs: number): P
     redirect: 'error',
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!response.ok) throw new PaymentError('HTTP_ERROR', `HTTP ${response.status}`);
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body ?? []) {
@@ -42,7 +53,22 @@ async function requestJson(url: string, init: RequestInit, timeoutMs: number): P
     if (size > MAX_RESPONSE_BYTES) throw new PaymentError('RESPONSE_TOO_LARGE');
     chunks.push(chunk);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+  const text = Buffer.concat(chunks).toString('utf8');
+  if (!response.ok) {
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = undefined;
+    }
+    const wait = response.headers.get('retry-after');
+    throw new HttpError(
+      response.status,
+      body,
+      wait !== null && /^\d+$/.test(wait) ? Number(wait) * 1000 : undefined,
+    );
+  }
+  return JSON.parse(text) as unknown;
 }
 
 export const postJson = (url: string, body: unknown, timeoutMs: number): Promise<unknown> =>

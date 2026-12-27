@@ -2,6 +2,8 @@
 // Reconciliation, shared by both flows: how a record is brought into line with the chain (T017).
 import type { PaymentPayload } from '@aen/agent-sdk';
 import { atomicFromCents } from './amounts.js';
+import { PaymentError } from './network.js';
+import { unresolvedPayments } from './policy.js';
 import type { ChainReader } from './chain.js';
 import type { PaymentRecord, PaymentStore } from './store.js';
 import { OUTSTANDING } from './states.js';
@@ -23,7 +25,7 @@ export function findingFor(chain: ChainReader, r: PaymentRecord): Promise<Findin
 
 /**
  * Reads the chain for one outstanding record and applies only what it proves. Throws when the chain cannot
- * be read, leaving everything held.
+ * be read, or when the search is incomplete (VERIFICATION_PENDING), leaving everything held.
  */
 export async function reconcileWithChain(
   store: PaymentStore,
@@ -35,12 +37,25 @@ export async function reconcileWithChain(
   const before = store.get(role, orderId);
   if (before === undefined || !OUTSTANDING.includes(before.state) || before.nonce === undefined)
     return before;
-  const finding = await findingFor(chain, before);
-  const reverted =
-    finding.status === 'OPEN' &&
-    before.state !== 'FAILED' &&
-    before.claimedTransaction !== undefined &&
-    (await revertedAtDepth(chain, before.claimedTransaction));
+  let finding: Finding;
+  let reverted: boolean;
+  try {
+    finding = await findingFor(chain, before);
+    if (finding.status === 'UNKNOWN')
+      throw new PaymentError(
+        'VERIFICATION_PENDING',
+        `order ${orderId}: the chain search is incomplete; still held, which does not mean unpaid`,
+      );
+    reverted =
+      finding.status === 'OPEN' &&
+      before.state !== 'FAILED' &&
+      before.claimedTransaction !== undefined &&
+      (await revertedAtDepth(chain, before.claimedTransaction));
+  } catch (error) {
+    store.setVerificationPending(role, orderId, true);
+    throw error;
+  }
+  store.setVerificationPending(role, orderId, false);
 
   return store.transaction(() => {
     // Read again: something else may have finished this record while the chain was being read.
@@ -79,3 +94,25 @@ export async function reconcileWithChain(
 
 export const signedNonce = (payload: PaymentPayload): string =>
   payload.payload.authorization.nonce.toLowerCase();
+
+/** For the owner: shown with a payment whose chain check has not finished. */
+export const pendingText = (r: PaymentRecord): string =>
+  r.verificationPendingSince === undefined
+    ? ''
+    : ` VERIFICATION_PENDING since ${r.verificationPendingSince}: held, which does not mean unpaid`;
+
+/**
+ * Asked before ordering: the earlier payment that still forbids buying this product from this seller, if any.
+ * It reads the chain for each first, and signs and sends nothing. A read that fails leaves it forbidding.
+ */
+export async function unresolvedPurchase(
+  store: PaymentStore,
+  chain: ChainReader,
+  sellerAgentId: string,
+  productId: string,
+  now: () => number = Date.now,
+): Promise<PaymentRecord | undefined> {
+  for (const r of unresolvedPayments(store, sellerAgentId, productId))
+    await reconcileWithChain(store, chain, 'buyer', r.orderId, now).catch(() => undefined);
+  return unresolvedPayments(store, sellerAgentId, productId)[0];
+}

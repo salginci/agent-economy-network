@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // T017: both sides converge after any interruption, and nothing uncertain is ever submitted again. SIMULATED.
+import type { PaymentRecord } from '../src/store.js';
+import { MAX_AUTOMATIC_CHECKS } from '../src/sellerPayments.js';
 import type { PaymentPayload } from '@aen/agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import { world, type World } from './world.js';
@@ -67,6 +69,101 @@ describe('a lost answer or a restart', () => {
     await settleDown(w);
     expect(states(w, order.orderId)).toEqual(['SETTLED', 'SETTLED']);
     expect(w.fake.control.submissions).toHaveLength(1);
+  });
+});
+
+describe('a late check', () => {
+  it('settles both records when first looked at long after the log limit', async () => {
+    const w = await start();
+    const order = w.order();
+    w.fake.control.settleFaults.push('pending');
+    await w.buyer.pay(order);
+    w.fake.mine();
+    // Thousands of fake blocks later, after restarts on both sides.
+    w.pass(850);
+    w.restartBuyer();
+    w.restartSeller();
+    await settleDown(w);
+    expect(states(w, order.orderId)).toEqual(['SETTLED', 'SETTLED']);
+    for (const [from, to] of w.fake.control.logQueries)
+      expect(to - from + 1n).toBeLessThanOrEqual(200n);
+    expect(w.fake.control.logQueries.length).toBeGreaterThan(2);
+  });
+});
+
+describe('a search that stays incomplete', () => {
+  it('is retried ever more slowly, then stops, with everything still held', async () => {
+    const w = await start();
+    const order = w.order();
+    w.fake.control.settleFaults.push('pending');
+    await w.buyer.pay(order);
+    w.fake.mine();
+    w.fake.control.hideLogs = true;
+    w.pass(2000);
+    w.restartSeller();
+    w.fake.control.stateReads.length = 0;
+    const attempts: number[] = [];
+    // A timer every five seconds for an hour and a half.
+    for (let tick = 0; tick < 1080; tick++) {
+      const before = w.fake.control.logQueries.length;
+      await w.seller.reconcileAll();
+      expect(await w.seller.release(order.orderId)).toBe(false);
+      if (w.fake.control.logQueries.length > before) attempts.push(w.clock.ms);
+      w.clock.ms += 5000;
+    }
+    expect(attempts).toHaveLength(MAX_AUTOMATIC_CHECKS);
+    const gaps = attempts.slice(1).map((at, i) => at - (attempts[i] as number));
+    expect(gaps).toEqual([...gaps].sort((a, b) => a - b));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(5 * 60_000);
+    // Held, not "not paid": no release, no cancellation, no second signature.
+    expect(states(w, order.orderId)[1]).not.toBe('EXPIRED');
+    expect(w.seller.cancelOrder(order.orderId)).toBe(false);
+    await w.buyer.resume();
+    expect(states(w, order.orderId)[0]).not.toBe('EXPIRED');
+    expect(w.signatures.count).toBe(1);
+    // The owner can see which payment needs attention, on both sides.
+    const [mine] = w.buyer.status();
+    const [theirs] = w.seller.status() as [PaymentRecord];
+    for (const line of [mine?.message ?? '', w.seller.describe(theirs)]) {
+      expect(line).toContain('VERIFICATION_PENDING since');
+      expect(line).toContain('does not mean unpaid');
+    }
+    expect(w.seller.describe(theirs)).toContain(order.orderId);
+
+    // A restart, or `payments resume`, looks again.
+    w.fake.control.hideLogs = false;
+    w.restartSeller();
+    await settleDown(w);
+    expect(states(w, order.orderId)).toEqual(['SETTLED', 'SETTLED']);
+    expect(w.seller.describe(w.seller.status()[0] as PaymentRecord)).not.toContain('PENDING');
+  });
+
+  it('submits nothing while the chain cannot be checked', async () => {
+    const w = await start();
+    const order = w.order();
+    w.faults.SUBMIT_PAYMENT = ['lose-request'];
+    await w.buyer.pay(order);
+    const submissions = () => w.sent.filter((s) => s.type === 'SUBMIT_PAYMENT').length;
+    expect(submissions()).toBe(1);
+    w.fake.control.rpcDown = true;
+    await w.buyer.resume();
+    expect(submissions()).toBe(1);
+    w.fake.control.rpcDown = false;
+    await w.buyer.resume();
+    expect(submissions()).toBe(2);
+    expect(w.signatures.count).toBe(1);
+  });
+
+  it('tells the buyer it is pending, and slows the buyer down', async () => {
+    const w = await start();
+    const order = w.order();
+    w.fake.control.hideLogs = true;
+    const result = await w.buyer.pay(order);
+    expect(result.message).toContain('VERIFICATION_PENDING');
+    expect(result.message).not.toContain('not paid:');
+    // One minute of waiting: far fewer than one search a second.
+    expect(w.sent.filter((s) => s.type === 'GET_PAYMENT').length).toBeLessThan(15);
+    expect(w.signatures.count).toBe(1);
   });
 });
 
@@ -211,6 +308,9 @@ describe('release of an unpaid order', () => {
     w.fake.control.rpcDown = true;
     await expect(w.seller.release(order.orderId)).resolves.toBe(false);
     w.fake.control.rpcDown = false;
+    // Not asked again at once: a failed read is retried after a pause.
+    await expect(w.seller.release(order.orderId)).resolves.toBe(false);
+    w.pass(5);
     await expect(w.seller.release(order.orderId)).resolves.toBe(true);
     await expect(w.seller.release(order.orderId)).resolves.toBe(false);
   });

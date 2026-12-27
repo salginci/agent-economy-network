@@ -18,8 +18,10 @@ here proves a working integration.
 | Facilitator API | `POST /verify`, `POST /settle` with `{x402Version, paymentPayload, paymentRequirements}`. A lost or timed-out settle is indeterminate; `settlement_pending` returns a transaction hash | source: [client](https://raw.githubusercontent.com/x402-foundation/x402/main/typescript/packages/core/src/http/httpFacilitatorClient.ts) |
 | Finality | Inclusion about 200 ms (reorg "near 0%"), L1 batch about 2 min (no reorg ever reported), L1 finality about 20 min. `safe` and `finalized` tags exist; observed lag about 80 s and 20 min | [finality](https://docs.base.org/specifications/transactions/transaction-finality), [RPC](https://docs.base.org/base-chain/api-reference/rpc-overview), chain |
 | Block time | 200 ms on Base Sepolia since 2026-10-21 | [Denim](https://docs.base.org/upgrades/denim/overview.md) |
-| Public RPC | Rate limited, best effort; keep `eth_getLogs` under 2,000 blocks (about 400 s), less than one payment window | [eth_getLogs](https://docs.base.org/base-chain/api-reference/ethereum-json-rpc-api/eth_getLogs) |
+| Public RPC | Rate limited, best effort. **Correction (observed 2026-12-27):** `sepolia.base.org` refuses an `eth_getLogs` range over about 200 blocks (HTTP 413, "limited to a 200 range"), not 2,000. The verifier queries at most 200 blocks at a time, and locates a later event by historical `authorizationState` reads (2026-12-27). That needs old state, which this endpoint served 500,000 blocks back; it publishes no promise to | [eth_getLogs](https://docs.base.org/base-chain/api-reference/ethereum-json-rpc-api/eth_getLogs) |
 | Library versions | `viem` 2.58.15 latest; `@x402/evm` 2.35.0. Neither declares a Node engine; Node 26 is **unverified** until Phase 1 | [npm viem](https://registry.npmjs.org/viem/latest) |
+
+The deployed token was checked against published source: [USDC verification](usdc-verification.md).
 
 ## Not verifiable without a testnet payment
 

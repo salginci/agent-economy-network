@@ -1,6 +1,6 @@
 # Tasks: Agent-to-Agent Payments
 
-**Input**: [spec](spec.md), [plan](plan.md), [data model](data-model.md), [contract](contracts/payment-extension.md), [lifecycle](payment-lifecycle.md). T001 to T020 are done (2026-12-27); T021 is not started. Size: S, M, L. Tests are written with each task and must fail first where they cover a refusal or a race.
+**Input**: [spec](spec.md), [plan](plan.md), [data model](data-model.md), [contract](contracts/payment-extension.md), [lifecycle](payment-lifecycle.md). T001 to T020, T022 and T023 are done (2026-12-27); T021 is not started. Size: S, M, L. Tests are written with each task and must fail first where they cover a refusal or a race.
 
 ## Phase 1: Setup
 
@@ -86,7 +86,7 @@
   - **Objective**: The only source of `SETTLED` and of "unusable". **Traces**: FR-012, FR-013, FR-014, FR-025
   - **Files**: `packages/payments/src/{chain,verify}.ts`
   - **Depends on**: T002, T009
-  - **Accept when**: Requires both logs from USDC at 25 blocks' depth; reads the nonce at that block; a used nonce with no transfer found is unknown, a canceled one unusable; finds a transaction by nonce with chunks ≤ 1,900 blocks; "unusable" only from a confirmed block ≥ `validBefore` with nonce unused or canceled; an RPC error is never a negative answer
+  - **Accept when**: Requires both logs from USDC at 25 blocks' depth; reads the nonce at that block; a used nonce with no transfer found is unknown, a canceled one unusable; finds a transaction by nonce with log queries ≤ 200 blocks (the first range, then the one block found by halving on `authorizationState`); "unusable" only from a confirmed block ≥ `validBefore` with nonce unused or canceled; an RPC error is never a negative answer
   - **Tests**: Against the fake: each mismatched field, shallow block, chunk boundaries, RPC failure, wrong chain
   - **External access**: None
 
@@ -180,10 +180,26 @@
   - **Tests**: Against the fake; one read-only run against public endpoints
   - **External access**: Read-only testnet
 
+- [X] T022 Refuse a second purchase while a payment is unresolved (S)
+  - **Objective**: No double payment by buying again. **Traces**: FR-028
+  - **Files**: `packages/payments/src/{policy,reconcile}.ts`, `examples/personal-assistant/{agent,buy}.ts`
+  - **Depends on**: T017
+  - **Accept when**: Same pair refused and never signed twice; other products and sellers allowed; lifted only by chain proof; holds after a restart
+  - **Tests**: `duplicatePurchase.test.ts`, `policy.test.ts`, `payment.test.ts`
+  - **External access**: None
+
+- [X] T023 Check the token before signing or submitting (M)
+  - **Objective**: Fail closed if the token is not the reviewed code. **Traces**: FR-029
+  - **Files**: `packages/payments/src/{token,chain,buyerPayments,sellerPayments}.ts`, `examples/personal-assistant/{payments,facilitatorProbe,testnetCheck}.ts`
+  - **Depends on**: T020
+  - **Accept when**: A changed address or code, another chain or a failed read leads to no signature and no facilitator call, on buy, resume and serve
+  - **Tests**: `tokenGuard.test.ts`, end-to-end `payment.test.ts`, against the fake chain
+  - **External access**: None
+
 - [ ] T021 [US1] Run the testnet demonstration (**M3**) (S)
   - **Objective**: Real test-USDC evidence. **Traces**: AC-01 to AC-07
   - **Files**: `specs/009-agent-payments/checklists/acceptance.md`
-  - **Depends on**: T020 and **explicit owner approval**
+  - **Depends on**: T020, T022, T023 and **explicit owner approval**
   - **Accept when**: Owner creates and funds the wallet (≤ 20 USDC) by hand; facilitator accepts nonce and lifetime; transaction verified by both; hashes and labels recorded; on refusal, stop and report
   - **Tests**: Manual, not in CI
   - **External access**: **Testnet, faucet, facilitator**

@@ -8,7 +8,15 @@ import { decodeFunctionData, encodeFunctionResult, parseAbi, recoverTypedDataAdd
 import type { PaymentPayload, PaymentRequirements, TransferAuthorization } from '@aen/agent-sdk';
 import { typedData } from '../authorization.js';
 import { CANCELED_TOPIC, TRANSFER_TOPIC, USED_TOPIC, addressTopic, type Log } from '../chain.js';
-import { CHAIN_ID, NETWORK, USDC_ADDRESS, USDC_DOMAIN, sameAddress } from '../network.js';
+import {
+  CHAIN_ID,
+  NETWORK,
+  USDC_ADDRESS,
+  USDC_DOMAIN,
+  VERIFIED_TOKEN,
+  sameAddress,
+} from '../network.js';
+import { STAND_IN_CODE } from '../token.js';
 
 const ABI = parseAbi([
   'function balanceOf(address account) view returns (uint256)',
@@ -33,6 +41,9 @@ export type SettleFault =
   | 'lie'
   /** Claims failure without any transaction. */
   | 'error';
+
+/** The public RPC's limit, enforced here on its own so that an oversized query fails a test. */
+const LOG_RANGE_LIMIT = 200n;
 
 export interface FakeChainOptions {
   readonly now?: () => number;
@@ -67,9 +78,33 @@ export async function startFakeChain(options: FakeChainOptions = {}) {
   const control = {
     settleFaults: [] as SettleFault[],
     verifyInvalid: false,
+    verifyReason: 'refused',
+    /** Every log query received, as [from, to]. */
+    logQueries: [] as [bigint, bigint][],
+    /** Answer log queries with nothing, as an incomplete endpoint would. */
+    hideLogs: false,
+    /** Fail the log query with this number (1 is the next one), once. */
+    failLogQuery: 0,
+    /** When set, state older than this many blocks is not served, as on a node without history. */
+    historyBlocks: undefined as bigint | undefined,
+    /** Answer this many of the next requests with HTTP 429. */
+    rateLimited: 0,
+    /** Every state read at a block number. */
+    stateReads: [] as bigint[],
     rpcDown: false,
     facilitatorDown: false,
     chainId: CHAIN_ID,
+    /** What the proxy points to, and the stand-in code at each address: change them to "upgrade" the token. */
+    implementation: VERIFIED_TOKEN.implementation as string,
+    code: {
+      [USDC_ADDRESS.toLowerCase()]: STAND_IN_CODE.proxy as string,
+      [VERIFIED_TOKEN.implementation]: STAND_IN_CODE.implementation as string,
+      [VERIFIED_TOKEN.library]: STAND_IN_CODE.library as string,
+    } as Record<string, string>,
+    /** RPC methods that fail while listed, for example `eth_getCode`. */
+    failMethods: [] as string[],
+    /** `/verify` and `/settle` requests received. */
+    facilitatorCalls: 0,
     /** Every `/settle` request received, by nonce. */
     submissions: [] as string[],
     transfers: [] as { from: string; to: string; value: bigint; transaction: string }[],
@@ -143,6 +178,10 @@ export async function startFakeChain(options: FakeChainOptions = {}) {
 
   function rpc(method: string, params: unknown[]): unknown {
     const at = (tag: unknown) => (tag === 'latest' ? headNumber() : BigInt(tag as string));
+    if (control.failMethods.includes(method)) throw new Error('failed');
+    if (method === 'eth_getCode') return control.code[(params[0] as string).toLowerCase()] ?? '0x';
+    if (method === 'eth_getStorageAt')
+      return `0x${control.implementation.slice(2).padStart(64, '0')}`;
     if (method === 'eth_chainId') return `0x${control.chainId.toString(16)}`;
     if (method === 'eth_getBlockByNumber') return rpcBlock(at(params[0]));
     if (method === 'eth_getTransactionReceipt') {
@@ -160,7 +199,10 @@ export async function startFakeChain(options: FakeChainOptions = {}) {
       const filter = params[0] as { topics: string[]; fromBlock: string; toBlock: string };
       const from = BigInt(filter.fromBlock);
       const to = BigInt(filter.toBlock);
-      if (to - from >= 2000n) throw new Error('range too large');
+      control.logQueries.push([from, to]);
+      if (to - from + 1n > LOG_RANGE_LIMIT) throw new RangeError('eth_getLogs range too large');
+      if (control.failLogQuery > 0 && --control.failLogQuery === 0) throw new Error('failed');
+      if (control.hideLogs) return [];
       return [...transactions.values()]
         .filter((tx) => tx.block >= from && tx.block <= to)
         .flatMap((tx) => tx.logs)
@@ -169,6 +211,11 @@ export async function startFakeChain(options: FakeChainOptions = {}) {
         );
     }
     if (method === 'eth_call') {
+      if (
+        control.historyBlocks !== undefined &&
+        at(params[1]) < headNumber() - control.historyBlocks
+      )
+        throw new Error('missing historical state');
       const call = decodeFunctionData({
         abi: ABI,
         data: (params[0] as { data: `0x${string}` }).data,
@@ -194,6 +241,7 @@ export async function startFakeChain(options: FakeChainOptions = {}) {
       if (call.functionName === 'decimals')
         return encodeFunctionResult({ abi: ABI, functionName: 'decimals', result: 6 });
       const usedAt = consumed.get(keyOf(call.args[0], call.args[1]));
+      control.stateReads.push(at(params[1]));
       return encodeFunctionResult({
         abi: ABI,
         functionName: 'authorizationState',
@@ -216,7 +264,7 @@ export async function startFakeChain(options: FakeChainOptions = {}) {
       r.amount !== a.value;
     const reason = mismatch ? 'invalid_requirements' : await invalidReason(a, signature);
     if (path === '/verify') {
-      const bad = control.verifyInvalid ? 'refused' : reason;
+      const bad = control.verifyInvalid ? control.verifyReason : reason;
       return bad === null ? { isValid: true } : { isValid: false, invalidReason: bad };
     }
     control.submissions.push(a.nonce);
@@ -252,15 +300,22 @@ export async function startFakeChain(options: FakeChainOptions = {}) {
       void (async () => {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         if (request.url === '/verify' || request.url === '/settle') {
+          control.facilitatorCalls++;
           if (control.facilitatorDown) return reply(503, {});
           const answer = await facilitator(request.url, body);
           return answer === 'silent' ? request.socket.destroy() : reply(200, answer);
         }
         if (control.rpcDown) return reply(503, {});
+        if (control.rateLimited > 0) {
+          control.rateLimited--;
+          return reply(429, {});
+        }
         try {
           reply(200, { jsonrpc: '2.0', id: body.id, result: rpc(body.method, body.params) });
-        } catch {
-          reply(200, { jsonrpc: '2.0', id: body.id, error: { code: -32000 } });
+        } catch (error) {
+          // As the public RPC does for a range over its limit.
+          const status = error instanceof RangeError ? 413 : 200;
+          reply(status, { jsonrpc: '2.0', id: body.id, error: { code: -32000 } });
         }
       })().catch(() => response.destroy());
     });

@@ -16,13 +16,16 @@ describe('a signed agent pays another', () => {
     expect(result.output).toContain(`seller ${w.sellerId} selected`);
     const [, orderId, price] =
       /order PLACED (\S+): sticker-pack at ([\d.]+) USD/.exec(result.output) ?? [];
-    const transaction = /payment: paid [\d.]+ USDC on the SIMULATED chain, transaction (0x\w{64})/
-      .exec(result.output)
-      ?.at(1);
+    const transaction =
+      /SIMULATED as buyer: payment: paid [\d.]+ USDC on the SIMULATED chain \(stand-in for eip155:84532\), transaction (0x\w{64})\. Not delivered/
+        .exec(result.output)
+        ?.at(1);
     expect(transaction, result.output).toBeDefined();
     expect(result.output).toContain('order notice (order contract v1, not the payment status)');
     expect(result.output).toContain('Not delivered');
     expect(result.output).not.toContain('LIVE');
+    expect(result.output).not.toContain('TESTNET');
+    expect(result.output).not.toContain('basescan');
 
     const cents = Math.round(Number(price) * 100);
     const mine = w.store('buyer').get('buyer', orderId as string);
@@ -45,6 +48,23 @@ describe('a signed agent pays another', () => {
       expect(events.at(-1)?.type).toBe('PAYMENT_SETTLED');
       for (const event of events)
         expect(event).toMatchObject({ orderId, negotiationId: mine?.negotiationId });
+    }
+  });
+
+  it('FR-029 (SIMULATED): signs and submits nothing once the token is not the reviewed code', async () => {
+    const { implementation } = w.chain.control;
+    const transfers = w.chain.control.transfers.length;
+    const calls = w.chain.control.facilitatorCalls;
+    w.chain.control.implementation = `0x${'9'.repeat(40)}`;
+    try {
+      const result = await w.buy('buyer');
+      expect(result.output).toContain(
+        'payment: not paid, nothing signed: the USDC contract is not the reviewed one (implementation)',
+      );
+      expect(w.chain.control.facilitatorCalls).toBe(calls);
+      expect(w.chain.control.transfers).toHaveLength(transfers);
+    } finally {
+      w.chain.control.implementation = implementation;
     }
   });
 });

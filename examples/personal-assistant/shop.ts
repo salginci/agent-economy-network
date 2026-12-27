@@ -311,7 +311,9 @@ export function createShop(options: ShopOptions): Shop {
         if (n.order.status === 'CANCELED') return respond('ALREADY_CANCELED', { order: n.order });
         // A held payment may still settle, so the order stays (FR-016).
         if (payments !== undefined && !payments.cancelOrder(n.order.orderId)) {
-          say(`cancel refused for ${n.order.orderId}: a payment is held`);
+          options.say(
+            `${payments.mode} as seller: cancel refused for ${n.order.orderId}: a payment is held`,
+          );
           throw rpcErrors.unsupported();
         }
         const canceled = close(n);

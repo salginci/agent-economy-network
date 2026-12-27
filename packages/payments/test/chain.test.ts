@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // T009 to T011: the real RPC and facilitator adapters against the loopback fake. SIMULATED throughout.
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { PaymentPayload, PaymentRequirements } from '@aen/agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import { orderNonce } from '../src/authorization.js';
@@ -122,7 +123,7 @@ describe('verification', () => {
   it('enforces the strict time window', async () => {
     const s = await setup(60);
     s.blocks(60 * 5);
-    await expect(s.submit()).resolves.toEqual({ kind: 'NOT_SUBMITTED' });
+    await expect(s.submit()).resolves.toEqual({ kind: 'NOT_SUBMITTED', reason: 'invalid_time' });
   });
 
   it('proves a revert only at depth', async () => {
@@ -150,9 +151,9 @@ describe('facilitator client', () => {
   it('knows nothing was submitted only when settle was never called', async () => {
     const s = await setup();
     s.fake.control.verifyInvalid = true;
-    await expect(s.submit()).resolves.toEqual({ kind: 'NOT_SUBMITTED' });
+    await expect(s.submit()).resolves.toEqual({ kind: 'NOT_SUBMITTED', reason: 'refused' });
     s.fake.control.facilitatorDown = true;
-    await expect(s.submit()).resolves.toEqual({ kind: 'NOT_SUBMITTED' });
+    await expect(s.submit()).resolves.toEqual({ kind: 'NOT_SUBMITTED', reason: 'HTTP_503' });
     expect(s.fake.control.submissions).toHaveLength(0);
   });
 
@@ -211,5 +212,47 @@ describe('facilitator request', () => {
         'scheme',
       ]);
     }
+  });
+});
+
+describe('facilitator reason', () => {
+  it('keeps a short code and nothing that could carry the signed payload', async () => {
+    const s = await setup();
+    s.fake.control.verifyInvalid = true;
+    for (const [sent, kept] of [
+      ['invalid_exact_evm_signature', 'invalid_exact_evm_signature'],
+      [s.payload.payload.signature, 'NO_REASON_GIVEN'],
+      [s.payload.payload.signature.slice(2, 70), 'NO_REASON_GIVEN'],
+      [JSON.stringify(s.payload), 'NO_REASON_GIVEN'],
+    ] as const) {
+      s.fake.control.verifyReason = sent;
+      await expect(s.submit()).resolves.toEqual({ kind: 'NOT_SUBMITTED', reason: kept });
+    }
+  });
+
+  it('reads the reason from an HTTP error answer, at verify and at settle', async () => {
+    const s = await setup();
+    let failing = '/verify';
+    const server = createServer((request, response) => {
+      request.resume();
+      request.on('end', () => {
+        if (request.url !== failing) return void response.end('{"isValid":true}');
+        response
+          .writeHead(400)
+          .end(JSON.stringify({ invalidReason: 'bad_nonce', errorReason: 'settle_broke' }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const client = x402Facilitator(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    await expect(client.submit(s.payload, s.requirements)).resolves.toEqual({
+      kind: 'NOT_SUBMITTED',
+      reason: 'bad_nonce',
+    });
+    failing = '/settle';
+    await expect(client.submit(s.payload, s.requirements)).resolves.toEqual({
+      kind: 'UNKNOWN',
+      reason: 'settle_broke',
+    });
+    server.close();
   });
 });

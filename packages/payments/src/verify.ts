@@ -8,10 +8,9 @@ import {
   addressTopic,
   type ChainReader,
   type Log,
+  MAX_LOG_BLOCKS,
 } from './chain.js';
 import { CONFIRMATION_DEPTH, USDC_ADDRESS, sameAddress } from './network.js';
-
-const CHUNK = 1900n;
 
 export interface Expected {
   readonly payer: string;
@@ -48,31 +47,74 @@ export async function inspect(chain: ChainReader, expected: Expected): Promise<F
     return expired ? { status: 'UNUSABLE' } : { status: 'OPEN' };
 
   const key = [addressTopic(expected.payer), expected.nonce];
-  for (let from = BigInt(expected.fromBlock); from <= depth; from += CHUNK) {
-    const to = from + CHUNK - 1n < depth ? from + CHUNK - 1n : depth;
-    const [used] = await chain.logs([USED_TOPIC, ...key], from, to);
-    if (used !== undefined) {
-      const receipt = await chain.receipt(used.transactionHash);
-      if (receipt === undefined || receipt.blockNumber > depth) return { status: 'UNKNOWN' };
-      if (receipt.success && receipt.logs.some((log) => isTransfer(log, expected)))
+  const start = BigInt(expected.fromBlock);
+  const last = start + MAX_LOG_BLOCKS - 1n;
+  // A payment normally lands in the first range, which needs no historical state.
+  const early = await eventIn(start, last < depth ? last : depth);
+  if (early !== undefined || last >= depth) return early ?? { status: 'UNKNOWN' };
+
+  // Otherwise find the one block in which the nonce became used. A used nonce stays used, so halving the range
+  // finds it in a number of reads that grows with the logarithm of its length, however late this check is.
+  let low = last + 1n;
+  let high = depth;
+  while (low < high) {
+    const middle = (low + high) / 2n;
+    if (await chain.authorizationUsed(expected.payer, expected.nonce, middle)) high = middle;
+    else low = middle + 1n;
+  }
+  // No event in that block means the endpoint's answers do not agree: that proves nothing.
+  return (await eventIn(low, low)) ?? { status: 'UNKNOWN' };
+
+  /**
+   * What the use or revocation logged in these blocks proves; undefined if neither was logged there. A log
+   * search only says where to look: the transaction's own receipt, on the current chain and at depth, must show
+   * the event before anything is concluded from it.
+   */
+  async function eventIn(from: bigint, to: bigint): Promise<Finding | undefined> {
+    if (from > to) return undefined;
+    for (const topic of [USED_TOPIC, CANCELED_TOPIC]) {
+      const [found] = await chain.logs([topic, ...key], from, to);
+      if (found === undefined) continue;
+      const receipt = await chain.receipt(found.transactionHash);
+      if (
+        receipt === undefined ||
+        !receipt.success ||
+        receipt.blockNumber < from ||
+        receipt.blockNumber > to ||
+        !receipt.logs.some((log) => isNonceEvent(log, topic, expected)) ||
+        (await chain.block(receipt.blockNumber)).hash !== receipt.blockHash
+      )
+        return { status: 'UNKNOWN' };
+      if (topic === CANCELED_TOPIC)
+        return expired ? { status: 'UNUSABLE', reason: 'CANCELED_ON_CHAIN' } : { status: 'OPEN' };
+      if (receipt.logs.some((log) => isTransfer(log, expected)))
         return {
           status: 'SETTLED',
-          transaction: used.transactionHash,
+          transaction: found.transactionHash,
           blockNumber: receipt.blockNumber,
           blockHash: receipt.blockHash,
           confirmations: head.number - receipt.blockNumber,
         };
-      // The nonce went on a different transfer: it did not pay this order.
+      // The nonce went on a different transfer of the payer's: it did not pay this order. With no transfer of
+      // theirs at all the answer is incomplete, since the token never uses a nonce without one.
+      if (!receipt.logs.some((log) => isTransferFrom(log, expected.payer)))
+        return { status: 'UNKNOWN' };
       return expired ? { status: 'UNUSABLE' } : { status: 'OPEN' };
     }
-    const [canceled] = await chain.logs([CANCELED_TOPIC, ...key], from, to);
-    if (canceled !== undefined)
-      return expired ? { status: 'UNUSABLE', reason: 'CANCELED_ON_CHAIN' } : { status: 'OPEN' };
-    // Nothing can have been used after expiry: there is no need to search further.
-    if ((await chain.block(to)).timestamp >= BigInt(expected.validBefore)) break;
+    return undefined;
   }
-  return { status: 'UNKNOWN' };
 }
+
+const isNonceEvent = (log: Log, topic: string, expected: Expected): boolean =>
+  sameAddress(log.address, USDC_ADDRESS) &&
+  log.topics[0] === topic &&
+  log.topics[1]?.toLowerCase() === addressTopic(expected.payer) &&
+  log.topics[2]?.toLowerCase() === expected.nonce.toLowerCase();
+
+const isTransferFrom = (log: Log, payer: string): boolean =>
+  sameAddress(log.address, USDC_ADDRESS) &&
+  log.topics[0] === TRANSFER_TOPIC &&
+  log.topics[1] === addressTopic(payer);
 
 const isTransfer = (log: Log, expected: Expected): boolean =>
   sameAddress(log.address, USDC_ADDRESS) &&

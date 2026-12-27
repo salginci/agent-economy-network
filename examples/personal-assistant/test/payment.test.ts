@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The assistant with payments on (Feature 009 T014, T016), against the loopback fake chain. SIMULATED.
+import type { PaymentRecord } from '@aen/payments';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { startFakeChain, type FakeChain } from '@aen/payments/fake/chainServer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { purchase, type Purchase } from '../buy.js';
 import type { ForSaleItem } from '../items.js';
-import { checkDemoPrices, paymentSettings, preflight } from '../payments.js';
+import { serveBanner, checkDemoPrices, paymentSettings, preflight } from '../payments.js';
 import { createShop, MAX_NEGOTIATIONS_PER_BUYER, type Shop } from '../shop.js';
 
 const item: ForSaleItem = {
@@ -185,7 +186,8 @@ describe('the purchase with payments on', () => {
     });
     return { buyer, text: lines.join('\n') };
   }
-  const paying = (ok: boolean) => ({
+  const paying = (ok: boolean, mode: 'TESTNET' | 'SIMULATED' = 'SIMULATED') => ({
+    mode,
     precheck: vi.fn(async () =>
       ok ? { ok: true as const } : { ok: false as const, reason: 'X', detail: 'not allowed' },
     ),
@@ -208,6 +210,35 @@ describe('the purchase with payments on', () => {
     );
     expect(text).toContain('order notice (order contract v1, not the payment status): Not paid.');
     expect(text).toContain('payment: paid 3.00 USDC');
+  });
+
+  it('labels testnet payment lines TESTNET, never SIMULATED', async () => {
+    for (const ok of [true, false]) {
+      const { text } = await buy(paying(ok, 'TESTNET'));
+      const lines = text.split('\n').filter((l) => /payment:|paying would/.test(l));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^TESTNET as buyer: /);
+    }
+  });
+
+  it('asks the seller nothing while an earlier payment for the product is unresolved', async () => {
+    for (const cancel of [false, true]) {
+      const lines: string[] = [];
+      const quote = vi.fn();
+      const find = vi.fn(async () => ({ orderId: 'o1', state: 'SUBMITTED' }) as PaymentRecord);
+      await purchase({
+        buyer: { quote } as unknown as Parameters<typeof purchase>[0]['buyer'],
+        sellerAgentId: 's',
+        item: { productId: 'sticker-pack' } as Parameters<typeof purchase>[0]['item'],
+        cancel,
+        say: (line) => lines.push(line),
+        unresolved: { mode: 'TESTNET', find },
+      });
+      expect(find).toHaveBeenCalledWith('s', 'sticker-pack');
+      expect(quote).not.toHaveBeenCalled();
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^TESTNET as buyer: no order placed: .*order o1.*could pay twice/);
+    }
   });
 
   it('does not pay an order it is about to cancel', async () => {
@@ -275,5 +306,44 @@ describe('AC-05: preflight', () => {
     const result = await run();
     expect(result.ok).toBe(false);
     expect(result.text).toContain('not Base Sepolia');
+  });
+});
+
+describe('the serve banner', () => {
+  const banner = (mode: string | undefined, role: 'buyer' | 'seller') => {
+    const endpoint = mode === 'testnet' ? 'https://example.test' : 'http://127.0.0.1:1';
+    const env: Record<string, string | undefined> = {
+      AEN_PAYMENT_MODE: mode,
+      AEN_PAYMENT_RPC_URL: endpoint,
+      ...(role === 'buyer'
+        ? { AEN_PAYMENT_POLICY: 'payment-policy.json' }
+        : {
+            AEN_PAYMENT_ADDRESS: `0x${'1'.repeat(40)}`,
+            AEN_PAYMENT_FACILITATOR_URL: endpoint,
+          }),
+    };
+    return serveBanner(
+      paymentSettings((name) => env[name], '/tmp'),
+      role === 'seller',
+    );
+  };
+
+  for (const role of ['buyer', 'seller'] as const) {
+    it(`names testnet payment for a testnet ${role}`, () => {
+      const text = banner('testnet', role);
+      expect(text).toContain('Payment: Base Sepolia TESTNET');
+      expect(text).toContain('SIMULATED goods and delivery.');
+      expect(text).not.toMatch(/SIMULATED[^.]*payment/i);
+      expect(text).not.toContain('SIMULATED local chain');
+    });
+    it(`names simulated payment for a simulated ${role}`, () => {
+      const text = banner('simulated', role);
+      expect(text).toContain('Payment: SIMULATED local chain');
+      expect(text).not.toContain('TESTNET');
+    });
+  }
+
+  it('claims no testnet when payments are off', () => {
+    expect(banner(undefined, 'buyer')).toContain('SIMULATED goods, payment and delivery');
   });
 });

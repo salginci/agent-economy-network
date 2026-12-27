@@ -12,7 +12,8 @@ import {
   usdText,
 } from './amounts.js';
 import { NETWORK, PaymentError, USDC_ADDRESS, sameAddress } from './network.js';
-import type { PaymentStore } from './store.js';
+import { OUTSTANDING } from './states.js';
+import type { PaymentRecord, PaymentStore } from './store.js';
 
 export interface Payee {
   readonly agentId: string;
@@ -132,6 +133,25 @@ export function checkSpend(
 }
 
 /**
+ * This buyer's payments to this seller for this product whose outcome is not yet proven: a signed
+ * authorization may still transfer, so buying the same again could pay twice. Proven means settled, or unable
+ * ever to transfer (expired), both read from the chain; refused means nothing was signed.
+ */
+export const unresolvedPayments = (
+  store: PaymentStore,
+  sellerAgentId: string,
+  productId: string,
+): PaymentRecord[] =>
+  store
+    .list('buyer')
+    .filter(
+      (r) =>
+        r.sellerAgentId === sellerAgentId &&
+        r.productId === productId &&
+        OUTSTANDING.includes(r.state),
+    );
+
+/**
  * The check against the final terms and the reservation, in one transaction, so that concurrent purchases
  * cannot pass the limit together (FR-009). Leaves the record AUTHORIZED, not yet signed, or REFUSED.
  */
@@ -146,7 +166,13 @@ export function reserve(
     const record = store.get('buyer', orderId);
     if (record === undefined || record.state !== 'REQUIRED')
       return refuse('NOT_PAYABLE', 'this order is not awaiting a payment');
-    const decision = checkSpend(store, policyFile, record, balance);
+    const decision =
+      unresolvedPayments(store, record.sellerAgentId, record.productId).length > 0
+        ? refuse(
+            'PAYMENT_UNRESOLVED',
+            'an earlier payment to this seller for this product is not resolved',
+          )
+        : checkSpend(store, policyFile, record, balance);
     if (decision.ok) store.move('buyer', orderId, 'AUTHORIZED', signing);
     else store.move('buyer', orderId, 'REFUSED', { reason: decision.reason });
     return decision;

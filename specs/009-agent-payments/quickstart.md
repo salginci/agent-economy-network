@@ -11,6 +11,6 @@ Results are recorded in [acceptance](checklists/acceptance.md). Everything but t
 | Lost answer, killed buyer | `paymentFailures.test.ts`, `recovery.test.ts` | Same authorization, one transfer |
 | Unpaid order, cancel race | `personal-assistant/test/payment.test.ts`, `recovery.test.ts` | Stock returned once, only when nothing can settle |
 | Read-only testnet checks | `scripts/payment-preflight.sh` | All `ok`; signs nothing |
-| Testnet payment | T021, only after explicit approval | **Not run** |
+| Testnet payment | [testnet runbook](testnet-runbook.md), only after explicit approval | **Not run** |
 
 Criteria: [spec](spec.md). Messages: [contract](contracts/payment-extension.md).

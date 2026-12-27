@@ -16,10 +16,11 @@ import {
   selectSeller,
   serveAgent,
 } from '@aen/agent-sdk';
-import { createKeyFile } from '@aen/payments';
+import { createKeyFile, modeOf, rpcChain, unresolvedPurchase } from '@aen/payments';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs, parseEnv } from 'node:util';
+import { APPROVAL_FLAGS, missingApproval } from './approvals.js';
 import { purchase } from './buy.js';
 import { buildAssistantCard } from './card.js';
 import { loadItems } from './items.js';
@@ -31,6 +32,7 @@ import {
   paymentStore,
   preflight,
   sellerPayments,
+  serveBanner,
   walletKeyFile,
   type PaymentSettings,
 } from './payments.js';
@@ -113,11 +115,7 @@ async function serve(home: Home): Promise<void> {
     card,
     ...(seller === undefined ? {} : { seller }),
   });
-  say(
-    paid === undefined
-      ? 'SIMULATED goods, payment and delivery. "LIVE" in protocol messages describes the exchange only.'
-      : `SIMULATED goods and delivery. Payment: ${paid.truthLabel === 'LIVE' ? 'Base Sepolia TESTNET USDC, no real value' : 'SIMULATED local chain'}. Not mainnet.`,
-  );
+  say(serveBanner(config, paid !== undefined));
   // Payments left unfinished by an earlier run, then due orders, every few seconds.
   const tick = async () => {
     await sales?.reconcileAll();
@@ -137,7 +135,12 @@ async function serve(home: Home): Promise<void> {
 async function buy(home: Home, args: string[]): Promise<void> {
   const { values } = parseArgs({
     args,
-    options: { product: { type: 'string' }, cancel: { type: 'boolean', default: false } },
+    options: {
+      product: { type: 'string' },
+      cancel: { type: 'boolean', default: false },
+      // Checked in `run` before anything happens.
+      'approve-payment': { type: 'boolean' },
+    },
   });
   if (values.product === undefined) throw new Error('use buy -- --product <id> [--cancel]');
   const identity = await agentCredentials(home);
@@ -159,11 +162,14 @@ async function buy(home: Home, args: string[]): Promise<void> {
 
   const buyer = createBuyer(deps);
   const config = payments();
+  const store = config?.buyer === undefined ? undefined : paymentStore(home.dataDir, config);
   const paying =
-    config?.buyer !== undefined && (await buyer.takesPayment(selected.seller.agentId))
+    config?.buyer !== undefined &&
+    store !== undefined &&
+    (await buyer.takesPayment(selected.seller.agentId))
       ? buyerPayments(
           { ...config, buyer: config.buyer },
-          paymentStore(home.dataDir, config),
+          store,
           identity.agentId,
           home.dataDir,
           buyer.payment,
@@ -176,6 +182,16 @@ async function buy(home: Home, args: string[]): Promise<void> {
     cancel: values.cancel,
     say,
     ...(paying === undefined ? {} : { payments: paying }),
+    // Checked even if the seller no longer offers payment: what was signed for it may still transfer.
+    ...(config === undefined || store === undefined
+      ? {}
+      : {
+          unresolved: {
+            mode: modeOf(config.truthLabel),
+            find: (seller: string, product: string) =>
+              unresolvedPurchase(store, rpcChain(config.rpcUrl), seller, product),
+          },
+        }),
   });
 }
 
@@ -214,14 +230,13 @@ async function paymentsCommand(home: Home, args: string[]): Promise<void> {
       buyer.payment,
     );
     const results = action === 'resume' ? await mine.resume() : mine.status();
-    for (const r of results) say(`as buyer: order ${r.record?.orderId}: ${r.message}`);
+    for (const r of results) say(`${mine.mode} as buyer: order ${r.record?.orderId}: ${r.message}`);
   }
   if (config.seller !== undefined) {
     const sales = sellerPayments({ ...config, seller: config.seller }, store, identity.agentId);
     // Reads the chain only; it never submits anything.
     if (action === 'resume') await sales.reconcileAll();
-    for (const r of sales.status())
-      say(`as seller: order ${r.orderId}: ${r.state} (${r.truthLabel})`);
+    for (const r of sales.status()) say(`${sales.mode} as seller: ${sales.describe(r)}`);
   }
 }
 
@@ -249,9 +264,29 @@ try {
 
 async function run(command: string | undefined, args: string[]): Promise<void> {
   const home = load();
+  // The one place approval is checked, before any command does anything.
+  const argv = command === undefined ? [] : [command, ...args];
+  const config = ['register', 'serve', 'buy', 'payments'].includes(command ?? '')
+    ? payments()
+    : undefined;
+  const takesPayment =
+    command === 'serve' &&
+    config?.seller !== undefined &&
+    loadItems(itemsFile()).forSale.length > 0;
+  const flag = missingApproval(argv, config, takesPayment);
+  if (flag !== undefined)
+    throw new Error(
+      `nothing was done: this testnet command needs the owner's approval. Add ${flag}. \`payments status\` reads without it`,
+    );
   if (command === 'serve') await serve(home);
   else if (command === 'buy') await buy(home, args);
   else if (command === 'payments') await paymentsCommand(home, args);
-  else if (!(await runLifecycleCommand(home, process.argv.slice(2), say)))
+  else if (
+    !(await runLifecycleCommand(
+      home,
+      argv.filter((a) => a !== APPROVAL_FLAGS.register),
+      say,
+    ))
+  )
     throw new Error('use register, serve, verify, buy, payments, status or deactivate');
 }

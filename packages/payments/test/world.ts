@@ -30,6 +30,12 @@ export async function world(options: { policy?: Record<string, unknown> } = {}) 
   const orders = new Map<string, SellerOrder>();
   const faults: Partial<Record<PaymentRequest['type'], Fault[]>> = {};
   const sent: PaymentRequest[] = [];
+  /** Run as a request reaches the seller, and what the seller reported as errors. */
+  const hooks: {
+    onDeliver?: (request: PaymentRequest) => void;
+    onAnswer?: (request: PaymentRequest) => void;
+  } = {};
+  const errors: Error[] = [];
   const signatures = { count: 0 };
   const signer = ephemeralSigner();
   const counting: PaymentSigner = {
@@ -50,6 +56,7 @@ export async function world(options: { policy?: Record<string, unknown> } = {}) 
       truthLabel: 'SIMULATED',
       agentId: SELLER,
       now,
+      onError: (error) => void errors.push(error as Error),
     });
   let seller = buildSeller();
 
@@ -66,8 +73,10 @@ export async function world(options: { policy?: Record<string, unknown> } = {}) 
       ...request,
     } as PaymentBuyerPayload;
     if (!validatePaymentPayload(payload).ok) throw new Error('invalid request payload');
+    hooks.onDeliver?.(request);
     const answer = await seller.handle(BUYER, payload, orders.get(request.orderId));
     if (!validatePaymentPayload(answer).ok) throw new Error('invalid response payload');
+    hooks.onAnswer?.(request);
     if (fault === 'lose-answer') throw new BuyerError('SELLER_UNREACHABLE');
     return answer;
   }
@@ -116,6 +125,8 @@ export async function world(options: { policy?: Record<string, unknown> } = {}) 
     orders,
     faults,
     sent,
+    hooks,
+    errors,
     signatures,
     signer,
     policyFile,

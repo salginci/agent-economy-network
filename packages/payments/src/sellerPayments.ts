@@ -14,10 +14,19 @@ import { recoverTypedDataAddress } from 'viem';
 import { MAX_PER_PAYMENT_CENTS, atomicFromCents } from './amounts.js';
 import { orderNonce, typedData, validBeforeOf } from './authorization.js';
 import type { ChainReader } from './chain.js';
-import { orderResource, reconcileWithChain, signedNonce } from './reconcile.js';
+import { orderResource, pendingText, reconcileWithChain, signedNonce } from './reconcile.js';
 import type { Facilitator } from './facilitator.js';
-import { NETWORK, USDC_ADDRESS, USDC_DOMAIN, sameAddress } from './network.js';
+import {
+  NETWORK,
+  PaymentError,
+  USDC_ADDRESS,
+  USDC_DOMAIN,
+  explorerUrl,
+  modeOf,
+  sameAddress,
+} from './network.js';
 import type { PaymentRecord, PaymentStore } from './store.js';
+import { assertVerifiedToken } from './token.js';
 import { OUTSTANDING } from './states.js';
 
 /** The seller's own order, as its business code knows it. */
@@ -43,7 +52,14 @@ export interface SellerPaymentsDeps {
   readonly agentId: string;
   readonly now?: () => number;
   readonly onError?: (error: unknown) => void;
+  /** The facilitator refused (FAILED) or its outcome is uncertain (UNKNOWN). */
+  readonly onFacilitatorProblem?: (orderId: string, state: string, reason: string) => void;
 }
+
+/** Automatic reads of one payment stop after this many failures in a row, about 20 minutes apart in all. */
+export const MAX_AUTOMATIC_CHECKS = 10;
+const FIRST_PAUSE_MS = 5000;
+const LONGEST_PAUSE_MS = 5 * 60_000;
 
 /** A submission this close to expiry is not broadcast (FR-010). */
 const SUBMIT_MARGIN_SECONDS = 30;
@@ -96,23 +112,85 @@ export function createSellerPayments(deps: SellerPaymentsDeps) {
   function settle(orderId: string): void {
     // Never dropped, and never twice: each call follows one move to SUBMITTED.
     run(async () => {
+      const before = get(orderId);
+      if (before?.state !== 'SUBMITTED' || before.authorization === undefined) return;
+      // Immediately before the facilitator is given anything (FR-029). If it fails, nothing was sent: the
+      // same authorization may be submitted again later.
+      const problem = await assertVerifiedToken(chain, deps.truthLabel).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
       const record = get(orderId);
       if (record?.state !== 'SUBMITTED' || record.authorization === undefined) return;
+      // Reading takes time: the margin before expiry is judged again (FR-010).
+      if (problem !== undefined || late(record.validBefore)) {
+        store.move('seller', orderId, 'FAILED', {
+          reason: problem === undefined ? 'WINDOW_CLOSED' : 'TOKEN_UNVERIFIED',
+        });
+        if (problem !== undefined) report(problem);
+        return;
+      }
       const result = await deps.facilitator.submit(record.authorization, requirements(record));
       store.transaction(() => {
         if (result.kind !== 'NOT_SUBMITTED' && result.transaction !== undefined)
           store.note('seller', orderId, result.transaction);
         if (get(orderId)?.state !== 'SUBMITTED') return;
         if (result.kind === 'NOT_SUBMITTED')
-          store.move('seller', orderId, 'FAILED', { reason: 'FACILITATOR_REFUSED' });
-        if (result.kind === 'UNKNOWN') store.move('seller', orderId, 'UNKNOWN');
+          store.move('seller', orderId, 'FAILED', {
+            reason: 'FACILITATOR_REFUSED',
+            facilitatorReason: result.reason,
+          });
+        if (result.kind === 'UNKNOWN')
+          store.move('seller', orderId, 'UNKNOWN', { facilitatorReason: result.reason });
       });
+      const state = get(orderId)?.state;
+      if (result.kind !== 'ACCEPTED' && (state === 'FAILED' || state === 'UNKNOWN'))
+        deps.onFacilitatorProblem?.(orderId, state, result.reason);
     });
   }
 
-  /** Reads the chain for one order. Errors leave everything held. */
-  async function reconcile(orderId: string): Promise<PaymentRecord | undefined> {
-    return reconcileWithChain(store, chain, 'seller', orderId, now);
+  // In memory: a restart, or `payments resume`, starts afresh.
+  const failures = new Map<string, { count: number; nextAt: number }>();
+  const due = (key: string, limit: number) => {
+    const last = failures.get(key);
+    return last === undefined || (last.count < limit && now() >= last.nextAt);
+  };
+  const failed = (key: string): number => {
+    const count = (failures.get(key)?.count ?? 0) + 1;
+    const pause = Math.min(FIRST_PAUSE_MS * 2 ** (count - 1), LONGEST_PAUSE_MS);
+    failures.set(key, { count, nextAt: now() + pause });
+    return count;
+  };
+  const reconciling = new Map<string, Promise<PaymentRecord | undefined>>();
+
+  /**
+   * Reads the chain for one order, one read at a time. Errors leave everything held. After a failure the next
+   * read waits longer, and after too many it stops: the stored record is returned unread.
+   */
+  function reconcile(orderId: string): Promise<PaymentRecord | undefined> {
+    const running = reconciling.get(orderId);
+    if (running !== undefined) return running;
+    if (!due(orderId, MAX_AUTOMATIC_CHECKS)) return Promise.resolve(get(orderId));
+    const task = reconcileWithChain(store, chain, 'seller', orderId, now)
+      .then(
+        (record) => {
+          failures.delete(orderId);
+          return record;
+        },
+        (error: unknown) => {
+          if (failed(orderId) === MAX_AUTOMATIC_CHECKS)
+            report(
+              new PaymentError(
+                'CHECKS_STOPPED',
+                `order ${orderId}: still held. Run: npm run payments -- resume`,
+              ),
+            );
+          throw error;
+        },
+      )
+      .finally(() => reconciling.delete(orderId));
+    reconciling.set(orderId, task);
+    return task;
   }
 
   const invalid = async (
@@ -200,6 +278,8 @@ export function createSellerPayments(deps: SellerPaymentsDeps) {
       // Only a proven failure may be sent to the facilitator again (FR-011).
       if (
         record.state === 'FAILED' &&
+        // Nothing is submitted while the chain cannot be checked.
+        record.verificationPendingSince === undefined &&
         store.gate(orderId)?.state === 'PAYMENT_HELD' &&
         order?.canceled !== true &&
         !late(record.validBefore)
@@ -237,7 +317,26 @@ export function createSellerPayments(deps: SellerPaymentsDeps) {
     return { result: 'PENDING' };
   }
 
+  /** One line for the seller's owner. */
+  const describe = (r: PaymentRecord): string => {
+    const parts = [`order ${r.orderId}: ${r.state} (${modeOf(r.truthLabel)}, ${NETWORK})`];
+    const transaction = r.evidence?.transaction;
+    if (transaction !== undefined) {
+      parts.push(`transaction ${transaction}`);
+      const link = explorerUrl(r.truthLabel, transaction);
+      if (link !== undefined) parts.push(link);
+    } else if (r.reason === 'TOKEN_UNVERIFIED') {
+      parts.push('not sent to the facilitator: the USDC contract check failed');
+    } else if (r.facilitatorReason !== undefined) {
+      parts.push(`facilitator: ${r.facilitatorReason}`);
+    }
+    return parts.join(' ') + pendingText(r);
+  };
+
   return {
+    mode: modeOf(deps.truthLabel),
+    describe,
+
     /**
      * Answers one payment request of `callerAgentId`. `order` is the caller's own order, or undefined when
      * this seller knows of none. Never waits for the facilitator.
@@ -317,11 +416,19 @@ export function createSellerPayments(deps: SellerPaymentsDeps) {
         return false;
       try {
         if (gate.state === 'OPEN') {
+          // Nothing was ever submitted. Two reads, retried ever more slowly, so the stock is not lost for good.
+          if (!due(`release:${orderId}`, Infinity)) return false;
           const head = await chain.head();
           const confirmed = await chain.block(head.number > 25n ? head.number - 25n : 0n);
           if (confirmed.timestamp <= BigInt(gate.expiresAt)) return false;
-        } else if ((await reconcile(orderId))?.state !== 'EXPIRED') return false;
+        } else {
+          // A read already under way may have started before the expiry: let it finish, then read afresh.
+          await reconciling.get(orderId)?.catch(() => undefined);
+          if ((await reconcile(orderId))?.state !== 'EXPIRED') return false;
+        }
+        failures.delete(`release:${orderId}`);
       } catch (error) {
+        if (gate.state === 'OPEN') failed(`release:${orderId}`);
         report(error);
         return false;
       }

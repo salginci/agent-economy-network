@@ -42,10 +42,17 @@ examples/personal-assistant/  payment wiring, 1 to 5 USDC item files, `payments`
   20. The owner's policy may only lower the limits.
 - **Payment store is the source of truth**, written before any signature or facilitator call. The seller's gate
   is one synchronous transaction.
-- **Log search in chunks** of at most 1,900 blocks from the block recorded when terms were issued.
+- **Bounded log search:** first the 200 blocks (the public RPC's limit) from the block recorded when terms were
+  issued; if the event is not there, halve the rest on `authorizationState` to the one block where the nonce was
+  used and query only that. At most four log queries, however late.
 - **Confirmation depth** is one constant: 25 L2 blocks (approved). Not L1 finality.
 - **Payment requests answer at once.** Facilitator calls and chain reads run in the background; the buyer polls.
 - **The seller needs no private key:** only a receiving address.
+- **One unresolved purchase per seller and product** (FR-028): checked before ordering, after reading the chain,
+  and again inside the reservation transaction, so concurrent purchases cannot both sign.
+- **Token check** (FR-029): one function in the payments package, built into both flows so that no caller can
+  leave it out. A simulated run is held to the fake chain's stand-in values by the same code; there is no switch
+  to turn it off.
 
 ## Kinds of work
 
@@ -63,6 +70,7 @@ examples/personal-assistant/  payment wiring, 1 to 5 USDC item files, `payments`
 |---|---|---|
 | **M1 first local demonstration** | T001 to T015 | Two processes: agree, order, pay, both verify against the fake chain. `SIMULATED` |
 | M2 safe under failure | T016 to T019 | Expiry, cancel race, lost answers, unknown outcomes, existing buyers |
+| Before testnet | T022, T023 | No second purchase while one is unresolved; token checked before signing or submitting |
 | M3 testnet | T020, T021 | A real test-USDC transaction |
 
 Limits, allowlist, testnet guard and one-authorization rule are inside M1; only failure handling follows it.
@@ -72,7 +80,7 @@ T006 → T007 → T008 can run beside T003 to T011. M1 branches off after T014 (
 
 ## Complexity
 
-**Medium to large.** 21 tasks: 6 small, 11 medium, 4 large (T013, T014, T017, T018). The hard parts are
+**Medium to large.** 23 tasks: 7 small, 12 medium, 4 large (T013, T014, T017, T018). The hard parts are
 agreement between two stores under failure (T013, T017) and the release rule (T016); signing and HTTP
 adapters are small.
 

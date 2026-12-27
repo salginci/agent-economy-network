@@ -40,6 +40,10 @@ export interface PaymentRecord {
   readonly authorization?: PaymentPayload;
   /** A transaction the facilitator named. Not evidence of anything. */
   readonly claimedTransaction?: string;
+  /** Why the facilitator refused or could not be relied on: a short code of its own. Not evidence. */
+  readonly facilitatorReason?: string;
+  /** Since when chain checks have been failing or incomplete. Held, which does not mean unpaid. */
+  readonly verificationPendingSince?: string;
   readonly state: PaymentState;
   readonly reason?: string;
   readonly evidence?: Evidence;
@@ -57,6 +61,7 @@ type Patch = Partial<
     | 'nonce'
     | 'authorization'
     | 'claimedTransaction'
+    | 'facilitatorReason'
     | 'reason'
     | 'evidence'
     | 'fromBlock'
@@ -73,6 +78,7 @@ export interface PaymentEvent {
   readonly state: string | null;
   readonly reason: string | null;
   readonly transaction: string | null;
+  readonly facilitatorReason?: string;
   readonly truthLabel: string;
 }
 
@@ -154,6 +160,9 @@ export function openPaymentStore(file: string, now: () => number = Date.now) {
     reason: r.reason ?? null,
     transaction: r.evidence?.transaction ?? null,
     truthLabel: r.truthLabel,
+    ...((r.state === 'FAILED' || r.state === 'UNKNOWN') && r.facilitatorReason !== undefined
+      ? { facilitatorReason: r.facilitatorReason }
+      : {}),
   });
   function write(record: PaymentRecord): void {
     db.prepare(
@@ -211,9 +220,15 @@ export function openPaymentStore(file: string, now: () => number = Date.now) {
         // A reason belongs to the state that set it.
         delete next['reason'];
         // An earlier attempt's transaction says nothing about a new one.
-        if (to === 'SUBMITTED') delete next['claimedTransaction'];
+        if (to === 'SUBMITTED') {
+          delete next['claimedTransaction'];
+          delete next['facilitatorReason'];
+        }
         Object.assign(next, patch);
-        if (FINAL.includes(to)) delete next['authorization'];
+        if (FINAL.includes(to)) {
+          delete next['authorization'];
+          delete next['verificationPendingSince'];
+        }
         const record = next as unknown as PaymentRecord;
         write(record);
         append(eventOf(record, EVENT_TYPE[to]));
@@ -230,6 +245,18 @@ export function openPaymentStore(file: string, now: () => number = Date.now) {
         const record = { ...current, authorization, updatedAt: iso() };
         write(record);
         return record;
+      });
+    },
+
+    setVerificationPending(role: Role, orderId: string, pending: boolean): void {
+      transaction(() => {
+        const current = get(role, orderId);
+        if (current === undefined || FINAL.includes(current.state)) return;
+        if (pending === (current.verificationPendingSince !== undefined)) return;
+        const next: Record<string, unknown> = { ...current };
+        if (pending) next['verificationPendingSince'] = iso();
+        else delete next['verificationPendingSince'];
+        write(next as unknown as PaymentRecord);
       });
     },
 

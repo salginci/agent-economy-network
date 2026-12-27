@@ -8,12 +8,14 @@ import {
   MAX_WALLET_ATOMIC,
   PaymentError,
   USDC_DOMAIN,
+  assertVerifiedToken,
   checkEndpoint,
   createBuyerPayments,
   createSellerPayments,
   ephemeralSigner,
   loadKeySigner,
   loadPolicy,
+  modeOf,
   openPaymentStore,
   rpcChain,
   supportsBaseSepolia,
@@ -72,6 +74,20 @@ export function paymentSettings(setting: Setting, baseDir: string): PaymentSetti
   };
 }
 
+/**
+ * What `serve` prints about its own truth. Goods and delivery are always simulated; payment is labelled by the
+ * mode of an agent that pays or is paid.
+ */
+export function serveBanner(settings: PaymentSettings | undefined, takesPayment: boolean): string {
+  if (settings === undefined || (settings.buyer === undefined && !takesPayment))
+    return 'SIMULATED goods, payment and delivery. "LIVE" in protocol messages describes the exchange only.';
+  const payment =
+    settings.truthLabel === 'LIVE'
+      ? 'Base Sepolia TESTNET USDC, no real value'
+      : 'SIMULATED local chain';
+  return `SIMULATED goods and delivery. Payment: ${payment}. Not mainnet.`;
+}
+
 export function checkDemoPrices(forSale: readonly ForSaleItem[]): void {
   for (const item of forSale)
     if (item.floorCents < MIN_PRICE_CENTS || item.listCents > MAX_PRICE_CENTS)
@@ -104,6 +120,10 @@ export function sellerPayments(
     payTo: settings.seller.payTo,
     truthLabel: settings.truthLabel,
     agentId,
+    onFacilitatorProblem: (orderId, state, reason) =>
+      process.stderr.write(
+        `${modeOf(settings.truthLabel)} payment for order ${orderId} is ${state}: facilitator says ${reason}\n`,
+      ),
     onError: (error) =>
       process.stderr.write(
         `payment error: ${error instanceof Error ? error.message : 'unknown'}\n`,
@@ -164,6 +184,10 @@ export async function preflight(
       token.version === USDC_DOMAIN.version &&
       token.decimals === 6
     );
+  });
+  await check('the USDC contract is the reviewed one', async () => {
+    await assertVerifiedToken(chain, settings.truthLabel);
+    return true;
   });
   const { seller, buyer } = settings;
   if (seller !== undefined)
