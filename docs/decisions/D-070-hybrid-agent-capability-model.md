@@ -1,6 +1,7 @@
 # D-070 — Hybrid Agent Capability Model
 
-**Status:** Accepted direction (owner, 2026-12-27; "Option C"). **Nothing in this record is implemented.** The
+**Status:** Accepted direction (owner, 2026-12-27; "Option C"). **Only a first step is implemented** (one Agent buying and selling,
+Feature 008 and D-071); the rest of this record is not. The
 data model, identifiers and sequence in [HYBRID_CAPABILITY_MODEL.md](../architecture/HYBRID_CAPABILITY_MODEL.md)
 are proposals until a feature specification approves them.
 
