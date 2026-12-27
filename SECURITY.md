@@ -21,7 +21,8 @@ Never include real private keys, tokens or personal data in a report.
 - No real identity provider or public DNS verification has been exercised.
 - Agent private keys are **unencrypted files**. There is no rotation or recovery.
 - One instance per Agent ID: replay protection is local.
-- Flooding by many addresses or many owners can still deny service.
+- Flooding by many addresses or many owners, or by one host holding connections open, can still deny
+  service. See the [load test](docs/security/SEC2_LOAD_TEST.md).
 - There are no wallets or payments.
 
 Details: [threat model](docs/security/THREAT_MODEL.md).

@@ -5,7 +5,8 @@ production-grade key management.
 
 **Scope:** the Registry, the Market and Personal Agents, and agents built on `packages/agent-sdk`, at
 Feature 007 (D-064 to D-069). **Status:** written by the implementer to prepare a review. **No
-independent security review has taken place.** No penetration test or load test has been run. There are no
+independent security review has taken place.** No penetration test has been run. One short local load test of a receiver has been run
+([results](SEC2_LOAD_TEST.md)). There are no
 payments and no hosted deployment, so neither is assessed.
 
 ## 1. What is protected
@@ -30,7 +31,7 @@ Evidence names test files; `SDK` is `packages/agent-sdk/test`, `AG` is `services
 | # | Threat | Mitigation | Evidence | Residual risk |
 |---|---|---|---|---|
 | T1 | **Registry abuse through a receiver:** unsigned requests make it spend its lookup allowance | Unverified lookups limited per source (10, 2/s) and in total (20, 4/s), part reserved for quiet sources; in-flight caps; refusals cause no lookup | AG `security/lookupAbuse`; SDK `receiver` | Each receiver is bounded; many receivers or direct traffic to the Registry are not. Registry limits are per source address; a distributed flood of the Registry itself is not addressed |
-| T2 | **First-contact flooding** keeps a new caller out | Separate budget for known callers; half the unknown budget reserved for sources that have used little; an IPv6 /64 is one source | SDK `receiver` ("a first contact gets through…", "residual risk: a flood from many addresses…") | **Reduced, still open.** A flood from many addresses, or from the caller's own address, blocks first contact, including after a restart or 15 idle minutes. **Public-release blocker** |
+| T2 | **First-contact flooding** keeps a new caller out | Separate budget for known callers; half the unknown budget reserved for sources that have used little; an IPv6 /64 is one source | SDK `receiver` ("a first contact gets through…", "residual risk: a flood from many addresses…") | **Reduced, still open.** A flood from many addresses, or from the caller's own address, blocks first contact, including after a restart or 15 idle minutes (measured: 0 of 20 under 1,000 sources). **Public-release blocker** |
 | T3 | **Forged or altered request** | RFC 9421 over method, target, body digest and both Agent IDs; `ecdsa-p256-sha256`; target built from configuration | AG `security/marketAuth`; SDK `protocolVectors` | The SDK is the only implementation run against the vectors |
 | T4 | **Revoked or deactivated key still accepted** | Fresh Registry lookup for every accepted request; 10 s commit window; a held key never authorizes | SDK `receiver` ("revoked caller…", "no longer ACTIVE…"); AG `integration/sdkInterop` | A request whose lookup preceded the revocation may commit within 10 s. A stolen key works until the owner deactivates |
 | T5 | **Replay** | Nonce stored durably before dispatch; 60 s lifetime, 5 s skew; identical in-flight copies refused; `messageId` idempotency | AG `security/marketAuth` ("replay"), `integration/orderIdempotency`; SDK `receiver` | Replay protection is per instance: two instances for one Agent ID would each accept a copy. Losing the nonce file reopens a 65 s window |
@@ -45,10 +46,11 @@ Evidence names test files; `SDK` is `packages/agent-sdk/test`, `AG` is `services
 | T14 | **Key or credential leakage** | Owner-only files; git-ignore rules; redacted secrets type | AG `unit/keyFile`, `security/secrets`; SDK `persistence`, `agentHome` | Keys are unencrypted on disk: any process of the same user can sign as the agent. No KMS store exists. A consumer can still log its own secrets |
 | T15 | **Key or registration file tampering and races** (`fileKeyStore` and registration) | Atomic create without replace; links, other owners and open directories refused; registration lock; a damaged record is an error | SDK `persistence`, `agentHome` | A process of the same user can replace files. A crash can leave a lock or a temporary key file |
 | T16 | **Weaker checks on the legacy key path** (D-055 `loadOrCreateKey`, used by the Personal and Market Agents and exported by the SDK) | Created atomically, mode 0600, never overwritten; a group- or world-readable file, or another user’s, is refused | AG `unit/keyFile`; SDK `persistence` | **Weaker than `fileKeyStore`:** follows symbolic links, does not check the file’s directory, leaves an existing directory’s permissions as they are, and accepts any configured path. Whoever can write that directory can swap the key. New applications should use `fileKeyStore` |
-| T17 | **Registered callers monopolize the budget** of known callers | All agents of one owner share one budget (2/s); half the total is reserved for owners that have used little | SDK `receiver` ("registered callers cannot take the whole budget") | Fairness is per owner. About 20 owners active at once, or about 70 at their sustained allowance, use up the reserve. A quiet caller is guaranteed only one request per 5 s (burst 6) |
+| T17 | **Registered callers monopolize the budget** of known callers | All agents of one owner share one budget (2/s); half the total is reserved for owners that have used little | SDK `receiver` ("registered callers cannot take the whole budget") | Fairness is per owner. Measured: 3 flooding owners had no effect; at 15 a busy owner got 29% through; at 30 a quiet one got 76%. A quiet caller is guaranteed only one request per 5 s (burst 6) |
 | T18 | **Temporary records grow without limit** | The worker deletes expired records and replaced domain challenges in batches; capped request logs; rotated container logs | REG `integration/worker/retention` | Cleanup needs the worker running. Agents, keys, lifecycle events, verification attempts, agent stores and audit events have no retention limit. Local network log files are replaced at each start, not rotated while running |
 | T19 | **Shared limit behind a proxy:** all clients of a proxied Registry share one allowance | `AEN_TRUSTED_PROXIES` (opt-in) | REG `unit/config/startupGuard`; SDK `receiver` (proxy cases) | Unset behind a proxy, one client can exhaust everyone's allowance. The Registry's proxy path has no end-to-end test behind a real proxy |
 | T20 | **Responses are not signed; the Registry is the root of trust** | TLS outside loopback; verified origins | — | A compromised Registry or TLS terminator can impersonate any agent |
+| T21 | **Idle or slow connections** fill a receiver's connection limit | 256 connections for SDK servers, 1024 for the Market and Personal Agents and the Registry; header and request timeouts | [Load test](SEC2_LOAD_TEST.md), scenario D | **Open.** One host with no credentials, holding 300 connections, cut legitimate success at an SDK seller to about 61%. There is no per-client connection limit: use a reverse proxy that has one |
 
 
 ## 4. SDK consumer responsibilities
@@ -68,6 +70,7 @@ The SDK does **not** do these. An application that skips them is exposed even th
 ## 5. Public-release blockers from this model
 
 - **SEC-2 / T2**, first-contact flooding.
+- **T21**, connection exhaustion of a receiver.
 - **T17**, owner-level fairness without a cost for creating owners.
 - T16 and T20; key rotation and recovery.
 - T11 and T12 if anything but a local preview is offered: real owner sign-in and domain proof are unproven.
