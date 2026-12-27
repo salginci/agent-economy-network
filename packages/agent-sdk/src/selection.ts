@@ -4,7 +4,7 @@
 import { checkLiveCard, type CardCheckFailure } from './card.js';
 import type { Egress } from './egress.js';
 import { selectEndpoint, type NetworkProfile } from './endpoint.js';
-import { NEGOTIATION_SKILL_ID } from './negotiation/contract.js';
+import { NEGOTIATION_SKILL_ID, type NegotiationSkillId } from './negotiation/contract.js';
 import { isAgentId, type RegistryClient, type RegistryFailure } from './registryClient.js';
 
 export const MAX_CANDIDATES = 10;
@@ -44,6 +44,8 @@ export interface SelectionOptions {
   /** Custom choice among qualifying sellers (ordered by Agent ID). Return one of them, or nothing. */
   readonly choose?: (sellers: readonly Seller[]) => Seller | undefined;
   readonly tag?: string;
+  /** The negotiation identifier a seller must advertise (D-071); the original one if not given. */
+  readonly skillId?: NegotiationSkillId;
   /**
    * 'always' (default): every candidate's live card must pass. 'when-comparing': fetch live cards only to
    * choose between two or more candidates, for callers that run the D-058 bootstrap before the first
@@ -72,13 +74,17 @@ type Check =
   | { readonly rejection: SellerRejection }
   | { readonly failure: RegistryFailure };
 
-async function check(deps: SelectionDeps, agentId: string): Promise<Check> {
+async function check(
+  deps: SelectionDeps,
+  agentId: string,
+  skillId: NegotiationSkillId,
+): Promise<Check> {
   if (agentId === deps.selfAgentId) return { rejection: 'SELF_NEGOTIATION_REFUSED' };
   const current = await deps.registry.getActiveProfile(agentId); // fresh ACTIVE check (FR-002)
   if (!current.ok)
     return current.code === 'NOT_FOUND' ? { rejection: 'NOT_ACTIVE' } : { failure: current.code };
   const { card, origin, ownershipTruthLabel } = current.value;
-  const skill = card.skills.find((s) => s.id === NEGOTIATION_SKILL_ID);
+  const skill = card.skills.find((s) => s.id === skillId);
   if (skill === undefined) return { rejection: 'NOT_A_SELLER' };
   const endpointUrl = selectEndpoint(current.value, deps);
   if (endpointUrl === null) return { rejection: 'NO_QUALIFYING_INTERFACE' };
@@ -104,10 +110,11 @@ export async function selectSeller(
   options: SelectionOptions = {},
 ): Promise<SelectionResult> {
   const rejected: RejectedSeller[] = [];
+  const skillId = options.skillId ?? NEGOTIATION_SKILL_ID;
 
   if (options.agentId !== undefined) {
     const found = isAgentId(options.agentId)
-      ? await check(deps, options.agentId)
+      ? await check(deps, options.agentId, skillId)
       : ({ rejection: 'NOT_ACTIVE' } as const);
     if ('failure' in found) return { ok: false, reason: found.failure, rejected };
     let rejection: SellerRejection | null = 'rejection' in found ? found.rejection : null;
@@ -119,7 +126,7 @@ export async function selectSeller(
     return { ok: false, reason: 'CHOSEN_SELLER_UNAVAILABLE', rejected };
   }
 
-  const listed = await deps.registry.discover(NEGOTIATION_SKILL_ID, options.tag);
+  const listed = await deps.registry.discover(skillId, options.tag);
   if (!listed.ok) return { ok: false, reason: listed.code, rejected };
   const found = listed.value.map((p) => p.agentId).sort();
   // The caller is never a candidate, so it takes none of the places.
@@ -128,7 +135,7 @@ export async function selectSeller(
   const candidates = found.filter((id) => id !== deps.selfAgentId).slice(0, MAX_CANDIDATES);
   const listedSellers: Seller[] = [];
   for (const agentId of candidates) {
-    const found = await check(deps, agentId);
+    const found = await check(deps, agentId, skillId);
     if ('failure' in found) return { ok: false, reason: found.failure, rejected };
     if ('seller' in found) listedSellers.push(found.seller);
     else rejected.push({ agentId, reason: found.rejection });

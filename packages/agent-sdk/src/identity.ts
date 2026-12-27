@@ -11,7 +11,7 @@ import { selectEndpoint, type NetworkProfile } from './endpoint.js';
 import type { Secret } from './errors.js';
 import type { AgentSigner } from './keyStore.js';
 import { createKeyFile, loadKeyFile } from './keys.js';
-import { NEGOTIATION_SKILL_ID } from './negotiation/contract.js';
+import { COMMERCE_NEGOTIATION_SKILL_ID, NEGOTIATION_SKILL_ID } from './negotiation/contract.js';
 import { RegistryClient, ownerAuthorization } from './registryClient.js';
 
 /**
@@ -216,7 +216,9 @@ export async function agentStatus(
   let receives = false;
   if (profile.ok) {
     const endpoint = selectEndpoint(profile.value, deps);
-    const seller = profile.value.card.skills.some((s) => s.id === NEGOTIATION_SKILL_ID);
+    const seller = profile.value.card.skills.some(
+      (s) => s.id === NEGOTIATION_SKILL_ID || s.id === COMMERCE_NEGOTIATION_SKILL_ID,
+    );
     if (endpoint === null) card = 'COUNTERPART_CARD_ENDPOINT_MISMATCH';
     else {
       const failure = await checkLiveCard(deps.egress, new URL(endpoint).origin, endpoint, false);

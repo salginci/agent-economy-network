@@ -3,7 +3,11 @@
 // a refusal but never weaker authentication. Field names follow the A2A v1.0.1 proto (D-034).
 import { validateAgentCard } from '@aen/protocol/a2a/validateCard';
 import type { Egress } from './egress.js';
-import { NEGOTIATION_EXTENSION_URI, NEGOTIATION_SKILL_ID } from './negotiation/contract.js';
+import {
+  NEGOTIATION_EXTENSION_URI,
+  NEGOTIATION_SKILL_ID,
+  type NegotiationSkillId,
+} from './negotiation/contract.js';
 import { ORDER_EXTENSION_URI } from './order/contract.js';
 import { A2A_JSONRPC_PATH } from './receiver/authenticator.js';
 import { SIGNATURE_SCHEME, SIGNED_REQUEST_EXTENSION_URI } from './signature.js';
@@ -21,6 +25,8 @@ export interface CardIdentity {
 }
 
 export interface SellerSkill {
+  /** Which negotiation identifier to advertise (D-071); the original one if not given. */
+  readonly id?: NegotiationSkillId;
   readonly name: string;
   readonly description: string;
   readonly tags: readonly string[];
@@ -84,7 +90,7 @@ export function buildSellerCard(
     defaultOutputModes: ['application/json'],
     skills: [
       {
-        id: NEGOTIATION_SKILL_ID,
+        id: skill.id ?? NEGOTIATION_SKILL_ID,
         name: skill.name,
         description: skill.description,
         tags: [...skill.tags],
