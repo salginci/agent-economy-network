@@ -33,8 +33,7 @@ function fake(first: Session, after: Session = agreed(1000)) {
   };
 }
 
-async function buy(buyer: ReturnType<typeof fake>) {
-  const lines: string[] = [];
+async function buy(buyer: ReturnType<typeof fake>, lines: string[] = []) {
   await purchase({
     buyer: buyer as unknown as Buyer,
     sellerAgentId: 's',
@@ -99,5 +98,28 @@ describe('a seller that is busy or does not confirm', () => {
     );
     expect(await buy(buyer)).toContain('order ALREADY_ORDERED o1');
     expect(resend).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['the resend is refused before it is sent', new BuyerError('REGISTRY_UNAVAILABLE')],
+    ['the resend is not understood', new BuyerError('INVALID_SELLER_RESPONSE', 'x', true)],
+    ['the resend fails in some other way', new Error('boom')],
+  ])('says the order may exist when %s', async (_, failure) => {
+    const buyer = fake(offered(900));
+    const resend = vi.fn(async () => Promise.reject(failure));
+    buyer.placeOrder.mockRejectedValueOnce(
+      new BuyerError('SELLER_UNREACHABLE', undefined, true, resend),
+    );
+    const lines: string[] = [];
+    await expect(buy(buyer, lines)).rejects.toBe(failure);
+    expect(lines.join('\n')).toContain('may already exist with seller s');
+  });
+
+  it('does not claim an order may exist when nothing was sent', async () => {
+    const buyer = fake(offered(900));
+    buyer.placeOrder.mockRejectedValueOnce(new BuyerError('REGISTRY_UNAVAILABLE'));
+    const lines: string[] = [];
+    await expect(buy(buyer, lines)).rejects.toThrow('REGISTRY_UNAVAILABLE');
+    expect(lines.join('\n')).not.toContain('UNKNOWN');
   });
 });

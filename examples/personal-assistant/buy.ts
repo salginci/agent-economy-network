@@ -17,6 +17,14 @@ export interface Purchase {
 
 /** A seller takes only a few calls per second from one owner (D-066). */
 export const BUSY_RETRIES = 5;
+
+/**
+ * Whether a failed placement certainly left no order behind: the SDK says nothing was processed. A busy
+ * answer is not counted, because an earlier attempt of the same call may have arrived unseen.
+ */
+const noOrder = (error: unknown): boolean =>
+  error instanceof BuyerError && !error.unconfirmed && error.failure !== 'SELLER_UNAVAILABLE';
+
 const oneSecond = () => new Promise<void>((resolve) => setTimeout(resolve, 1000));
 
 /** Ends without an order when the limit or the seller prevents one; throws only on a failure. */
@@ -55,7 +63,6 @@ export async function purchase({
   let session: Session = await patiently(() =>
     buyer.quote({ sellerAgentId, productId: item.productId, quantity: item.quantity }),
   );
-  let refused: number | undefined;
   while (session.outcome === undefined && session.offer !== undefined) {
     const price = session.offer.unitPrice.amountCents;
     say(`offer ${usdText(price)} for ${item.productId}`);
@@ -68,12 +75,15 @@ export async function purchase({
       const open = session;
       session = await patiently(() => buyer.accept(open));
     } else {
-      refused = price;
+      // One decline ends the purchase, whatever the seller answers: it cannot keep it going.
+      overLimit(price);
       const open = session;
-      session = await patiently(() => buyer.reject(open));
+      const answer = await patiently(() => buyer.reject(open));
+      if (answer.outcome === undefined)
+        say('the seller did not end the negotiation after the decline; stopping');
+      return;
     }
   }
-  if (refused !== undefined) return overLimit(refused);
   say(`negotiation ${session.outcome?.outcome} ${session.outcome?.reason ?? ''}`.trimEnd());
   const agreed = session.outcome?.agreedTerms;
   if (agreed === undefined) return;
@@ -81,13 +91,27 @@ export async function purchase({
   if (!buyerMayPay(item, price)) return overLimit(price);
 
   let placed: OrderResponsePayload;
+  let unconfirmed = false;
   try {
-    placed = await patiently(() => buyer.placeOrder(session));
+    try {
+      placed = await patiently(() => buyer.placeOrder(session));
+    } catch (error) {
+      if (!(error instanceof BuyerError) || !error.unconfirmed || error.resend === undefined)
+        throw error;
+      unconfirmed = true;
+      say('the order was not confirmed; sending the same message again');
+      placed = await patiently(error.resend as () => Promise<OrderResponsePayload>);
+    }
   } catch (error) {
-    if (!(error instanceof BuyerError) || !error.unconfirmed || error.resend === undefined)
-      throw error;
-    say('the order was not confirmed; sending the same message again');
-    placed = await patiently(error.resend as () => Promise<OrderResponsePayload>);
+    if (unconfirmed || !noOrder(error)) {
+      say(
+        `ORDER OUTCOME UNKNOWN: an order for ${item.productId} at ${usdText(price)} may already exist with seller ${sellerAgentId} (negotiation ${session.negotiationId})`,
+      );
+      say(
+        'Do not run this purchase again until the seller confirms there is no such order: running it again can buy a second one',
+      );
+    }
+    throw error;
   }
   const order = placed.order;
   if (order === undefined) return say(`order ${placed.result} ${placed.reason ?? ''}`.trimEnd());

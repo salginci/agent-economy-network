@@ -19,3 +19,7 @@ times (research.md R8).
 
 Note: the negotiation and order payloads carry `truthLabel: "LIVE"`, which labels the protocol exchange, not
 the goods. The output says so once.
+
+If a placement may have reached the seller and the result cannot be learned, `buy` prints `ORDER OUTCOME
+UNKNOWN` with the product, price, seller Agent ID and negotiation ID, warns against running the purchase again,
+and exits 1. After a decline, `buy` ends with exit 0 whatever the seller answers.

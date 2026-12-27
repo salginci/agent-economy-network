@@ -1,13 +1,21 @@
 # Feature: Generic multi-capability Agent and Personal Assistant
 
-**Date:** 2026-12-27 · **Status:** design proposal. **Nothing here is implemented.** Builds on
+**Date:** 2026-12-27 · **Status:** Phase 1 is implemented as
+[Feature 008](../../specs/008-multi-capability-assistant/spec.md) (on its feature branch; see its
+[evidence](../../specs/008-multi-capability-assistant/checklists/acceptance.md)). Later phases are not. Builds on
 [D-070](../decisions/D-070-hybrid-agent-capability-model.md) and the
 [Hybrid Capability Model](../architecture/HYBRID_CAPABILITY_MODEL.md).
 
-This is the design input for a Spec Kit feature. Before implementation it needs the decisions in section 14
-and a specification under `specs/` (constitution II; identity and agent-to-agent trust require the clarify and
-analyze stages). Statements about existing behaviour come from reading the code; the combined buyer-and-seller
-agent **has not been run**.
+| | Content |
+|---|---|
+| **Implemented (Phase 1)** | One agent with one ID, registration and key buys and sells; the Personal Assistant example; `buy`, `sell`, `manage-orders` and `commerce-negotiation` on its card; `commerce-negotiation` in the SDK (D-071); price and stock limits **in the example's own code** |
+| **Accepted direction (D-070)** | An Agent is one economic actor; buyer and seller are roles per transaction; a capability authorizes nothing |
+| **Deferred** | `buildAgentCard` and `capabilitiesOf` (phase 2); capability changes after registration, with audit (phase 3); `ActionPolicy`, total limits and owner approval in the SDK (phase 4); commerce profiles and listings (phase 5); payment |
+
+The rest of this document is the **design proposal written before Phase 1**. Where it differs from Feature
+008, Feature 008 is correct. In particular: the card does not list `discover` or `negotiate`
+(`commerce-negotiation` stands for negotiating), decisions 1 to 4 in section 14 are settled, and an over-limit
+request is refused and reported, with no approval step.
 
 ## 1. Problem statement
 

@@ -1,7 +1,16 @@
 # Hybrid Capability Model
 
 Architecture for [D-070](../decisions/D-070-hybrid-agent-capability-model.md). The principles there are
-accepted; **everything here about data, interfaces and sequence is a proposal, and none of it is implemented.**
+accepted. What this document says about data, interfaces and sequence was written as a proposal; only the part
+listed below is implemented.
+
+| | Content |
+|---|---|
+| **Implemented** ([Feature 008](../../specs/008-multi-capability-assistant/spec.md), D-071) | One agent that buys and sells with one identity; several capabilities declared at registration; the `commerce-negotiation` identifier; the Personal Assistant example with price and stock limits in its own code |
+| **Accepted direction** (D-070) | One economic actor, roles per transaction, capabilities that authorize nothing, changes only under owner authorization and with an audit record |
+| **Deferred** | Capability names in `packages/protocol`; an SDK card builder; an authorization and spending-limit policy in the SDK; capability refresh with its API, audit event and migration; commercial listings |
+
+The tables below describe the state before Feature 008.
 
 ## 1. The model
 

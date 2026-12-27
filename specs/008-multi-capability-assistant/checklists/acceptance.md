@@ -45,7 +45,7 @@ Test files: `unit` = `examples/personal-assistant/test/`, `journey` = `examples/
 | `services/agents` | 793 passed |
 | `packages/agent-sdk` | 79 passed (75 before this feature) |
 | `examples/seller-agent`, `buyer-agent` | 11 and 3 passed |
-| `examples/personal-assistant` | 43 passed |
+| `examples/personal-assistant` | 49 passed (43 before the review fixes) |
 | `examples/e2e` | 23 passed (13 existing, 10 new) |
 | Typecheck, lint, format (all workspaces), licence headers, OpenAPI lint | Passed |
 | `assistant-check`, `quickstart-check`, `byoa-check`, `sdk-consumer-check`, `compose-check`, local demo | Passed |
@@ -56,3 +56,17 @@ Test files: `unit` = `examples/personal-assistant/test/`, `journey` = `examples/
 - The end-to-end file also holds a same-process dual-role test (T006), 3 of the 10 new tests.
 - Restart was tested for identity and registration. Negotiations, orders and stock are lost by design.
 - Concurrency was tested with a few processes on one machine, not under load.
+
+## After the PR #7 review (same day)
+
+| Finding | Change | Evidence |
+|---|---|---|
+| M1 an unconfirmed order looked like no order | `ORDER OUTCOME UNKNOWN` with product, price, seller and negotiation | `test/fakeSeller.test.ts` (real SDK buyer and receiver, answer dropped; one order exists), `test/buy.test.ts` |
+| M2, M3 guide failed or was incomplete | Commands in the example README; `quickstart.md` points to them | README command blocks run as written in a clean clone |
+| M4 a seller could keep `buy` declining forever | One decline ends the purchase | `test/fakeSeller.test.ts` |
+| L5 design documents said nothing was implemented | Status sections | — |
+
+Re-run afterwards: `packages/agent-sdk` 79, `seller-agent` 11, `buyer-agent` 3, `personal-assistant` 49, `e2e` 23,
+their static checks, licence headers, `assistant-check`, `byoa-check`. Not re-run: Registry and agent-service
+suites, `quickstart-check`, `sdk-consumer-check`, `compose-check`, the demo (none of their code changed).
+L1 to L4 and L6 from the review remain open.
