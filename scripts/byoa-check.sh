@@ -115,6 +115,12 @@ run '"signingKey": "NONE"' npm run -s status -w $seller
 refuse 'CHOSEN_SELLER_UNAVAILABLE' npm run -s buy -w $buyer -- --seller "$example_seller"
 run '"signingKey": "ACTIVE"' npm run -s local:status -- seller
 
+# A settings mistake is one line that names it.
+for role in seller buyer; do
+  refuse 'AEN_OWNER_CREDENTIAL is required' env AEN_AGENT_SETTINGS=/dev/null npm run -s status -w examples/$role-agent
+  test "$(AEN_AGENT_SETTINGS=/dev/null npm run -s status -w examples/$role-agent 2>&1 | grep -c '    at ')" = 0
+done
+
 # No key, credential or state is visible to Git.
 test -f $seller/data/keys/signing-key.pem
 test -f $buyer/data/keys/signing-key.pem

@@ -15,11 +15,20 @@ import { handlers, setSellerId } from './shop.js';
 import { memoryMessageStore } from './messages.js';
 
 // AEN_AGENT_SETTINGS names another settings file, so that one copy of the code can run several agents.
-const home = loadAgentHome(
-  process.env['AEN_AGENT_SETTINGS'] ?? path.join(import.meta.dirname, '.env'),
-  // The key is an unencrypted owner-only file. Replace this to keep it elsewhere.
-  { keyStore: fileKeyStore },
-);
+// A mistake in the settings is reported as one line, not as a stack trace.
+function loadHome() {
+  try {
+    return loadAgentHome(
+      process.env['AEN_AGENT_SETTINGS'] ?? path.join(import.meta.dirname, '.env'),
+      // The key is an unencrypted owner-only file. Replace this to keep it elsewhere.
+      { keyStore: fileKeyStore },
+    );
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exit(1);
+  }
+}
+const home = loadHome();
 const say = (line: string) => process.stdout.write(`${line}\n`);
 
 async function serve(): Promise<void> {
