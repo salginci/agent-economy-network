@@ -63,6 +63,8 @@ A server answers a request that does not activate the extension with `ExtensionS
 
 ## 5. Security requirement bound to this extension (D-039)
 
+Since D-071, `commerce-negotiation` identifies this same contract, and the rule below applies to it too.
+
 An agent advertising the negotiation skill (`grocery-price-negotiation`) with this extension MUST
 require the bearer scheme `aenAgentToken` (HTTP Bearer, JWT) in its card's `securitySchemes` and
 `securityRequirements`. The Registry's verified card copy omits these fields (Feature 001, unchanged),

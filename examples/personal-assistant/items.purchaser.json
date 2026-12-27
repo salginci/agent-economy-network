@@ -1,0 +1,12 @@
+{
+  "forSale": [],
+  "wanted": [
+    {
+      "productId": "laptop-old",
+      "tag": "laptops-used",
+      "quantity": 1,
+      "targetCents": 34000,
+      "maxCents": 40000
+    }
+  ]
+}

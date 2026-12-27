@@ -1,0 +1,14 @@
+{
+  "forSale": [
+    {
+      "productId": "laptop-new",
+      "name": "New laptop, 14 inch",
+      "unit": "item",
+      "tag": "laptops-new",
+      "listCents": 140000,
+      "floorCents": 115000,
+      "stock": 5
+    }
+  ],
+  "wanted": []
+}

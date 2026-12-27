@@ -68,7 +68,7 @@ Served at `<origin>/.well-known/agent-card.json`, valid against A2A v1.0.1, with
 | `capabilities.extensions` | Signed requests (`required: true`), negotiation (`required: true`), order (`required: false`) | None |
 | `securitySchemes` | One `httpAuthSecurityScheme` with `scheme: "AEN-Signature"` | None |
 | `securityRequirements` | References that scheme | None |
-| `skills` | Includes `grocery-price-negotiation` (the current contract's identifier, whatever you sell) | Empty |
+| `skills` | Includes `grocery-price-negotiation` or `commerce-negotiation` (two identifiers of the same contract, D-071) | Empty |
 
 A seller with any other `required` extension is refused by buyers.
 
@@ -80,7 +80,8 @@ Extension URIs:
 
 ## 4. Discovery and before every message
 
-`GET /v1/agents?skillId=grocery-price-negotiation[&tag=…]` lists ACTIVE agents. Before **every** outgoing
+`GET /v1/agents?skillId=grocery-price-negotiation[&tag=…]` lists ACTIVE agents (a seller may instead advertise
+`commerce-negotiation`; search for the identifier you want). Before **every** outgoing
 message (D-058):
 
 1. `GET /v1/agents/{yourId}/signing-key` still returns your key.

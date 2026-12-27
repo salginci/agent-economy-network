@@ -10,6 +10,9 @@ export const NEGOTIATION_EXTENSION_URI = 'urn:uuid:2a78412e-97ed-4d87-86df-e86b4
 export const NEGOTIATION_CONTRACT = 'aen.negotiation';
 export const NEGOTIATION_VERSION = '1.0';
 export const NEGOTIATION_SKILL_ID = 'grocery-price-negotiation';
+/** The same contract under a name that does not say what is traded (D-071). */
+export const COMMERCE_NEGOTIATION_SKILL_ID = 'commerce-negotiation';
+export type NegotiationSkillId = typeof NEGOTIATION_SKILL_ID | typeof COMMERCE_NEGOTIATION_SKILL_ID;
 export const OUTCOME_NOTICE =
   'Negotiated terms only. No inventory was reserved. Order placement, payment and delivery are outside Feature 002.';
 /** Offers are valid for five minutes (C-002). */

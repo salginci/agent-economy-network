@@ -1563,3 +1563,31 @@ implementer's choice and open to the owner's change. Completes D-068 items 4 and
    challenge is never deleted, so owner views and renewal are unchanged. Verification attempts are kept;
    their reference to a deleted challenge becomes null, as at deactivation.
 3. **Compose container logs rotate** at 3 files of 10 MB.
+
+## D-070 — Hybrid Agent Capability Model
+**Status:** Accepted direction (owner, 2026-12-27). **First step only** is implemented (Feature 008, D-071);
+capability changes after registration and an action policy are not.
+
+An Agent is one economic actor with one canonical ID, not a buyer or a seller. It declares capabilities at
+registration; they may change later under owner authorization, with an audit record. Buyer and seller are roles
+in a transaction. A capability never authorizes an action or a payment. AEN-Signature is unchanged.
+
+Full record, including its conflicts with Feature 001, D-011, D-018 and Feature 002 C-005:
+[D-070](D-070-hybrid-agent-capability-model.md). Architecture and impact:
+[Hybrid Capability Model](../architecture/HYBRID_CAPABILITY_MODEL.md).
+
+## D-071 — A generic negotiation skill identifier: `commerce-negotiation`
+**Status:** Accepted (owner, 2026-12-27; Feature 008 brief). First step of D-070.
+
+An Agent that trades anything other than groceries should not advertise `grocery-price-negotiation`.
+
+1. `commerce-negotiation` is a second identifier for **the same contract**: the negotiation and order
+   extensions, payloads and signatures are unchanged, and no protocol message changes.
+2. `grocery-price-negotiation` stays valid and stays the SDK's default. Nothing already registered changes.
+3. A caller names the identifier it searches for. Seller selection without one behaves as before, so it does
+   not find commerce-only sellers. Status counts either identifier as a seller.
+4. The Registry needs no change: it indexes whatever skills the Agent Card declares.
+5. The identifier is a capability (D-070). It never authorizes an action.
+
+Rejected: renaming the old identifier (breaks registered agents and their callers); accepting any skill
+identifier (the identifier states which contract the Agent speaks).

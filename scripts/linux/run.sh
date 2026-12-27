@@ -39,20 +39,20 @@ step() {
 step "npm ci" npm ci --no-audit --no-fund
 step "license check" ./scripts/license-check.sh
 for workspace in services/registry services/agents packages/protocol packages/agent-sdk \
-  examples/seller-agent examples/buyer-agent examples/e2e; do
+  examples/seller-agent examples/buyer-agent examples/personal-assistant examples/e2e; do
   for task in typecheck lint format:check; do
     step "$task $workspace" npm run "$task" -w "$workspace"
   done
 done
 step "OpenAPI lint" npm run lint:openapi -w services/registry
 for workspace in services/registry packages/agent-sdk services/agents examples/seller-agent \
-  examples/buyer-agent examples/e2e; do
+  examples/buyer-agent examples/personal-assistant examples/e2e; do
   # Test files start their own PostgreSQL containers. In this nested setup, one worker per CPU of a large
   # machine can exceed the 3-minute setup limit, so use as many as GitHub's runner has.
   step "test $workspace" npm test -w "$workspace" -- --maxWorkers=4
   grep -E '^ +Tests ' "$HOME/step.log" | tail -n 1 || echo "     (no test total found)"
 done
-for check in quickstart-check byoa-check sdk-consumer-check compose-check; do
+for check in quickstart-check byoa-check assistant-check sdk-consumer-check compose-check; do
   # The Compose images are the largest: first free what the tests left in this disposable daemon.
   [ "$check" != compose-check ] || docker system prune --all --force --volumes >/dev/null
   step "$check" "./scripts/$check.sh"
