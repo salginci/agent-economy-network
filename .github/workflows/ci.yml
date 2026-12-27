@@ -26,7 +26,7 @@ jobs:
           - name: Static checks and OpenAPI
             run: |
               ./scripts/license-check.sh
-              for service in services/registry services/agents packages/protocol packages/agent-sdk examples/seller-agent examples/buyer-agent examples/e2e; do
+              for service in services/registry services/agents packages/protocol packages/agent-sdk examples/seller-agent examples/buyer-agent examples/personal-assistant examples/e2e; do
                 npm run typecheck -w "$service"
                 npm run lint -w "$service"
                 npm run format:check -w "$service"
@@ -38,9 +38,11 @@ jobs:
             run: npm test -w packages/agent-sdk && npm test -w services/agents
           - name: Bring your own agent
             run: ./scripts/byoa-check.sh
+          - name: Personal assistant
+            run: ./scripts/assistant-check.sh
           - name: Examples and independent SDK consumer
             run: |
-              for example in seller-agent buyer-agent e2e; do npm test -w "examples/$example"; done
+              for example in seller-agent buyer-agent personal-assistant e2e; do npm test -w "examples/$example"; done
               ./scripts/sdk-consumer-check.sh
           - name: Quickstart and end-to-end demo
             run: |
