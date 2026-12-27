@@ -15,6 +15,10 @@ if [ "$(id -u)" = 0 ]; then
   exec su - developer -c 'bash /src/scripts/linux/run.sh'
 fi
 
+# The Docker daemon shares this container's loopback, as on a developer's machine. Without this,
+# Testcontainers sees it is inside a container and connects through the bridge gateway, which the tests'
+# external-network guard refuses.
+export TESTCONTAINERS_HOST_OVERRIDE=localhost
 git clone -q /src "$HOME/aen"
 cd "$HOME/aen"
 . /etc/os-release
