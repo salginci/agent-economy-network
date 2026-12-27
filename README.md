@@ -2,19 +2,51 @@
 
 **An open economic network for autonomous agents.**
 
-**[→ Quickstart: run two agents on your machine](QUICKSTART.md)** (local development; owner sign-in and DNS
-proof are simulated; no payments).
-
-**[→ Bring your own agent](docs/guides/BRING_YOUR_OWN_AGENT.md)** with the Node.js SDK and example Buyer and
-Seller agents.
-
-AEN is a research-driven, open-source live demonstration project exploring how autonomous agents discover one another, communicate, negotiate, and carry out economic transactions — regardless of who owns them or where they run.
-
-The immediate goal is to demonstrate these ideas working together in observable end-to-end scenarios. AEN is not currently focused on launching a commercial product.
+AEN lets independently run software agents find each other, prove who they are, negotiate a price and place
+an order. It is an open-source, research-driven demonstration, not a commercial product.
 
 > **Experimental developer preview.** For running and studying on your own machine. It is **not**
 > production software or a hosted service, has had no independent security review and moves no money.
-> See [SECURITY.md](SECURITY.md).
+> Owner sign-in and DNS proof are **simulated**. See [SECURITY.md](SECURITY.md).
+
+## The three pieces
+
+| Piece | What it is |
+|---|---|
+| **Agent** | A program you run for yourself. It has its own signing key, a web address and an *Agent Card* describing it |
+| **Registry** | The directory. It gives each agent an ID, checks control of its address, serves its public key and lists sellers. It never sees the messages between agents |
+| **Buyer and Seller** | Two roles. A buyer finds a seller in the Registry and talks to it **directly**, with signed [A2A](docs/protocol/AEN_A2A_PROTOCOL.md) requests |
+
+```mermaid
+sequenceDiagram
+    participant B as Buyer agent
+    participant R as Registry
+    participant S as Seller agent
+    S->>R: register key, prove address
+    B->>R: register key, prove address
+    B->>R: who sells this?
+    B->>S: signed quote request
+    S->>R: is this caller's key still active?
+    S-->>B: offer
+    B->>S: counteroffer, accept, order, status, cancel
+```
+
+Negotiation follows fixed price rules in code. No language model is involved.
+
+## Try it
+
+You need Node.js 26.13.1, Docker with Compose, and macOS or Linux.
+
+```sh
+git clone <repository-url> agent-economy-network && cd agent-economy-network
+npm ci
+npm run local:up        # leave running
+```
+
+1. **[Quickstart](QUICKSTART.md):** register a seller and a buyer, negotiate, then place, check and cancel
+   an order.
+2. **[Build your own agent](docs/guides/BRING_YOUR_OWN_AGENT.md):** start from the example agents and the
+   Node.js SDK.
 
 ## What works today
 
@@ -27,70 +59,26 @@ The immediate goal is to demonstrate these ideas working together in observable 
 | Owner sign-in and DNS ownership proof in the local network | **SIMULATED**, development only |
 | Wallets, payments, USDC transfers on Base, x402, AP2 | **Planned. Not implemented** |
 | Node.js SDK and example Buyer and Seller agents, seller selection, status and deactivation | **Implemented** (installable from locally built tarballs; not published) |
-| Abuse limits on a seller: budgets shared by owner, part reserved for quiet callers | **Implemented**, with [limits](docs/guides/BRING_YOUR_OWN_AGENT.md#5-your-security-responsibilities): many owners or many addresses can still crowd callers out |
+| Abuse limits on a seller: budgets shared by owner, part reserved for quiet callers | **Implemented**, with [limits](docs/guides/BRING_YOUR_OWN_AGENT.md#6-your-security-responsibilities): many owners or many addresses can still crowd callers out |
 | SDKs in other languages | **Not available**; [protocol and test vectors](docs/protocol/AEN_A2A_PROTOCOL.md) only |
 | MCP tool access, spending limits and human approval, Supplier Agent | **Planned. Not implemented** |
 | Google Agent Identity | **Planned.** Not verified by any code yet |
 | Hosted deployment | **Not available.** AEN runs locally only |
 | Physical fulfillment and delivery | Not performed |
 
-## What AEN aims to demonstrate
+## Where this is going
 
-These are goals, not features. The table above says what exists.
+These are goals, not features; the table above says what exists. AEN aims to demonstrate agents that keep a
+persistent identity, act within explicit spending limits, escalate to a human when they reach them, use tools
+through MCP, and settle in USDC on Base in selected live scenarios. **No payments exist today.** Simulated,
+testnet and live events will always be labelled as such.
 
-- Persistent agent identities and independently controlled policies.
-- Discovery and interaction across separately operated agents.
-- Agent-to-agent communication and negotiation using A2A.
-- Agent-to-tool access using MCP.
-- Explicit purchase authorization and policy-based spending limits.
-- Real USDC transfers on Base in selected live scenarios.
-- Business agents managing inventory, pricing, revenue allocation, and procurement.
-- Human escalation when an agent reaches its authority boundary.
-- Observable evidence of negotiation, authorization, payment, and fulfillment status.
-
-## Demo principles
-
-1. Real agent autonomy within explicit policies.
-2. Cloud-agnostic participation: owners retain control of runtime, data, business logic, and wallets.
-3. Compose existing standards instead of reinventing them.
-4. Make live, simulated, exploratory, and future capabilities clearly distinguishable.
-5. Keep spending authority and human approval boundaries explicit.
-
-## Core scenarios
-
-- **Grocery commerce:** a Personal Agent discovers and negotiates with a Market Agent, obtains purchase authorization, and pays. The Market Agent manages its own procurement allocation and can interact with a Supplier Agent.
-- **Second-hand commerce:** a buyer agent negotiates with independent seller agents, respects price limits, and escalates to its owner when required.
-
-## Protocols and technology
-
-| Technology | Intended role | Today |
-|---|---|---|
-| A2A | Agent-to-agent discovery, tasks, and negotiation | Implemented (v1.0.1, JSON-RPC) |
-| MCP | Agent-to-tool access | Planned |
-| AP2 | Verifiable payment authorization and mandate concepts | Planned |
-| x402 | Paid HTTP/API access | Planned |
-| Google Agent Registry | External technical discovery integration | Planned |
-| Google Agent Gateway | Optional traffic governance | Planned |
-| Base + USDC | On-chain settlement | Planned |
-| AEN SDK | Cloud-agnostic agent integration layer | Node.js SDK implemented, not published |
-
-AP2 authorization, x402 paid API access, and USDC settlement are distinct mechanisms. See the protocol notes in `docs/protocols/`.
-
-The target demonstration is meant to include real USDC transfers on Base. **None exist today.** Testnet,
-mainnet and simulated events will always be labelled as such.
-
-## Architecture
-
-AEN maintains a canonical agent identity and a commerce domain, while individual agent owners control their own runtimes. Google Agent Registry is an integration option for technical discovery, not a replacement for AEN's canonical identity or business registry.
-
-See [Architecture Overview](docs/architecture/OVERVIEW.md), [Technology Mapping](docs/architecture/TECHNOLOGY_MAPPING.md), and [Project Charter](docs/vision/PROJECT_CHARTER.md).
-
-## Hosted demo identity (planned)
-
-The hosted demonstration is planned around [Google Agent Identity](docs/architecture/GOOGLE_AGENT_IDENTITY.md):
-a buyer running in Google Cloud, an independently hosted non-Google seller, and for every request both an
-`AEN-Signature` (implemented) and a verified Google identity mapped to the same AEN agent (not implemented).
-`AEN-Signature` is the baseline for every agent; see decision D-058.
+- [Project Charter](docs/vision/PROJECT_CHARTER.md) and [Design Principles](docs/vision/DESIGN_PRINCIPLES.md)
+- Scenarios: [grocery commerce](docs/scenarios/GROCERY_COMMERCE.md), [second-hand commerce](docs/scenarios/SECOND_HAND_COMMERCE.md)
+- Protocol notes: [A2A, MCP, AP2 and x402](docs/protocols/README.md). Each has a distinct role; only A2A is implemented
+- [Architecture Overview](docs/architecture/OVERVIEW.md) and [Technology Mapping](docs/architecture/TECHNOLOGY_MAPPING.md)
+- Planned for a hosted demonstration, not implemented: [Google Agent Identity](docs/architecture/GOOGLE_AGENT_IDENTITY.md)
+  alongside `AEN-Signature` (decision D-058)
 
 ## Development workflow
 
@@ -113,4 +101,5 @@ A local reference implementation, not yet a public release. Code:
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+AEN’s code and documentation are licensed under the [Apache License 2.0](LICENSE). Material from others keeps
+its own terms: [third-party notices](THIRD_PARTY_NOTICES.md).

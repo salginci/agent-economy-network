@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Runs the commands of docs/guides/BRING_YOUR_OWN_AGENT.md: the example seller and buyer, built on the
 # SDK, join the local network next to the demo seller and trade. Needs Node 26.13.1, Docker, `npm ci`,
-# and free ports 8080, 8081, 8091, 8092 and 55432.
+# free ports 8080, 8081, 8091-8093 and 55432, and the npm registry or a warm npm cache.
 # It refuses to run where local state or example settings already exist, and removes what it created.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -89,6 +89,7 @@ for role in seller buyer; do
   run '^ACTIVE' npm run -s verify -w $dir
 done
 id_of() { node -p "require('./$1').agentId"; }
+id_of_file() { node -p "require('$1').agentId"; }
 example_seller=$(id_of $seller/data/registration.json)
 demo_seller=$(id_of .aen-local/seller.registration.json)
 
@@ -116,6 +117,27 @@ run '"signingKey": "NONE"' npm run -s status -w $seller
 refuse 'CHOSEN_SELLER_UNAVAILABLE' npm run -s buy -w $buyer -- --seller "$example_seller"
 run '"signingKey": "ACTIVE"' npm run -s local:status -- seller
 
+# Section 2 of the guide: an agent outside the repository, on the built packages only.
+sleep 11
+run 'Built ' npm run -s build:sdk
+mine=$logs/my-seller
+mkdir "$mine"
+cp $seller/{agent.ts,shop.ts,messages.ts,.env.example} "$mine/"
+(cd "$mine" && npm init -y >/dev/null && npm pkg set type=module &&
+  npm install --no-audit --no-fund --silent "$OLDPWD"/dist-packages/aen-*.tgz tsx@4.23.15)
+sed 's/8091/8093/g' "$mine/.env.example" >"$mine/.env"
+chmod 600 "$mine/.env"
+npm run -s local:owner -- my-seller >>"$mine/.env"
+mine_run() { (cd "$mine" && npx --no-install tsx agent.ts "$@"); }
+run 'Registered: Agent ID' mine_run register
+(cd "$mine" && exec npx --no-install tsx agent.ts serve) >"$logs/my-seller.log" 2>&1 &
+pids+=("$!")
+wait_for "$logs/my-seller.log" 'serving at'
+run 'SIMULATED DNS' npm run -s local:dns -- "$mine/data/registration.json"
+run '^ACTIVE' mine_run verify
+sleep 11
+run 'status CANCELED' npm run -s buy -w $buyer -- --seller "$(id_of_file "$mine/data/registration.json")"
+
 # A settings mistake is one line that names it.
 for role in seller buyer; do
   refuse 'AEN_OWNER_CREDENTIAL is required' env AEN_AGENT_SETTINGS=/dev/null npm run -s status -w examples/$role-agent
@@ -125,7 +147,7 @@ done
 # No key, credential or state is visible to Git.
 test -f $seller/data/keys/signing-key.pem
 test -f $buyer/data/keys/signing-key.pem
-if git status --porcelain --untracked-files=all | grep -E '\.pem|\.aen-local|/\.env$|examples/[^/]+/data/|sqlite'; then
+if git status --porcelain --untracked-files=all | grep -E '\.pem|\.aen-local|/\.env$|examples/[^/]+/data/|\.sqlite'; then
   echo "A private key, credential or local state is visible to Git" >&2
   exit 1
 fi

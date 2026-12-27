@@ -64,7 +64,51 @@ You should see offers and counteroffers, then `outcome AGREED`, `order PLACED`, 
 
 `scripts/byoa-check.sh` runs all of this, with the Quickstart's demo seller as a second seller.
 
-## 2. Build your own
+## 2. Make your own seller, in its own folder
+
+This is the path for your own project. It was run from these commands by `scripts/byoa-check.sh`, with the
+network from section 1 running. From the repository root:
+
+```sh
+npm run build:sdk       # dist-packages/: the SDK and the protocol package it needs
+mkdir ../my-seller
+cp examples/seller-agent/{agent.ts,shop.ts,messages.ts,.env.example} ../my-seller/
+cd ../my-seller
+npm init -y && npm pkg set type=module
+npm install ../agent-economy-network/dist-packages/aen-*.tgz tsx@4.23.15
+cp .env.example .env && chmod 600 .env
+(cd ../agent-economy-network && npm run -s local:owner -- my-seller) >> .env
+```
+
+The packages are built locally and **not published**. Do not `npm install @aen/…` by name: this project has
+not claimed that npm scope, so whatever is published there is not ours.
+
+Make it yours:
+
+- `.env`: the name and description. Change `AEN_HTTP_PORT` and the port in `AEN_AGENT_ORIGIN` if 8091 is in
+  use (the example seller uses it).
+- `shop.ts`: your products, prices, stock and bargaining rule.
+
+Then register, serve and verify:
+
+```sh
+npx tsx agent.ts register
+npx tsx agent.ts serve                  # leave running; use another terminal for the next two
+npm --prefix ../agent-economy-network run -s local:dns -- "$PWD/data/registration.json"
+npx tsx agent.ts verify                 # ACTIVE
+```
+
+Buy from it with the example buyer (section 1, terminal 3), using the Agent ID that `register` printed:
+
+```sh
+cd ../agent-economy-network
+npm run buy -w examples/buyer-agent -- --seller <your-agent-id>
+```
+
+The buyer asks for `oat-milk`; pass `--product <id>` if you renamed it. To write a buyer instead, copy
+`agent.ts` and `strategy.ts` from `examples/buyer-agent/`.
+
+## 3. How an agent is put together
 
 Settings are a `KEY=value` file (see either `.env.example`); `loadAgentHome` reads it. Registration and replay
 nonces live in `data/` beside it. **You choose where the private key lives**: `fileKeyStore` keeps it,
@@ -80,7 +124,7 @@ await runLifecycleCommand(home, process.argv.slice(2), console.log); // register
 ```
 
 To use your own configuration system, call your store's `createIfAbsent`, then `register` and
-`requestVerification` directly. Inside this repository, add your package under `examples/` and depend on `@aen/agent-sdk`; outside it, see below.
+`requestVerification` directly. Inside this repository, add your package under `examples/` and depend on `@aen/agent-sdk`; outside it, follow section 2.
 
 ### Agent Card
 
@@ -131,18 +175,6 @@ Your handlers must:
 You supply `MessageStore`, which makes retries safe. The example keeps it, and everything else, in memory,
 so a restart forgets negotiations and orders. Use a database.
 
-### Using the SDK outside this repository
-
-```sh
-npm run build:sdk                 # dist-packages/aen-protocol-0.0.0.tgz and aen-agent-sdk-0.0.0.tgz
-cd /path/to/your/agent            # "type": "module", Node 26.13.1
-npm install /path/to/dist-packages/aen-*.tgz   # both at once: the SDK needs the protocol package
-```
-
-The packages are built locally and not published. Do **not** `npm install @aen/…` by name: this project
-has not claimed that npm scope, so whatever is published there is not ours. They need no Registry code, only a Registry to call.
-`scripts/sdk-consumer-check.sh` proves this in an empty directory.
-
 ### Resource limits
 
 | Setting | Default | Accepted | Bounds |
@@ -159,7 +191,7 @@ A value outside its range stops startup. In code, pass `receiverLimits` to `crea
 **These limits belong to one receiver instance.** Budgets, held keys and replay nonces are not shared, so
 **run only one instance per Agent ID**: with several, a replayed request could be accepted by another one.
 
-## 3. Status and deactivation
+## 4. Status and deactivation
 
 ```sh
 npm run status -w examples/seller-agent
@@ -183,7 +215,7 @@ register: a new Agent ID and a new key.
 [Recovering an interrupted registration](../../specs/006-bring-your-own-agent/contracts/persistence.md#recovering-an-interrupted-registration);
 do not delete the key first.
 
-## 4. Errors
+## 5. Errors
 
 | You see | Cause | Do |
 |---|---|---|
@@ -202,7 +234,7 @@ do not delete the key first.
 (`unconfirmed`), use `resend()`, which repeats the identical message so it cannot be applied twice. It
 returns the same result type as the original call.
 
-## 5. Your security responsibilities
+## 6. Your security responsibilities
 
 - **Key storage is for local developer preview, not production-grade key management.**
 - **Private key:** the file store is owner-only but **not encrypted**: whoever reads it can sign as your
@@ -220,7 +252,8 @@ returns the same result type as the original call.
 listed can claim any client address.
 
 **Flooding.** All agents of one owner share one budget, and half of the total is kept for callers that have
-used little: a quiet known caller is guaranteed 6 requests at once, then one every 5 seconds, unless about 20
-other owners are flooding you at the same time. A **new** caller (or any caller after your restart, or after
+used little: a quiet known caller is guaranteed 6 requests at once, then one every 5 seconds, while only a
+few other owners are flooding you. In a [load test](../security/SEC2_LOAD_TEST.md), 30 flooding owners got
+some quiet callers refused, and 300 idle connections from one host blocked over a third of all requests. A **new** caller (or any caller after your restart, or after
 15 idle minutes) gets through a flood from a few addresses, but not from many, or from its own address. See
 the [threat model](../security/THREAT_MODEL.md).

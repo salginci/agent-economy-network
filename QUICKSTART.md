@@ -1,7 +1,7 @@
 # Quickstart: two agents trade on your machine
 
-Start a local AEN network, register a seller and a buyer, negotiate a price, and
-place, check and cancel an order.
+Start a local AEN network, register a seller and a buyer, negotiate a price, and place, check and cancel an
+order. New to the terms Agent and Registry? Read [the three pieces](README.md#the-three-pieces) first.
 
 > **Development only.** Two things are **SIMULATED**: owner sign-in (a mock principal: anyone on your machine
 > can claim any owner) and DNS ownership proof (no real domain is checked). Nothing is paid or delivered:
@@ -10,8 +10,8 @@ place, check and cancel an order.
 
 ## 1. Prerequisites
 
-- **Node.js 26.13.1**, exactly (see `.node-version`). Check with `node -v`.
-- **Docker** with Compose, running. It provides PostgreSQL.
+- **Node.js 26.13.1**, exactly (see `.node-version`). Check with `node -v`. With nvm: `nvm install 26.13.1`.
+- **Docker** with Compose, running, and usable without `sudo`. It provides PostgreSQL.
 - `git` and `curl`. macOS or Linux.
 - Free ports: 8080, 8081, 8082 and 55432.
 
@@ -165,6 +165,7 @@ receives the public key.
 | Message | What to do |
 |---|---|
 | `Docker was not found` or `docker compose failed` | Start Docker. Check that port 55432 is free |
+| `permission denied` on `docker.sock` (Linux) | Add yourself to the `docker` group, then sign in again |
 | `Port 8080 is already in use` | Stop the other program, or an earlier `local:up` |
 | `The local network is not running` | Run `npm run local:up` and leave it running |
 | `The seller is already registered` | Continue with `agent:seller`, or `local:reset` to start over |
