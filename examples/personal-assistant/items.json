@@ -1,0 +1,22 @@
+{
+  "forSale": [
+    {
+      "productId": "laptop-old",
+      "name": "Used laptop, 2023, good condition",
+      "unit": "item",
+      "tag": "laptops-used",
+      "listCents": 45000,
+      "floorCents": 35000,
+      "stock": 1
+    }
+  ],
+  "wanted": [
+    {
+      "productId": "laptop-new",
+      "tag": "laptops-new",
+      "quantity": 1,
+      "targetCents": 110000,
+      "maxCents": 130000
+    }
+  ]
+}
