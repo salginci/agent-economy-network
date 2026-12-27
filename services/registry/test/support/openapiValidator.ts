@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // OpenAPI response validator for integration and contract tests (T032; Constitution XIII).
 // Bundles contracts/openapi.yaml to dereferenced JSON with the approved Redocly CLI (telemetry off),
 // then validates response bodies against the JSON Schema 2020-12 response schemas with Ajv.

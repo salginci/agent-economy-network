@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T011: per-process configuration (D-043, D-044, FR-013). Each process takes `--config <file>`, parsed
 // with node:util parseEnv. Process-specific keys must not come from the shell; shared keys must not
 // conflict; files holding an owner credential must be mode 0600; production-like profiles refuse

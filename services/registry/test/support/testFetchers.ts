@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // TEST-ONLY egress factory (D-026). Exposes the address-policy, extra-CA and port overrides that the
 // production fetcher deliberately does not accept, so local loopback TLS fixtures can stand in for
 // public HTTPS hosts. Nothing under src/ may import this module (enforced by a unit test).

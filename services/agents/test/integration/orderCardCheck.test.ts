@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T026 (Feature 003): the D-052 live Agent Card check before every order message (FR-003a), and the
 // shared send pipeline's wire format (D-047: both activation mechanisms). A loopback Market Agent
 // double is activated through the real Feature 001 path; its served card can be changed per test,

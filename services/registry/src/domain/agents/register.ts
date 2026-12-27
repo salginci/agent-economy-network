@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Agent registration service (T043; FR-001–FR-004, FR-014, FR-018, FR-020–FR-023; C-009, C-010).
 //
 // Order of operations (plan.md §2.1, §5 information-leak rules):

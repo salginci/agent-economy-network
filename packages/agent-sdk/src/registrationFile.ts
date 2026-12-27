@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The registration record of one agent: identifiers and the DNS record to publish. All of it is public
 // (the record value is published in DNS), and it is kept apart from the private key (D-067).
 import { lstatSync, mkdirSync, readFileSync } from 'node:fs';

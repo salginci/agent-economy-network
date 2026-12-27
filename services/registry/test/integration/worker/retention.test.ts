@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // D-068: expired temporary records are removed in batches; active ones and permanent history stay.
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';

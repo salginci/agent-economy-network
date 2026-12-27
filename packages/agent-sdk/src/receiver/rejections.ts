@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Bounded recording of refusals (D-065). At most `perMinute` refusals are stored individually; the rest
 // are counted by reason and stored as one summary per minute. Reasons come from a fixed set, so the
 // counters cannot grow with attacker input.

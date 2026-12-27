@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The source address of a request (D-055 specification §10.5; D-065, D-068). X-Forwarded-For is read only
 // when the socket peer is a configured trusted proxy; a client cannot choose its own address otherwise.
 // Shared by agent receivers and the Registry.

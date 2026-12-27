@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Simulated DNS seeding CLI (T093; D-027, FR-022, quickstart §3). Sends one request to the worker's
 // owner-only Unix domain socket. There is no TCP or HTTP endpoint; the socket exists only when the
 // worker runs in an enabled local or test profile with Simulated DNS on.

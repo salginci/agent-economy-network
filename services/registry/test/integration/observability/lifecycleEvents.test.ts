@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T025: allowlisted lifecycle event writer (FR-012, FR-025, D-018).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTransaction } from '../../../src/persistence/db.js';

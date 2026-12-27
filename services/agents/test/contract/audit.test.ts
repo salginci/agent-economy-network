@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { randomUUIDv7 } from 'node:crypto';
 // T062: the contract audit (FR-006, Constitution XIII). Every integration suite's harness audits every
 // response the Market Agent and the issuer serve and fails on close if any violates its contract. This

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // An independent buyer agent built on the AEN SDK. The purchase strategy here is this example's own.
 // Usage: npm run register|serve|verify|buy|status|deactivate
 //   npm run buy -- [--seller <agentId>] [--tag <tag>] [--product <id>] [--quantity <n>] [--keep]

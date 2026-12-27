@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Seller-side negotiation persistence (Feature 002; data-model.md §1.2). Final states are frozen by
 // triggers; identity fields never change.
 import type { DatabaseSync } from 'node:sqlite';

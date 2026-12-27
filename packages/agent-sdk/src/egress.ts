@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Outbound HTTP for every agent call (Feature 002; FR-013, D-014, D-025, D-038): Registry reads, token
 // requests, JWKS and A2A JSON-RPC all go through the Feature 001 pinned connector (pinnedRequest).
 // - https:// uses the strict production address policy (IANA special-purpose lists plus the D-025

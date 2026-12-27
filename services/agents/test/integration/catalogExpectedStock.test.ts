@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T043 (Feature 003, US3): owner stock edits under OD-9 (FR-030a–FR-030d; D-050; data-model.md §1.4).
 // For an existing product: `put` without stock keeps stock; a stock value requires the expected stock,
 // compared with the persisted stock in the same write transaction; a mismatch is 409 STOCK_CHANGED and

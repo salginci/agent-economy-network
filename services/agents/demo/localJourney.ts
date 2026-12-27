@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Local buyer-to-seller demonstration with direct signed A2A requests (D-064).
 //   npm run demo:local -- --product <id> --name <text> --unit <text> --list-price <usd>
 //     --floor-price <usd> --stock <n> --target <usd> --max <usd> --quantity <n>

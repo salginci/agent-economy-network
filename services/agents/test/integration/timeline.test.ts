@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T057 (US4): observe the lifecycle (FR-024, FR-024a, FR-025, FR-026, SC-004, SC-007). Each agent
 // exports its own events (read-only); the timeline merges them by occurredAt, then agent role, then
 // seq, with a truth label on every line.

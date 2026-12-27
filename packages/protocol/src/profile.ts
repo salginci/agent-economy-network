@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Deployment profiles. An unset or unknown value means production, so the strict rules apply.
 export const ENVIRONMENT_PROFILES = ['production', 'staging', 'local', 'test'] as const;
 

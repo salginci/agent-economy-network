@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T018: every schema constraint from T011–T017 rejects invalid rows (FR-019, FR-020, FR-025).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { classifyDatabaseError } from '../../../src/persistence/db.js';

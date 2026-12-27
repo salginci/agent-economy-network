@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T084: audit trail retention after deactivation (FR-025, C-014, D-018).
 // - attempts and lifecycle events remain, with only allowlisted columns;
 // - no challenge hash or value, replay material, TXT content, card body/snapshot or token remains

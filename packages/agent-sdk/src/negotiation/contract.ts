@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // AEN negotiation contract v1 (Feature 002 T020; D-035, FR-007; contracts/negotiation-extension.md).
 // This file is the only place in source where the extension identifier is written. Payloads are
 // validated strictly (Ajv 2020, strict mode, no unknown fields) before any state change.

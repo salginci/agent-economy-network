@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // POST /v1/agents (T044; contracts/openapi.yaml `registerAgent`).
 // Owner-only: authentication runs in the server's onRequest hook before any parsing or lookup.
 import type { FastifyInstance } from 'fastify';

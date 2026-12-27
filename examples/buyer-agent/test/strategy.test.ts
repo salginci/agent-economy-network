@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The example buyer's own bargaining rule (EXT-01): it never agrees above its maximum.
 import type { Buyer, Session } from '@aen/agent-sdk';
 import { describe, expect, it } from 'vitest';

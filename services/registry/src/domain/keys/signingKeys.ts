@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Signing keys in the Registry (D-054, D-060-A, D-064): registration challenges, the first key of a new
 // agent, revocation on deactivation and the public lookup receivers use. Private keys never arrive here.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';

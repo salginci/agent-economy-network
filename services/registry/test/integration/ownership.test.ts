@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T079: ownership isolation for every owner operation (FR-002, FR-010, US-005.1, US-005.5;
 // plan.md §5 information-leak rules).
 import { randomUUID } from 'node:crypto';

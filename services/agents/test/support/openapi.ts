@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // OpenAPI contract validation for the agents' HTTP interfaces (T033, T041, T062; Feature 003 T054). The
 // YAML contract is bundled and dereferenced with the pinned Redocly CLI, then responses are validated
 // with Ajv. Feature 002 contracts are the default; Feature 003 contracts are loaded with

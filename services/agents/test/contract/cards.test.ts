@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T027: Agent Cards (D-039, C-005, FR-009, FR-009a; contracts/agent-cards.md,
 // contracts/negotiation-extension.md §5). Cards are technical only and must pass Feature 001 card
 // validation and the interface policy; the served Market Agent card must match the negotiation

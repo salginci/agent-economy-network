@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T051 (Feature 003, US5): order status (US5-AC1, US5-AC4; FR-015, FR-016, FR-017; D-048, OD-6;
 // contracts/a2a-order-mapping.md §4–§5, contracts/cli.md `status` and `list`).
 // - GET_ORDER answers FOUND with the current authoritative status, or NO_ORDER, both as

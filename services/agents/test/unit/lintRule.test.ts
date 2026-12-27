@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T007: production agent code must never import test-only seams (standing rule; D-038). The fixture
 // sources below are linted as if they lived under src/ and must fail the no-restricted-imports rule;
 // the same imports are allowed from test/.

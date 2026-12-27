@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Catalog persistence (Feature 002 T041; data-model.md §1.1; FR-015, FR-015a, I-2, I-3). Rows change
 // only through the owner interface; every change appends an event in the same transaction. Removal
 // is a soft delete. Negotiation reads prices through `findForNegotiation` and never reads stock.

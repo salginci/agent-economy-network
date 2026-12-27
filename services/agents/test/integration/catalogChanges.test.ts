@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T049 (US3): catalog changes during an active negotiation (FR-027a, FR-027b, I-2). Issued offers are
 // immutable; price changes affect only new seller offers; a removed product still lets an unexpired
 // offer be accepted; stock is never read and never changed by negotiation.

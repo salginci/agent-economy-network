@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Integration harness (Feature 002 T029; FR-028, D-041, D-043). Brings up, in one test process:
 // - the Feature 001 Registry (real server, Testcontainers PostgreSQL), listening on a loopback port,
 //   with an optional rate-limit policy or clock through the existing test seam (D-041);

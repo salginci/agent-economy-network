@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T042 (Feature 003, US3): parallel orders never oversell (Q9, SC-004; OD-1, D-050). Each of 20
 // repeated runs: stock S = 10 and 12 distinct genuine agreements whose quantities sum to 22 > S,
 // all ordered in parallel. Uses the harness's Registry rate-policy seam (D-041), as the Feature 002

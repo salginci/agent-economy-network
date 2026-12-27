@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T021 (Feature 003): GetTask and CancelTask on order tasks (D-048, OD-7;
 // contracts/a2a-order-mapping.md §6). Order tasks are seeded directly in the Market store (test data)
 // because the order operations are implemented by the user-story tasks.

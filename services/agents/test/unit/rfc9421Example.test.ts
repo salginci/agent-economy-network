@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // RFC 9421 Appendix B.1.3 and B.2.4 (published ecdsa-p256-sha256 example), against the signature
 // primitive this profile uses (AC-21). Values copied from the RFC text with its line wrapping removed.
 import { createPublicKey } from 'node:crypto';

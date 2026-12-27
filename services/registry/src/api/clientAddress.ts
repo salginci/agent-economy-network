@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // What the per-address limits count (D-068): the socket peer, or the address a configured trusted proxy
 // reports; an IPv6 client is its /64. Without trusted proxies no forwarding header is read.
 import { createSourceResolver, sourceKey } from '@aen/protocol/sourceAddress';

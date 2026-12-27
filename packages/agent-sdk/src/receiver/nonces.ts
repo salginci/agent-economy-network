@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Replay nonces (D-055 specification §9.4): durable, atomic insert-if-absent, committed before dispatch.
 // The file holds no secret, but deleting its rows would allow replay, so it is owner-only.
 import { closeSync, lstatSync, mkdirSync, openSync } from 'node:fs';

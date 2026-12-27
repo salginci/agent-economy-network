@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The receiving side (Feature 006 SDK-06): authenticates each request, parses JSON-RPC and A2A, validates
 // payloads, and calls the application's handlers. Prices, stock, round limits, expiry and order rules are
 // the application's; so is the stored state, through MessageStore.

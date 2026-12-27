@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A consumer of the SDK with no access to this repository (D-066, IND-03). It runs a signed exchange
 // between a seller and a buyer over loopback, against a stand-in Registry that answers the three public
 // HTTP reads the SDK makes.

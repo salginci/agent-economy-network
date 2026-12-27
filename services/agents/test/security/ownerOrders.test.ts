@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T053 (Feature 003, US5): the seller owner's order listing (US5-AC3; Q18, FR-018, FR-019, OD-2;
 // R-9; contracts/market-agent-owner-orders.openapi.yaml, contracts/cli.md `orders`).
 // GET /owner/v1/orders reuses the Feature 002 owner authentication unchanged: the credential is

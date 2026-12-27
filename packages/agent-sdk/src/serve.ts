@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A minimal node:http server for an agent: its card, and optionally its signed A2A endpoint. No request
 // is logged. Put a TLS proxy in front for anything but local development.
 import http from 'node:http';

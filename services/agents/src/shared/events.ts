@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Agent event records (Feature 002 T018; FR-024, FR-025, FR-026; data-model.md §1.5, §3).
 // - Each agent appends to its own append-only agent_event table. The truth label is LIVE for every
 //   Feature 002 event.

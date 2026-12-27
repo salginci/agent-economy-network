@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Shared Fastify setup for the agent processes (Feature 002 T028).
 import { REQUEST_LOG_RECORDS_PER_MINUTE, requestLogBudget } from '@aen/protocol/logBudget';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Registration across real processes (D-067, KEY-06): two at once, and one interrupted. The Registry is a
 // local stand-in that can hold a request open, so that the overlap is certain and not a matter of timing.
 import { thumbprintOf, type PublicJwk } from '@aen/protocol/agentKeys';

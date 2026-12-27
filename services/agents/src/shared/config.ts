@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Per-process configuration (Feature 002 T012; D-043, D-044, FR-013, plan.md §5).
 // - Every process and command takes `--config <file>`, parsed with Node's built-in util.parseEnv.
 //   There is no configuration dependency.

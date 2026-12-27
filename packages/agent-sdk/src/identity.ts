@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // An agent's identity and lifecycle: key, registration, verification, status and deactivation
 // (D-060, D-064; Feature 006 SDK-02, LC-01, LC-02). Uses only existing Registry routes. The owner
 // credential is forwarded to the Registry and never logged or stored.

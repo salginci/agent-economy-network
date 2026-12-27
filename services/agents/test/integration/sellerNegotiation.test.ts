@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T047 (US3): seller-side negotiation (FR-017–FR-019, FR-022, D-034; data-model.md §4). Each case
 // asserts both layers: the A2A task state and the negotiation outcome.
 import { randomUUIDv7 } from 'node:crypto';

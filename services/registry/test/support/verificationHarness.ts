@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Wires the Registry API, a verification worker and local fixtures for US2 tests.
 // Local-mode agents (http://localhost:<port>) use the Simulated DNS zone and the real loopback-only
 // fetcher. Production-mode agents use a scripted resolver, a local TLS fixture and the test-only

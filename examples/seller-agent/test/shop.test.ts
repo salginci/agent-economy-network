@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The example seller's own behaviour (EXT-01, EXT-02): prices, ownership, rounds, expiry, orders, stock.
 import type { BuyerPayload, OrderBuyerPayload, SellerPayload } from '@aen/agent-sdk';
 import { randomUUID } from 'node:crypto';

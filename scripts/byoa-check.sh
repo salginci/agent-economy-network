@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Runs the commands of docs/guides/BRING_YOUR_OWN_AGENT.md: the example seller and buyer, built on the
 # SDK, join the local network next to the demo seller and trade. Needs Node 26.13.1, Docker, `npm ci`,
 # and free ports 8080, 8081, 8091, 8092 and 55432.

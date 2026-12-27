@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // In-process counters (T026; R-14). An OpenTelemetry exporter can read `snapshot()` later without
 // changing domain code. Labels are restricted to bounded values: never IDs, hosts or principals.
 

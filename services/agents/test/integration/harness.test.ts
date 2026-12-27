@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T029: smoke test of the integration harness. All components come up on loopback, and both agents
 // are ACTIVE through the Registry's public profile, registered through the real Feature 001 path.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

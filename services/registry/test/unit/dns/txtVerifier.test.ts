@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T048: DNS TXT ownership proof and the Simulated adapter (FR-016, FR-022, R-07).
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/config/config.js';

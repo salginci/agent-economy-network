@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Public keys of callers this receiver has already verified (D-055 specification §10.2; D-065). A held
 // key only rejects or prioritizes a request; it never accepts one. Memory only: a restart clears it.
 import type { PublicJwk } from '@aen/protocol/agentKeys';

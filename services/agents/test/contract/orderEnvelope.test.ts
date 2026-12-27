@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T017 (Feature 003): A2A extension activation, classification and order message extraction
 // (D-047, D-048, OD-10; contracts/a2a-order-mapping.md §2–§3). Authority: pinned A2A v1.0.1
 // (§3.2.6, §3.3.2, §3.3.4, §4.6.1, §9.2; proto Message.extensions = 7, reference_task_ids = 8).

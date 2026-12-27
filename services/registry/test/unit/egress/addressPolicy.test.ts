@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T045: destination address classification (FR-006, R-05, D-014).
 import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T023 (Feature 003): no SQLite write transaction is held across a network call (D-050, D-051).
 // Market side: the harness records, at the moment of every Market egress call (Registry ACTIVE and
 // owner checks), whether the Market store had a transaction open. Personal side: the order client's

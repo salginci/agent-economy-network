@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Contract audit for every response served by a test app (T096; Constitution XIII, FR-013).
 // buildRegistryTestApp registers an onSend hook that matches each request to its OpenAPI operation and
 // validates the status (must be declared) and the body (must match the declared schema). Violations

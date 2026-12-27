@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // POST /v1/agents/registration-challenges (owner) and GET /v1/agents/{agentId}/signing-key (public;
 // contracts/openapi.yaml `createRegistrationChallenge`, `getAgentSigningKey`; D-064).
 import { createHmac } from 'node:crypto';

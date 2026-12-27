@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T061 (Feature 003, US7): cancellation of a PLACED order (Q11; US7-AC1/2/4/5; FR-020–FR-020c,
 // OD-2, OD-3, OD-7; D-048, D-050, D-051; contracts/a2a-order-mapping.md §3–§5, contracts/cli.md
 // `cancel`). With the buyer side of T066 (`order cancel`, reconciliation through `order status`).

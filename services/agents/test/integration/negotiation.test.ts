@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T054 (US3, plus US-1.2's CLI exit code): the buyer decision loop end to end between the running
 // agents (FR-002, FR-016, FR-019, FR-023, FR-027, C-008; contracts/cli.md).
 import http from 'node:http';

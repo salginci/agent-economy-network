@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // PostgreSQL 18 + pg + node-pg-migrate smoke test (T002 compatibility check, T005 helper).
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

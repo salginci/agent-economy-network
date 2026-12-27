@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Validation against the A2A v1.0.1 JSON Schema bundle (Feature 002 T024; FR-006). The bundle is the
 // one Feature 001 vendors and checksum-pins (D-024); it is loaded through the Registry's runtime
 // exports, so there is a single copy. Every bundle definition sets additionalProperties: false.

@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,6 +25,7 @@ jobs:
         include:
           - name: Static checks and OpenAPI
             run: |
+              ./scripts/license-check.sh
               for service in services/registry services/agents packages/protocol packages/agent-sdk examples/seller-agent examples/buyer-agent examples/e2e; do
                 npm run typecheck -w "$service"
                 npm run lint -w "$service"

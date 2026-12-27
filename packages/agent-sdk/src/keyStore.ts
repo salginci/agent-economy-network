@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Where an agent's signing key lives (D-067). The application chooses the store; the SDK only asks it to
 // sign. A provider whose keys never leave it (a KMS or an HSM) implements the same two interfaces.
 import { publicJwkOf, signP256, type PublicJwk } from '@aen/protocol/agentKeys';

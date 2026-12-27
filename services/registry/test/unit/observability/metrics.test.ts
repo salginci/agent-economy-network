@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T026: counters (R-14).
 import { describe, expect, it } from 'vitest';
 import { Metrics } from '../../../src/observability/metrics.js';

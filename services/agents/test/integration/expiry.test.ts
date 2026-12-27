@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T052 (US3): offer expiry (FR-018, FR-019, D-040). Expiry is checked against offer.expires_at on every
 // access and state change, and an in-process sweep (AEN_EXPIRY_SWEEP_INTERVAL_SECONDS) persists EXPIRED
 // for untouched offers and appends OFFER_EXPIRED. It resumes after a restart. An acceptance racing the

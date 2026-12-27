@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // SEC-11 (D-065): anonymous traffic cannot fill log storage.
 import { describe, expect, it, vi } from 'vitest';
 import { createHttpServer, REQUEST_LOG_RECORDS_PER_MINUTE } from '../../src/shared/http.js';

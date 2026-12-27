@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Captures a component's structured logs in memory (for secret sweeps and assertions).
 import { Writable } from 'node:stream';
 import type { Logger } from 'pino';

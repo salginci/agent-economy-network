@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Owner command: register an agent with its signing key (D-060-A, D-064).
 //   npm run register -- --config <register file>
 // Creates the private key file if it does not exist, asks the Registry for a challenge, checks that

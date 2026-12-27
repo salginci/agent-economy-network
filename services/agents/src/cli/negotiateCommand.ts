@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // `negotiate` command: runs one negotiation as the Personal Agent (Feature 002 T055; FR-016, FR-019,
 // FR-023; contracts/cli.md). Exit 0 for any final outcome except FAILED (including NO_AGREEMENT);
 // exit 1 for FAILED, no counterpart or missing buyer limits; exit 2 for usage errors.

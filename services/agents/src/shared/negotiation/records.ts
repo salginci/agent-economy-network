@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Negotiation and offer records shared by both agents' stores (data-model.md §1.2–§1.3, §2.2–§2.3).
 // Offers are immutable rows; payloads are built from rows so both agents describe them identically.
 import type { DatabaseSync } from 'node:sqlite';

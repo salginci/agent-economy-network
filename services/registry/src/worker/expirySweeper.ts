@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Optional challenge expiry sweeper (T066; data-model.md DomainChallenge.state,
 // DomainChallenge.invalidation_reason). Marks expired OPEN challenges INVALIDATED/EXPIRED.
 // Correctness never depends on it: every check compares expires_at directly.

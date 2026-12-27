@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Builds @aen/protocol and @aen/agent-sdk to JavaScript with type declarations and packs them into
 // dist-packages/*.tgz (D-066). Nothing is published. The workspaces keep running from source; only the
 // tarballs contain compiled files. Usage: npm run build:sdk
@@ -87,7 +88,8 @@ try {
         2,
       ),
     );
-    cpSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
+    for (const file of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'])
+      cpSync(path.join(root, file), path.join(stage, file));
     execFileSync('npm', ['pack', '--silent', '--pack-destination', out], { cwd: stage });
   }
   console.log(`Built ${readdirSync(out).join(' and ')} in dist-packages/`);

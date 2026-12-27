@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Discovery query (T076; FR-007, FR-008, C-004, R-09; data-model.md Agent.agent_id,
 // AgentSkill.skill_id, AgentSkill.tags).
 // Keyset pagination on agent_id (UUIDv7, immutable) over ACTIVE agents only, ascending.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The AEN agent SDK (Feature 006, D-065). Node.js; no LLM framework and no business strategy.
 export * from './agentHome.js';
 export * from './buyer.js';

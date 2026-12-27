@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Simulated DNS seeding channel (T093; D-027, FR-022, R-12).
 // The worker's in-memory Simulated DNS zone can be seeded by local tooling over a Unix domain socket:
 // - created only when the profile is `local` or `test` AND Simulated DNS is enabled (production and

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Simulated DNS adapter (T057; FR-022, R-07, R-12, Constitution IX).
 // A deterministic in-process TXT zone, seeded explicitly by tests or local tooling. Proofs made with
 // it are labelled SIMULATED (the challenge's truth label). It can only be constructed in an

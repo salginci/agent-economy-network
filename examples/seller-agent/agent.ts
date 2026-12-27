@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // An independent seller agent built on the AEN SDK. Usage: npm run register|serve|verify|status|deactivate
 import {
   agentCredentials,

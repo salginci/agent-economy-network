@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T059 (Feature 003, US6): order events are labelled, contain no secrets and imply no payment or
 // fulfillment (Q19, SC-007, FR-019, FR-027, FR-028). A full order scenario on both agents (placement,
 // status, a business refusal, a duplicate replay, the owner listing) is exported, merged into the

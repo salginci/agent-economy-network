@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // D-066 (CFG-01, CFG-02): the limits are configuration of the Market Agent, validated at start-up.
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

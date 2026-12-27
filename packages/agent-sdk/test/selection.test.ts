@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Seller selection with a fake Registry and fake cards (Feature 006 SEL-01 to SEL-06).
 import { randomUUIDv7 } from 'node:crypto';
 import { describe, expect, it } from 'vitest';

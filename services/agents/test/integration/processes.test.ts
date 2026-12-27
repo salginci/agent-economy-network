@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T060: independent processes (D-036, D-037, D-040, D-043). The Market Agent and the
 // Personal Agent run as separate child processes (the same entry files the npm start scripts run with
 // tsx), each with its own --config file. The Registry runs in the test process. The CLIs run as

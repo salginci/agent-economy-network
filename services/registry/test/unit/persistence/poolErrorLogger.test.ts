@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // R1 (T100): the API and worker pools register exactly one idle-client error listener that logs only
 // allowlisted fields and never throws.
 import { Writable } from 'node:stream';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T049 (Feature 003, US4): product removal and insufficient stock are refused transparently (Q7, Q8;
 // FR-007, FR-009; OD-1, OD-3, OD-8; D-051 refusal idempotency). Agreements are genuine (Feature 002
 // flow through the Personal Agent), orders go through the buyer client, and stock is changed through

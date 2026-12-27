@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The `aen-a2a-v1` RFC 9421 profile (D-055 specification §5 and §9; D-064). Pure functions: no I/O,
 // no key lookup, no replay state. The parser accepts only the strict serialization of this one profile.
 import { createHash, randomBytes, type KeyObject } from 'node:crypto';

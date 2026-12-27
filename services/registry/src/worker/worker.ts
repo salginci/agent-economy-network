@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Verification worker loop (T067; R-11, D-016).
 // Claims QUEUED attempts and runs them with at most `concurrency` (default 4) in flight and at most
 // one per hostname in this process. Polling the queue is not a retry: each attempt runs once.

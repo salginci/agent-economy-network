@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Replay-secret encryption (T028; D-017; data-model.md IdempotencyReplaySecret.ciphertext,
 // IdempotencyReplaySecret.nonce, IdempotencyReplaySecret.key_id).
 // AES-256-GCM (data-model.md proposal) with a random 96-bit nonce per secret. Keys come from

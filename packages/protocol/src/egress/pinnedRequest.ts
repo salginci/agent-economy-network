@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Additive JSON request through the reviewed SSRF-safe connector (Feature 002 T010; D-014, D-025,
 // D-038). The agents use it for A2A JSON-RPC, Registry reads, token requests and the JWKS fetch.
 // It applies the same controls as the Agent Card fetch (fetchAgentCard.ts):

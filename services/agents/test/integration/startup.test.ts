@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T028: both agent servers start as separate processes from configs derived from the committed
 // examples, each from its own --config file (D-043), and serve their cards.
 import { randomUUID } from 'node:crypto';

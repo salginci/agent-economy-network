@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Counterpart selection (Feature 002 T031; FR-001–FR-005, D-043; Feature 006 SEL-01 to SEL-06, D-065).
 // The SDK finds the qualifying sellers and picks one: the lowest Agent ID unless one was named. A named
 // seller is never replaced. This agent records what was chosen and why others were refused.

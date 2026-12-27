@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Origin normalization (T040; FR-021, FR-022, R-04, D-013; data-model.md Agent.canonical_origin,
 // Agent.origin_kind).
 //   1. Raw structure check, before WHATWG parsing can silently normalize paths, queries or user info.

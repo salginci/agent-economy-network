@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The vectors printed in docs/protocol/AEN_A2A_PROTOCOL.md verify with this implementation, so the
 // document another implementation is written from cannot drift from the code.
 import {

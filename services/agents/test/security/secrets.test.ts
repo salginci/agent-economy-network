@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T061: secrets sweep (FR-026). After full negotiations, no owner credential, agent token, JWS
 // fragment or private key appears in either store (database and WAL files), any export, the timeline
 // output, or the captured logs of the issuer, the Market Agent and the Personal Agent.

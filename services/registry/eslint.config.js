@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // ESLint flat config for the AEN Agent Registry (T003).
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';

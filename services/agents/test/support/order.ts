@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Feature 003 test helpers (T004). Test-only: production code cannot import test support (the
 // existing ESLint rule). Order requests are built here as raw JSON-RPC bodies, independent of the
 // production builders, so tests can also send malformed variants (contracts/a2a-order-mapping.md).

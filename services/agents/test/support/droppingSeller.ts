@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // An activated seller that serves a valid signed card and drops every A2A message.
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';

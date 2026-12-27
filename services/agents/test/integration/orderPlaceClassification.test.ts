@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Review resolution (2026-12-18, OD-6, D-051): the buyer's PLACE_ORDER outcome classification, aligned
 // with the cancellation classification.
 // - a seller refusal (-32001 NEGOTIATION_NOT_FOUND here; stored business refusals are in

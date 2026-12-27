@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The source address of a request. The rules are shared with the Registry (`@aen/protocol`); here an
 // invalid trusted-proxy setting is a configuration error.
 import { createSourceResolver as create, type SourceResolver } from '@aen/protocol/sourceAddress';

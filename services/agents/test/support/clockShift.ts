@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Test-only clock shift for child processes (T060). Loaded ONLY by tests through
 // `node --import <this file>`, never by production entry points. Shifts Date by the number of
 // milliseconds written in the file named by TEST_CLOCK_OFFSET_FILE (re-read at most every 50 ms).

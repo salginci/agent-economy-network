@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // GET /v1/agents/{agentId} (T071; FR-007, FR-009, R-11, D-022; contracts/openapi.yaml
 // `getPublicAgentProfile`). Public and read-only. The per-IP public-read limit (two fixed windows:
 // 60 per 60 s and 20 per 10 s) is applied first. Unknown, malformed, PENDING_VERIFICATION and

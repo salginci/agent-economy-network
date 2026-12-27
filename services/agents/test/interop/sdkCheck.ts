@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Independent interoperability check of the final signed-request profile (D-055 AC-23).
 //   npx tsx test/interop/sdkCheck.ts    (needs Docker, and the Python environment that
 //                               experiments/a2a-signed-requests/run.sh creates)

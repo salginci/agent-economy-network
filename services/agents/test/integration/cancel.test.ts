@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { startDroppingSeller } from '../support/droppingSeller.js';
 // T067: buyer-initiated cancellation with `negotiate cancel <negotiationId>` (spec Edge Cases "Buyer
 // cancellation before a final outcome: ends CANCELED on both sides"; spec §4 "buyer cancels →

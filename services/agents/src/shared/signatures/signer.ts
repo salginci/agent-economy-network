@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Signs each outgoing A2A request of one agent. A new nonce and new times every call (§12).
 import { ConfigError, type AgentIdentityConfig } from '../config.js';
 import { loadKeyFile } from './keyFile.js';

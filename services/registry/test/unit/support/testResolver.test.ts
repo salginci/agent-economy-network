@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T033: the controllable test resolver (R-15, R-20).
 import { describe, expect, it } from 'vitest';
 import { TestResolver } from '../../support/testResolver.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // RFC 9457 problem responses and the stable code/reason catalogue (T021; FR-013, D-017).
 // The catalogue mirrors contracts/openapi.yaml `Problem.code` and `Problem.reason`. Titles are fixed
 // strings, so a response never carries internal detail; any `detail` text must be safe for clients.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Process entry helpers (Feature 002): consistent exit codes and messages for the long-running
 // processes and the CLIs (contracts/cli.md: 0 success, 1 refused or failed, 2 usage error).
 // Messages never contain configuration values or secrets.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T096: the contract audit reports undeclared statuses and schema mismatches, and ignores paths that
 // are not in the contract.
 import { afterEach, describe, expect, it } from 'vitest';

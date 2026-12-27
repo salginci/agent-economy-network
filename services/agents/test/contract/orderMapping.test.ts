@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T067 (Feature 003): the complete A2A order mapping, table-driven (contracts/a2a-order-mapping.md
 // §4 and §5; D-048, OD-10, FR-010, FR-021, FR-022a, FR-023). Every result row is asserted on both
 // layers: the protocol task state, and the AEN result / reason / order presence, plus the stock effect

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T046: production egress security (FR-006, R-05, D-014). Uses a local TLS fixture, a scripted
 // resolver and the test-only policy/port/CA seams to stand in for public hosts. The strict default
 // policy is exercised by the "forbidden destination" cases.

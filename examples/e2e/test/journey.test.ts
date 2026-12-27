@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The example agents as separate processes against a real Registry (EXT-01): every step a developer
 // takes, and the failures. Only the Registry's test support is used besides the examples' own commands.
 import { startPostgres, type TestDatabase } from '@aen/registry/test-support/postgres';

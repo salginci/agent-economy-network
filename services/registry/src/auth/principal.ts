@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // OIDC/JWT principal adapter (T023; FR-002, C-001, R-16).
 // The owner principal is the pair (iss, sub) from a validated token; request bodies never establish
 // ownership. Every failure collapses to `null` so callers return one uniform 401 (G3c): no

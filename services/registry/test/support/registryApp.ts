@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Builds the real Registry server against a Testcontainers PostgreSQL 18 database for tests.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';

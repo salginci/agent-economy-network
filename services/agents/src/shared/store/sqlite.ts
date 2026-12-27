@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Per-agent SQLite store helpers (Feature 002 T014; D-037, D-043). Small helpers only, with no
 // persistence framework:
 // - open in WAL mode with a busy timeout and foreign keys on;

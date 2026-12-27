@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T074: US-003 scenario 5 — keyset traversal under concurrent change, and cursor integrity
 // (FR-008, R-09, D-017).
 import { randomBytes } from 'node:crypto';

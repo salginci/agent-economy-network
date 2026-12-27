@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Settings and lifecycle commands (D-067): explicit key store, no silent key creation, one registration
 // at a time, and nothing secret in output.
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

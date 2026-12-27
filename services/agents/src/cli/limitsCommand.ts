@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // `limits` command: the buyer owner sets the Personal Agent's limits in its own store (Feature 002
 // T043; FR-016; contracts/cli.md). The Personal Agent has no inbound interface for this.
 import { openPersonalStore } from '../personal/runtime.js';

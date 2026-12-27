@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Recovery when a registration was interrupted after the Registry had accepted it (Feature 006 KEY-06;
 // the steps in specs/006-bring-your-own-agent/contracts/persistence.md), against a real Registry.
 import { loadAgentHome, readRegistration, runLifecycleCommand } from '@aen/agent-sdk/agentHome';

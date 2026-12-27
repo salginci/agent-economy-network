@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // SSRF-safe Agent Card fetch core (T055/T056; FR-006, FR-022, R-05, R-06, D-014).
 // - Fetches only `<canonical-origin>/.well-known/agent-card.json`.
 // - Resolves the host ONCE per fetch and validates EVERY address with the policy; a single forbidden

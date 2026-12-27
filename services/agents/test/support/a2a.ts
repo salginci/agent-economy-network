@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Test helpers for talking to the Market Agent over real HTTP A2A JSON-RPC with signed requests.
 import { randomUUIDv7, type KeyObject } from 'node:crypto';
 import {

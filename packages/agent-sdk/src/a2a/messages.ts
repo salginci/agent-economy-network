@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A2A v1.0.1 Message and Task builders (Feature 002 T024; contracts/a2a-mapping.md §3–§4).
 import { NEGOTIATION_EXTENSION_URI } from '../negotiation/contract.js';
 import { ORDER_EXTENSION_URI } from '../order/contract.js';

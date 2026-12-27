@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T019: transaction helper, FOR UPDATE helper and error classification against PostgreSQL 18.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {

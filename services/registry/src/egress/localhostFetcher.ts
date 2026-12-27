@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Local-development Agent Card fetcher (T056; FR-022, R-06, D-014).
 // Only `http://localhost[:port]`. Every resolved address must be loopback (127.0.0.0/8 or ::1), the
 // connected peer must be loopback, and redirects are never followed, so a fetch can never leave

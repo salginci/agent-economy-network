@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // D-055 specification §5, §6, §7.4 and §9.3: vectors, negative vectors and the strict parser.
 import { generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';

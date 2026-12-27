@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Direct signed A2A requests at the Market Agent (D-054, D-064; D-055 specification §9). Every refusal
 // is checked to leave business state untouched.
 import http from 'node:http';

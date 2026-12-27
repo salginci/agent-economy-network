@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Contract audit of every HTTP response the Market Agent and the issuer serve in the integration
 // suites (T062; FR-006, Constitution XIII). JSON-RPC responses are checked against the vendored A2A
 // v1.0.1 schema and their payloads against negotiation-v1.schema.json; issuer and catalog responses

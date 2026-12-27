@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Pinned IANA Special-Use Domain Names snapshot (T039; FR-023, C-010, R-17).
 // The CSV is vendored next to this file. Its SHA-256 is checked against the metadata at load time,
 // so a modified or corrupted snapshot stops the process instead of silently weakening FR-023.

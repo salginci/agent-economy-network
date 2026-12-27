@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Startup guard (T010; R-12, FR-022, C-001, Constitution VIII).
 // Refuses to start a production or staging process with any local-only switch enabled, and refuses
 // to start a production-like process without the configuration it needs.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T081: challenge renewal (FR-020, C-013, US-005.7).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { activateLocalAgent } from '../support/activeAgent.js';

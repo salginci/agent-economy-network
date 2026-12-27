@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Typed configuration loading (T010; R-12, D-017).
 // Key names follow the R-12 proposal (plan.md OI-3) and may still change. Every local-only switch
 // defaults to disabled. Secrets (replay-secret keys, cursor key) come from the environment or a

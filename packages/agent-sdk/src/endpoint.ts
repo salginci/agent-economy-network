@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Which URL an agent may be called on (FR-003, FR-004): from the Registry's verified card copy, under the
 // Feature 001 interface policy, and only the AEN JSON-RPC path of the verified origin (D-055 §5.6).
 import { checkInterfaceUrl } from '@aen/protocol/a2a/interfacePolicy';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T042 (US2): buyer limits through the Personal Agent's local `limits` command (FR-016;
 // data-model.md buyer_limit). The Personal Agent has no inbound interface for limits.
 import { randomUUID } from 'node:crypto';

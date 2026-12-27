@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Destination address classification (T054; FR-006, R-05, D-014).
 // An address is permitted only if ALL of these hold (fail closed):
 //   - it parses as an IPv4 or IPv6 address and ipaddr.js classifies it as plain `unicast`;

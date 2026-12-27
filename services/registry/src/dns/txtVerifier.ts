@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // DNS TXT ownership proof (T057; FR-016, R-07).
 // A fresh resolver is created for every attempt (no in-process caching). Each TXT record's
 // character-strings are joined, hashed with SHA-256 and compared in constant time with the stored

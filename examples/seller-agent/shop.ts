@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // This seller's own behaviour: its products, prices, stock and orders. Everything about identity,
 // signatures and the wire format is the SDK's. State is in memory: a restart forgets negotiations and
 // orders. A real agent would use a database.

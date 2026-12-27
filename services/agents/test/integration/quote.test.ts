@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T044 (US2): quote request and structured offer (FR-006, FR-007, FR-014, FR-015, FR-017, FR-021,
 // D-034, D-035). Seller side over real HTTP A2A with real issuer tokens; buyer side through the
 // Personal Agent's quote step.

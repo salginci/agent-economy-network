@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Challenge renewal (T088; FR-020, C-013, R-11; data-model.md DomainChallenge.expires_at,
 // DomainChallenge.attempts_started).
 // Order: owner-scoped lookup (same 404 for unknown and non-owned) → per-agent and per-owner issuance

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 export const ORIGIN_INVALID_REASONS = [
   'SCHEME_NOT_ALLOWED',
   'IP_LITERAL',

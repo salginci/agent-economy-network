@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Runs the commands of QUICKSTART.md, in order, and checks their output. Used by CI and to prove a clean
 # clone. Needs Node 26.13.1, Docker, `npm ci`, and free ports 8080-8082 and 55432.
 # It refuses to run where local state already exists, and removes what it created.

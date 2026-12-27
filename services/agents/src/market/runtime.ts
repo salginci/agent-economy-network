@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Market Agent runtime: wires the store, egress, Registry client and HTTP server from one config.
 // Used by the process entry point (main.ts) and by in-process tests, so both wire the same
 // components (Feature 002 T028, T029).

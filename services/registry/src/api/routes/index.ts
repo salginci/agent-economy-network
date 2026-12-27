@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Feature route registration. Each user story adds its routes here.
 import type { FastifyInstance } from 'fastify';
 import type { RegistrationDependencies } from '../../domain/agents/register.js';

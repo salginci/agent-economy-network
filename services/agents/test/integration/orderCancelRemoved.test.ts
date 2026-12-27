@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T063 (Feature 003, US7): cancellation after the product was removed (Q12, Q-R1, FR-020e, FR-030a;
 // OD-8, OD-9; D-050). The quantity goes back exactly once to the product's existing stock record;
 // the product stays removed (not re-enabled, not orderable, not quotable) until the owner re-adds

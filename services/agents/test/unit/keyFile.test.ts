@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // ONB-1 and SEC-1: creating the signing key on a clean clone, and keeping it out of Git.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';

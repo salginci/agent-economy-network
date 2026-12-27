@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Personal Agent negotiation client (Feature 002 T046, T055; FR-002–FR-005, FR-016, FR-019, FR-021,
 // FR-023, C-008, C-012). The Personal Agent is client-only: it starts every exchange.
 // For each outgoing message, in order:

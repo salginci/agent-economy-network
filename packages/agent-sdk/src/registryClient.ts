@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // AEN Registry client (Feature 002 T026; FR-001, FR-002, FR-005, FR-028). The Registry is used for
 // discovery and identity only and is never in the A2A message path. Uses only the existing Feature
 // 001 API, unchanged:

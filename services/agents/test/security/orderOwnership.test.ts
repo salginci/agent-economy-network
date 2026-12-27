@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T035 (Feature 003, US2): only the caller's own agreements can become orders (Q3; FR-005, FR-017;
 // D-048). Unknown and foreign negotiations get one identical -32001 NEGOTIATION_NOT_FOUND (existence
 // is not revealed); a correlation mismatch on the caller's own negotiation is -32602

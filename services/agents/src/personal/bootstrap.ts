@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Security bootstrap before every outgoing A2A message (D-058; D-064; agent-cards.md):
 // 1. this agent's own signing key is still ACTIVE (a deactivated agent stops signing);
 // 2. a fresh ACTIVE Registry record of the counterpart, and the endpoint selected from it;

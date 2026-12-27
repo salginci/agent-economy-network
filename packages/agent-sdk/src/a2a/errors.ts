@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // JSON-RPC 2.0 and A2A v1.0.1 errors (Feature 002 T024; contracts/a2a-mapping.md §5; A2A §5.4, §9.5).
 // AEN-specific reasons are carried as google.rpc.ErrorInfo entries in `error.data`.
 

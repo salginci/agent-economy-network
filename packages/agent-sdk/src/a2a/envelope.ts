@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // JSON-RPC envelope, A2A headers and negotiation message extraction (Feature 002 T024;
 // contracts/a2a-mapping.md §2–§3, contracts/negotiation-extension.md §3–§4).
 import { NEGOTIATION_EXTENSION_URI } from '../negotiation/contract.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T062 (Feature 003, US7): concurrent and repeated cancellation restores stock exactly once
 // (SC-005a; US7-AC2/3; FR-020a; OD-2; D-050, D-051).
 // Per run: one PLACED order (stock S − q), then 10 sequential and 10 parallel CANCEL_ORDER requests

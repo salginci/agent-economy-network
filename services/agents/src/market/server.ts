@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Market Agent HTTP server (Feature 002 T028; FR-009, D-039, D-043). Serves:
 // - its Agent Card at /.well-known/agent-card.json;
 // - the A2A JSON-RPC endpoint at /a2a/jsonrpc (authenticated; see auth.ts and a2a/);

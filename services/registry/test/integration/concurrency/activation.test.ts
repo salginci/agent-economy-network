@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T053: activation concurrency (FR-019, FR-020, C-008) and deactivation precedence (FR-015).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {

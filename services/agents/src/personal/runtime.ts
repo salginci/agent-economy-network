@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Personal Agent `serve` runtime (card plus the refusing endpoint), shared by main.ts and tests.
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';

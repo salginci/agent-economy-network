@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A second Market Agent runtime for the same Agent ID, on its own port and store, so that tests can
 // point it at another Registry URL, restart it or break its store.
 import path from 'node:path';

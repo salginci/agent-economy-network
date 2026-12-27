@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Receiver admission budgets (D-055 specification §10.3; D-065, D-068). Token buckets and in-flight caps
 // that bound the Registry lookups a receiver makes. All state is in memory and bounded.
 //

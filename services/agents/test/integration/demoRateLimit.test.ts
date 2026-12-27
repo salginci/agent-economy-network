@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T059: the quickstart §2 sequence against the Registry's DEFAULT per-IP read limits (D-041, R-3):
 // public reads (discovery and public profiles) are limited to 20 per 10 s and 60 per 60 s per client
 // IP, shared by every local process. The Registry's rate-limiter clock is advanced per the quickstart

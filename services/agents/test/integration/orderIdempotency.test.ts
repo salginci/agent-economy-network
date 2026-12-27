@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T041 (Feature 003, US3): duplicate delivery and retries (Q10, SC-005, FR-011; D-051 with its
 // refusal-idempotency clarification of 2026-12-12).
 // - Same messageId and digest → the stored response is replayed; one order, one decrement.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Local A2A fixture agent (T093; FR-022, quickstart §3). Serves an A2A v1.0.1 Agent Card at
 // `/.well-known/agent-card.json` on the loopback interface only, for local walkthroughs and tests.
 // Variants:

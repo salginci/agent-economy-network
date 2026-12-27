@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T078: owner operations match contracts/openapi.yaml (listOwnedAgents, getOwnedAgent,
 // changeAgentOrigin, renewChallenge, deactivateAgent, including the tombstone AgentOwnerView).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // M1: a verification is never moved between real and simulated DNS. Each challenge keeps the mode it
 // was issued in, and a worker that cannot serve that mode fails the attempt.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

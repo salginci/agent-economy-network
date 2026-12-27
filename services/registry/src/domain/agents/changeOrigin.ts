@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Origin change (T087; FR-017, FR-020, FR-021–FR-023, C-013, R-11, D-012).
 // The ONLY way to re-verify an ACTIVE agent in Feature 001. Order (plan.md §5 information-leak rules):
 //   1. owner-scoped lookup → the same 404 for unknown and non-owned agents (any state);

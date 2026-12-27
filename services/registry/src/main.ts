@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Registry process entry point (T031). Loads configuration, applies the startup guard, then starts
 // the HTTP server. Feature routes are registered by later tasks.
 import { pathToFileURL } from 'node:url';

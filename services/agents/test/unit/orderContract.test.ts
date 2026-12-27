@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T005: the order payload contract (D-047; contracts/order-v1.schema.json, order-extension.md).
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';

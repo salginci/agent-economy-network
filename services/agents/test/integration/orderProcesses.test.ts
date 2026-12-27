@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T069 (Feature 003): the quickstart §2 walkthrough end to end, with real processes (D-036, D-043;
 // contracts/cli.md; SC-001, SC-006). The Market Agent and the Personal Agent run as
 // separate child processes (the same entry files the npm start scripts run with tsx), each with its

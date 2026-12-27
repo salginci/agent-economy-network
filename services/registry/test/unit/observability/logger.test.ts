@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T024: logger redaction (FR-012, R-14, D-018).
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';

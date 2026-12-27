@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Market Agent store schema (Feature 002 T015; data-model.md §1; FR-015, FR-017, FR-021, FR-024,
 // FR-027a). No seed rows: the catalog is created only by the owner (C-011, FR-015).
 import { sqlList } from '../../shared/eventTypes.js';

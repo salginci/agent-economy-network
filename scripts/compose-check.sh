@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Builds the hosting images, starts the Compose stack under its own project name, and checks health, the
 # restricted database login and that data survives a recreate. It deletes only what it created.
 set -euo pipefail

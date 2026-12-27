@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // SEC-2: unauthenticated traffic must not use up the Registry lookups that a seller needs for
 // legitimate callers (D-065; D-055 specification §10). Real Registry with its default limits, real
 // Market Agent with the approved receiver budgets.

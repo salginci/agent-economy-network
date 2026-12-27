@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // supportedInterfaces authority policy (T060; FR-024, C-011, C-015, D-015). An AEN trust policy, not
 // an A2A requirement. Every interface URL must:
 //   - use `https` (production) or `http` on the exact localhost authority (local development);

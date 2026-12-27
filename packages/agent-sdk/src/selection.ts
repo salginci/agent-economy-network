@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Seller selection (Feature 006 SEL-01 to SEL-06; D-065). Finds which sellers qualify and picks one.
 // It never negotiates and never replaces an explicit choice.
 import { checkLiveCard, type CardCheckFailure } from './card.js';

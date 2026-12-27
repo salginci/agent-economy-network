@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // SDK unit tests: no containers, loopback only.
 import { defineConfig } from 'vitest/config';
 

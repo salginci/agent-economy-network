@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A2A v1.0.1 Agent Card validation (T059; FR-003, FR-005, D-011, R-13; data-model.md
 // AgentSkill.skill_id, AgentSkill.tags, Agent.card_snapshot, Agent.card_digest,
 // Agent.a2a_protocol_version).

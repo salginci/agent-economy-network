@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Proves the external-network guard (T006, R-20) blocks real outbound access
 // while keeping loopback and Unix-domain sockets usable.
 import dns from 'node:dns';

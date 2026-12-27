@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // PostgreSQL fixed-window rate limiter (T030; FR-020, R-11, D-017; data-model.md §1.8).
 // Default limits are the R-11 demo defaults and can be overridden per policy. Subjects (owner
 // principal, agent ID, client IP) are stored only as SHA-256 hashes inside `scope_key`.

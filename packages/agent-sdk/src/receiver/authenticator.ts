@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Verification of inbound direct signed requests (D-054, D-064, D-065; D-055 specification §9 and §10).
 // In order: no repeated security header; the signed-request extension is activated; path and authority
 // match this agent's configured origin (never taken from headers for the signature); signature syntax;

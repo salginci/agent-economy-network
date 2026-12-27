@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Registers an agent for process tests with the real `register` command in its own process.
 import path from 'node:path';
 import { expect } from 'vitest';

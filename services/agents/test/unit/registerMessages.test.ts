@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // ONB-2 and ONB-5: a registration that cannot work says why. A stand-in Registry answers over loopback.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';

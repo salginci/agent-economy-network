@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { randomUUIDv7 } from 'node:crypto';
 // T030 (Feature 003, US1): order input and authentication boundaries (Q2, FR-002, FR-004, US2-AC3).
 // Buyer payloads carry no commercial terms and no owner ID; terms in Message.metadata are ignored;

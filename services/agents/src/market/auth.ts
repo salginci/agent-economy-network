@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Market Agent request authentication: the SDK receiver (D-054, D-064, D-065) with this agent's store
 // for replay nonces and events. Events record reason codes and the verified caller only.
 import type { FastifyReply } from 'fastify';

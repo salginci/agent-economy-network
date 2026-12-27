@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T019: the negotiation payload contract (D-035, FR-007; contracts/negotiation-extension.md).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

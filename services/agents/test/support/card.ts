@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // What a seller's live card must declare for a buyer to send to it (D-058, D-064).
 import { NEGOTIATION_EXTENSION_URI } from '../../src/shared/negotiation/contract.js';
 import { ORDER_EXTENSION_URI } from '../../src/shared/order/contract.js';

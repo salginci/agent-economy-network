@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Owner-view projection (T085; FR-009, C-012; data-model.md Agent.*, DomainChallenge.state,
 // DomainChallenge.attempts_started; contracts/openapi.yaml AgentOwnerView, ChallengeStatus,
 // DnsChallenge).

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T017 (integration part; Feature 003): extension activation and the error distinction end to end
 // through the real Market Agent (D-047, D-048, OD-10; contracts/a2a-order-mapping.md §2). Every
 // refusal is checked to leave no processed_message, order task, order, order event or stock change.

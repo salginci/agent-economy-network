@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Feature 003 test support: a loopback Market Agent double, activated through the real Feature 001
 // path, whose card and order responses are controlled per test. Used to exercise the buyer's
 // response validation and dispute handling, which a correct Market Agent never triggers.

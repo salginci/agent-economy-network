@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T049: A2A v1.0.1 Agent Card validation and the supportedInterfaces policy (FR-005, FR-024, C-015).
 import { describe, expect, it } from 'vitest';
 import { checkSupportedInterfaces } from '../../../src/a2a/interfacePolicy.js';

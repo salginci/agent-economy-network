@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T036 (Feature 003, US2): only AGREED negotiations can become orders (Q4, US2-AC1; FR-005).
 // OFFERED, REJECTED (buyer declined, and product not available), CANCELED and EXPIRED negotiations
 // come from the real Feature 002 flow. NO_AGREEMENT and FAILED need many rounds or a seller fault to

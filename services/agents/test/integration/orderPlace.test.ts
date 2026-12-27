@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T029 (Feature 003, US1): a buyer places an order from an AGREED negotiation (Q1, SC-001, SC-002;
 // FR-005–FR-008, FR-014, FR-019; D-047, D-048, D-049, D-050). Agreements are created through the
 // real Feature 002 flow, so both agents hold genuine records.

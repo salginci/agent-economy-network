@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T036: registerAgent responses match contracts/openapi.yaml (201, 400, 401, 409, 422, 429).
 import { afterAll, beforeAll, describe, it } from 'vitest';
 import { loadContractValidator } from '../support/openapiValidator.js';

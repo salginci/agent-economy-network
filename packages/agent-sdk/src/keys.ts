@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The agent's private signing key: a PKCS#8 PEM file readable only by its user (D-055 specification §12).
 // The key is loaded into memory and never written anywhere else, logged or sent.
 import { createPrivateKey, generateKeyPairSync, type KeyObject } from 'node:crypto';

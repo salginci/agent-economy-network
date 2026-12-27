@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T056 (US3): concurrency and consistency (FR-020, FR-021, SC-002, SC-003). Uses the harness's
 // Registry rate-policy test seam (D-041), so the 10 consecutive runs are not throttled.
 import { randomUUIDv7 } from 'node:crypto';

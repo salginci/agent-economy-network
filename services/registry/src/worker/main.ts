@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Verification worker process entry point (T067). Applies the startup guard, then builds the egress
 // and DNS adapters allowed by the profile: the localhost fetcher and Simulated DNS exist only in
 // explicitly enabled local or test profiles.

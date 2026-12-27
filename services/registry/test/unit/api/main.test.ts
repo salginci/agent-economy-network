@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T031 entry point: startup guard and principal-verifier selection (no listening, no network).
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/config/config.js';

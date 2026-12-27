@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T091: the startup guard refuses production and staging (and a missing or unknown profile, which
 // means production) whenever local mode, the mock principal or Simulated DNS is enabled, in both the
 // API and the worker entry points, before any socket is opened (FR-022, R-12, D-020).

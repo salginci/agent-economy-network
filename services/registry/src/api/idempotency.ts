@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Idempotency service (T029; FR-014, D-017; data-model.md §1.6, §1.7).
 // - `Idempotency-Key` is required: 8–128 visible ASCII characters.
 // - The same key with the same request (method, path, canonical body) replays the stored response.

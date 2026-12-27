@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The SDK against the existing Market Agent and a real Registry (Feature 006 SDK-05, SEL, LC): the same
 // wire contract, then status and deactivation through the existing owner routes.
 import { buildSellerCard } from '@aen/agent-sdk/card';

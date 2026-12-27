@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T069: US-004 scenarios 1–3 and public-profile rate limiting (FR-007, FR-009, FR-025, R-11, D-022).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { activateLocalAgent } from '../support/activeAgent.js';

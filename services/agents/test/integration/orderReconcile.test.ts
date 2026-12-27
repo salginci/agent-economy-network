@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T052 (Feature 003, US5): reconciliation of an unconfirmed order request (US5-AC2; Q15, FR-031,
 // FR-015; R-7 / D-051; contracts/cli.md `place` and `status`).
 // - A request without a definitive answer stays unconfirmed: never reported as placed or refused.

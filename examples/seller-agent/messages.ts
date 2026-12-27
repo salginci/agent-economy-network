@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The answers already given, so that a retried message is not applied twice. EXAMPLE ONLY: in memory and
 // bounded. A retry older than the newest MAX_ANSWERS messages, or after a restart, is processed again.
 // A real agent stores this with its business data.

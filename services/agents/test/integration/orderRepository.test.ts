@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T019 (Feature 003): Market Agent order repository (D-049, D-050; research R-5, R-11;
 // data-model.md §1). Runs on a real store; every write goes through the store's transaction helper.
 import { randomUUID } from 'node:crypto';

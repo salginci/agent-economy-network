@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Proves the SDK installs and works outside this repository (D-066, IND-01 to IND-03): builds the two
 # tarballs, installs them in an empty temporary directory, type-checks a consumer and runs it.
 # Needs Node 26.13.1, `npm ci`, and access to the npm registry or a warm npm cache.

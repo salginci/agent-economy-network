@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // D-068: whom the per-address limits count.
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it } from 'vitest';

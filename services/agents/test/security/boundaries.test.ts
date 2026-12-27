@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T039 (US5): trust boundaries (FR-005, FR-009a, FR-013, SC-006).
 // - US-5.3: URLs inside payload fields are never contacted (egress spy across a full negotiation).
 // - US-5.4: production-like profiles refuse http://localhost endpoints and service URLs.

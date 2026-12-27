@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T092: end-to-end local walkthrough mirroring quickstart §3 (FR-022, Constitution IX).
 // Real entry-point wiring in the `local` profile (local development, mock principal and Simulated DNS
 // explicitly enabled), the local A2A fixture agent (tools/fixtureAgent.ts) on http://localhost:<port>,

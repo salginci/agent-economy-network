@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Agent Cards: build, fetch and check (D-039, D-058, D-064). Technical metadata only; a card can cause
 // a refusal but never weaker authentication. Field names follow the A2A v1.0.1 proto (D-034).
 import { validateAgentCard } from '@aen/protocol/a2a/validateCard';

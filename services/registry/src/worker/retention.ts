@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Retention of temporary Registry records (D-068). Each run deletes in small batches, so it never holds
 // long locks, and can be repeated or run by several workers safely. Permanent history (agents, signing
 // keys and their events, lifecycle events, verification attempts) is never touched.

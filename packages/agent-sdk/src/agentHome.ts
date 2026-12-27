@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The files of one independently run agent: a settings file (read only), and a data directory holding
 // its registration, replay nonces and, when the application chooses the file store, its private key. Also the register, verify, status and deactivate commands, so
 // that an application contains only its own behaviour.

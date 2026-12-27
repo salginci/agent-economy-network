@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // AEN order contract v1 (Feature 003 T006; D-047; contracts/order-extension.md, order-v1.schema.json).
 // This file is the only place in source where the order extension identifier is written. Payloads
 // are validated strictly (Ajv 2020, strict mode, no unknown fields) before any state change.

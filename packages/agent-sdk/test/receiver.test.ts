@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The receiver protections with a controlled clock and a fake Registry (Feature 006 SEC-01 to SEC-10).
 import { generateKeyPairSync, randomUUIDv7, type KeyObject } from 'node:crypto';
 import { rmSync, mkdtempSync } from 'node:fs';

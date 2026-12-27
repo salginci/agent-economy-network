@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T009: profile resolution and the startup guard (R-12, FR-022, C-001).
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';

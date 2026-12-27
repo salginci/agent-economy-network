@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Errors and secret values shared by every AEN agent.
 import { inspect } from 'node:util';
 

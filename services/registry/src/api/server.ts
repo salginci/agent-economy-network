@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Fastify v5 server bootstrap (T031; FR-002, FR-013, D-016, D-017).
 // - Owner routes (route config `auth: 'owner'`) authenticate in `onRequest`, before body parsing,
 //   validation or any lookup. Every failure returns one identical 401 UNAUTHENTICATED body (G3c).

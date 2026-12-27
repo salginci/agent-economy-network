@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T030 (US1): discover and validate a counterpart (FR-001–FR-005, C-003, D-043). The Personal Agent
 // finds ACTIVE Market Agents through the Registry, re-checks ACTIVE status, and selects the JSON-RPC
 // 1.0 endpoint from the Registry's verified card copy. It never fetches the live card.

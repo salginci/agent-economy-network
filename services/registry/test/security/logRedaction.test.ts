@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T090: log redaction across the full flow, generic 500s for unexpected failures, and a single 401
 // body (FR-012, R-14).
 import { Writable } from 'node:stream';

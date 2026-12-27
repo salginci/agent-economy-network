@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T050 (US3): cancellation and task access (FR-018, FR-022, D-034; contracts/a2a-mapping.md §5).
 import { randomUUIDv7 } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

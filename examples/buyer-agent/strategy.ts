@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // What this example buyer is willing to pay, and how it bargains. This is the part you replace.
 import type { Buyer, Session } from '@aen/agent-sdk';
 

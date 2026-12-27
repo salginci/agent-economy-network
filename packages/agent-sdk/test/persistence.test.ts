@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Everything the SDK writes (D-067, KEY-01 to KEY-08): permissions, no overwrite, containment,
 // concurrent creation, damaged files and what errors say.
 import { thumbprintOf, verifyP256 } from '@aen/protocol/agentKeys';

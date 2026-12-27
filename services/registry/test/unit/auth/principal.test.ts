@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T022: JWT principal adapter (FR-002, C-001, R-16) and the guarded mock principal.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/config/config.js';

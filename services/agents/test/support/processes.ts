@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Child-process helpers for tests that run the agents as separate processes (T028, T060).
 import { spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';

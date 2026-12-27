@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Personal Agent HTTP server (Feature 002 T028; FR-009a, C-005; contracts/a2a-mapping.md §6).
 // Client-only: it serves its Agent Card and an A2A endpoint that refuses every method with
 // UnsupportedOperationError (-32004) without examining the payload. The endpoint exists only

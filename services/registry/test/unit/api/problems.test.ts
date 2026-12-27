@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T021: the problem catalogue mirrors contracts/openapi.yaml (FR-013, D-017).
 import { describe, expect, it } from 'vitest';
 import {

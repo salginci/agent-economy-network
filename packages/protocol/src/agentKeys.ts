@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Agent signing keys and the registration proof (D-054, D-060-A, D-064; D-055 specification §5.2, §7.4).
 // Shared by the Registry, which verifies, and the agents, which sign. Node crypto only.
 import { createHash, createPublicKey, sign, verify, type KeyObject } from 'node:crypto';

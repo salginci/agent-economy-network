@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // D-066 (CFG-01, CFG-02): the approved defaults, their ranges, and that they govern the receiver state.
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';

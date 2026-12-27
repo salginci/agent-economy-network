@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // `order` command: the buyer owner's order requests as the Personal Agent (Feature 003 T034, US1;
 // contracts/cli.md; FR-001, FR-016, FR-019, FR-031). Subcommands are added by their user stories:
 // `place` (US1); `status` and `list` (US5, T056); `cancel` (US7, T066).

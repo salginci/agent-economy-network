@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // One log line per request would let anonymous traffic fill the log storage (D-065, D-068).
 
 /** Request log records per minute; the rest are counted and reported once. */

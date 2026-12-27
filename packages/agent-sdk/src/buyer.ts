@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Buyer operations (Feature 006 SDK-05): negotiation and order requests to one seller, each preceded by
 // the D-058 security bootstrap, signed, and with the answer checked against what was asked.
 // The application decides what to offer, accept or order, and keeps the returned session: it is plain

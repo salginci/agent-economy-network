@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Buyer limits (Feature 002 T043; FR-016; data-model.md §2.1). Set only by the buyer's owner through
 // the local `limits` command; each change appends a BUYER_LIMIT_SET event in the same transaction.
 import { appendEvent } from '../shared/events.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A persistent local AEN network for development (M1). See QUICKSTART.md.
 //   npm run local:up                        PostgreSQL, Registry API and worker; runs until Ctrl+C
 //   npm run local:register -- seller|buyer  create a key, register, write that agent's config

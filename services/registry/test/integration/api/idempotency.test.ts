@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T029: idempotency service against PostgreSQL 18 (FR-014, D-017).
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

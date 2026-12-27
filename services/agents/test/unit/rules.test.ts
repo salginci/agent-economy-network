@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // T021: deterministic pricing rules (FR-016, FR-019, FR-020; C-013, C-015, I-1, R-13;
 // data-model.md §4). Pure functions; property tests use a seeded generator (no new dependency).
 import { describe, expect, it } from 'vitest';

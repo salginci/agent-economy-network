@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The operator-settable resource limits (D-066). Each has a default and a fixed accepted range, so no
 // setting can make receiver state or log volume unbounded. All apply to one receiver instance.
 import { ConfigError } from '../errors.js';

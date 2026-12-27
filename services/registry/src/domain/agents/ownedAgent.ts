@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Owner-scoped agent lookup (plan.md §5 information-leak rules, G3b).
 // Owner operations look the agent up by (agent_id, owner_issuer, owner_subject) BEFORE any rate
 // limit or lifecycle-state check. Unknown and non-owned IDs both yield null → the same 404.

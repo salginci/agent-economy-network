@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // GET /v1/agents (T077; FR-007, FR-008, R-09, R-11, D-022; contracts/openapi.yaml `discoverAgents`).
 // Public. The per-IP public-read limit (60 per 60 s and 20 per 10 s, shared with profile reads) is
 // applied first, keyed on the socket peer address (forwarding headers are never trusted). Results

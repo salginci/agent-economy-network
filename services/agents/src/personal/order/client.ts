@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Personal Agent order client: the shared send pipeline (Feature 003 T028; D-047, D-048, D-051,
 // D-052; contracts/a2a-order-mapping.md; plan §3). The Personal Agent stays client-only; every
 // exchange is started by an owner command. For each outgoing order message, in order:

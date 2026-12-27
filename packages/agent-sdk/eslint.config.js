@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // ESLint flat config for the AEN agents package (Feature 002, T005, T007).
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';

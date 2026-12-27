@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Bounded egress failure codes (data-model.md §3). Messages are never sent to clients; attempts
 // record only the code.
 export type EgressResultCode =

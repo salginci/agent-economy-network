@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Minimal type declarations for tr46 6.x (ships without types). Only the API the Registry uses.
 declare module 'tr46' {
   export interface Tr46Options {
