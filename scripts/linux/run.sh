@@ -53,6 +53,8 @@ for workspace in services/registry packages/agent-sdk services/agents examples/s
   grep -E '^ +Tests ' "$HOME/step.log" | tail -n 1 || echo "     (no test total found)"
 done
 for check in quickstart-check byoa-check sdk-consumer-check compose-check; do
+  # The Compose images are the largest: first free what the tests left in this disposable daemon.
+  [ "$check" != compose-check ] || docker system prune --all --force --volumes >/dev/null
   step "$check" "./scripts/$check.sh"
 done
 step "local demo" npm run demo:local -w services/agents -- --product demo-apples --name "Demo apples" \
