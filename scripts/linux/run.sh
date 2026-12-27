@@ -47,7 +47,9 @@ done
 step "OpenAPI lint" npm run lint:openapi -w services/registry
 for workspace in services/registry packages/agent-sdk services/agents examples/seller-agent \
   examples/buyer-agent examples/e2e; do
-  step "test $workspace" npm test -w "$workspace"
+  # Test files start their own PostgreSQL containers. In this nested setup, one worker per CPU of a large
+  # machine can exceed the 3-minute setup limit, so use as many as GitHub's runner has.
+  step "test $workspace" npm test -w "$workspace" -- --maxWorkers=4
   grep -E '^ +Tests ' "$HOME/step.log" | tail -n 1 || echo "     (no test total found)"
 done
 for check in quickstart-check byoa-check sdk-consumer-check compose-check; do
