@@ -15,6 +15,8 @@
     "deactivate": "tsx agent.ts deactivate",
     "serve": "tsx agent.ts serve",
     "buy": "tsx agent.ts buy",
+    "payments": "tsx agent.ts payments",
+    "fake-chain": "tsx agent.ts fake-chain",
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json",
@@ -22,7 +24,9 @@
   },
   "dependencies": {
     "@aen/agent-sdk": "0.0.0",
-    "tsx": "4.23.15"
+    "@aen/payments": "0.0.0",
+    "tsx": "4.23.15",
+    "viem": "2.58.15"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

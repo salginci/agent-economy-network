@@ -2,6 +2,7 @@
 // The agent as buyer: find a seller, bargain within the owner's limit, order, report and optionally
 // cancel. Every commitment is checked against the limit immediately before it is sent.
 import { BuyerError, type Buyer, type OrderResponsePayload, type Session } from '@aen/agent-sdk';
+import type { BuyerPayments } from '@aen/payments';
 import type { WantedItem } from './items.js';
 import { buyerMayPay, buyerStep, usdText } from './limits.js';
 
@@ -11,6 +12,8 @@ export interface Purchase {
   readonly item: WantedItem;
   readonly cancel: boolean;
   readonly say: (line: string) => void;
+  /** Present when the owner configured payments and this seller takes them (Feature 009). */
+  readonly payments?: Pick<BuyerPayments, 'precheck' | 'pay'>;
   /** How long to wait when the seller is busy; a test passes its own. */
   readonly pause?: () => Promise<void>;
 }
@@ -35,6 +38,7 @@ export async function purchase({
   cancel,
   say: out,
   pause = oneSecond,
+  payments,
 }: Purchase): Promise<void> {
   const say = (line: string) => out(`SIMULATED as buyer: ${line}`);
   const overLimit = (cents: number) =>
@@ -89,6 +93,11 @@ export async function purchase({
   if (agreed === undefined) return;
   const price = agreed.unitPrice.amountCents;
   if (!buyerMayPay(item, price)) return overLimit(price);
+  // Before holding the seller's stock: would the payment be allowed at all (FR-026)?
+  if (payments !== undefined && !cancel) {
+    const decision = await payments.precheck(sellerAgentId, agreed.totalPrice.amountCents);
+    if (!decision.ok) return say(`no order placed: paying would be refused (${decision.detail})`);
+  }
 
   let placed: OrderResponsePayload;
   let unconfirmed = false;
@@ -119,7 +128,29 @@ export async function purchase({
   const status = async () =>
     say(`order status ${(await patiently(() => buyer.orderStatus(session))).order?.status}`);
   await status();
-  if (!cancel) return;
+  if (!cancel) {
+    if (payments === undefined || order.status !== 'PLACED') return;
+    say(`order notice (order contract v1, not the payment status): ${placed.notice}`);
+    try {
+      const result = await payments.pay({
+        orderId: order.orderId,
+        negotiationId: session.negotiationId,
+        contextId: session.contextId as string,
+        negotiationTaskId: session.taskId as string,
+        productId: order.productId,
+        sellerAgentId,
+        placedAt: order.placedAt,
+        amountCents: order.totalPrice.amountCents,
+      });
+      say(`payment: ${result.message}`);
+    } catch (error) {
+      say(
+        `payment not completed: ${error instanceof Error ? error.message : 'unknown error'}. See: npm run payments -- status`,
+      );
+      throw error;
+    }
+    return;
+  }
   say(`cancel ${(await patiently(() => buyer.cancelOrder(session, order.orderId))).result}`);
   await status();
 }

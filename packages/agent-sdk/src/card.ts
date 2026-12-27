@@ -9,6 +9,7 @@ import {
   type NegotiationSkillId,
 } from './negotiation/contract.js';
 import { ORDER_EXTENSION_URI } from './order/contract.js';
+import { PAYMENT_EXTENSION_URI } from './payment/contract.js';
 import { A2A_JSONRPC_PATH } from './receiver/authenticator.js';
 import { SIGNATURE_SCHEME, SIGNED_REQUEST_EXTENSION_URI } from './signature.js';
 
@@ -49,6 +50,7 @@ const common = (identity: CardIdentity) => ({
 export function buildSellerCard(
   identity: CardIdentity,
   skill: SellerSkill,
+  options: { readonly payment?: boolean } = {},
 ): Record<string, unknown> {
   return {
     ...common(identity),
@@ -74,6 +76,16 @@ export function buildSellerCard(
             'AEN order contract v1 (place, cancel and query orders from agreed negotiations).',
           required: false,
         },
+        // Feature 009: advertised only by a seller that takes payment, and always optional.
+        ...(options.payment === true
+          ? [
+              {
+                uri: PAYMENT_EXTENSION_URI,
+                description: 'AEN payment contract v1 (testnet payment for a placed order).',
+                required: false,
+              },
+            ]
+          : []),
       ],
     },
     securitySchemes: {
@@ -119,6 +131,7 @@ export type CardCheckFailure =
   | 'NEGOTIATION_EXTENSION_NOT_ADVERTISED'
   | 'SIGNED_REQUEST_EXTENSION_NOT_ADVERTISED'
   | 'ORDER_EXTENSION_NOT_ADVERTISED'
+  | 'PAYMENT_EXTENSION_NOT_ADVERTISED'
   | 'UNSUPPORTED_REQUIRED_EXTENSION'
   | 'AEN_SIGNATURE_NOT_REQUIRED_BY_CARD';
 
@@ -129,6 +142,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 export function checkCardSecurity(
   card: Record<string, unknown>,
   order: boolean,
+  payment = false,
 ): CardCheckFailure | null {
   const capabilities = card['capabilities'];
   const extensions = (isObject(capabilities) ? capabilities['extensions'] : undefined) ?? [];
@@ -137,7 +151,13 @@ export function checkCardSecurity(
   if (!has(NEGOTIATION_EXTENSION_URI)) return 'NEGOTIATION_EXTENSION_NOT_ADVERTISED';
   if (!has(SIGNED_REQUEST_EXTENSION_URI)) return 'SIGNED_REQUEST_EXTENSION_NOT_ADVERTISED';
   if (order && !has(ORDER_EXTENSION_URI)) return 'ORDER_EXTENSION_NOT_ADVERTISED';
-  const known = [NEGOTIATION_EXTENSION_URI, SIGNED_REQUEST_EXTENSION_URI, ORDER_EXTENSION_URI];
+  if (payment && !has(PAYMENT_EXTENSION_URI)) return 'PAYMENT_EXTENSION_NOT_ADVERTISED';
+  const known = [
+    NEGOTIATION_EXTENSION_URI,
+    SIGNED_REQUEST_EXTENSION_URI,
+    ORDER_EXTENSION_URI,
+    PAYMENT_EXTENSION_URI,
+  ];
   if (list.some((e) => e['required'] === true && !known.includes(e['uri'] as string)))
     return 'UNSUPPORTED_REQUIRED_EXTENSION';
 
@@ -165,6 +185,7 @@ export async function checkLiveCard(
   origin: string,
   endpoint: string,
   order: boolean,
+  payment = false,
 ): Promise<CardCheckFailure | null> {
   let body: Buffer;
   try {
@@ -186,5 +207,9 @@ export async function checkLiveCard(
   );
   if (!matches) return 'COUNTERPART_CARD_ENDPOINT_MISMATCH';
   // The Feature 001 snapshot omits extensions and security, so they come from the validated body.
-  return checkCardSecurity(JSON.parse(body.toString('utf8')) as Record<string, unknown>, order);
+  return checkCardSecurity(
+    JSON.parse(body.toString('utf8')) as Record<string, unknown>,
+    order,
+    payment,
+  );
 }

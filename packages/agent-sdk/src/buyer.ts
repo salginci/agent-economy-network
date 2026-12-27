@@ -4,8 +4,13 @@
 // The application decides what to offer, accept or order, and keeps the returned session: it is plain
 // JSON. The SDK holds no business state.
 import { randomUUID } from 'node:crypto';
-import { buildOrderUserMessage, buildUserMessage, sendMessageParams } from './a2a/messages.js';
-import { ORDER_A2A_EXTENSIONS_HEADER } from './a2a/envelope.js';
+import {
+  buildOrderUserMessage,
+  buildPaymentUserMessage,
+  buildUserMessage,
+  sendMessageParams,
+} from './a2a/messages.js';
+import { ORDER_A2A_EXTENSIONS_HEADER, PAYMENT_A2A_EXTENSIONS_HEADER } from './a2a/envelope.js';
 import { validateA2A } from './a2a/schema.js';
 import { checkLiveCard } from './card.js';
 import { jsonBody, type Egress } from './egress.js';
@@ -25,6 +30,13 @@ import {
   type OrderBuyerPayload,
   type OrderResponsePayload,
 } from './order/contract.js';
+import {
+  PAYMENT_EXTENSION_URI,
+  validatePaymentPayload,
+  type PaymentPayload,
+  type PaymentResponsePayload,
+  type PaymentTruthLabel,
+} from './payment/contract.js';
 import type { RegistryClient } from './registryClient.js';
 import type { AgentSigner } from './keyStore.js';
 import { signRequestWith } from './signature.js';
@@ -89,11 +101,32 @@ interface SellerTask {
   };
 }
 
+/** The stored identifiers of one order's negotiation: enough to send payment messages after a restart. */
+export interface PaymentRef {
+  readonly sellerAgentId: string;
+  readonly negotiationId: string;
+  readonly contextId: string;
+  readonly taskId: string;
+  /** The mode this buyer pays in. An answer in the other mode is refused. */
+  readonly truthLabel: PaymentTruthLabel;
+}
+
+export type PaymentRequest =
+  | { readonly type: 'GET_PAYMENT_TERMS' | 'GET_PAYMENT'; readonly orderId: string }
+  | {
+      readonly type: 'SUBMIT_PAYMENT';
+      readonly orderId: string;
+      readonly paymentPayload: PaymentPayload;
+    };
+
 const invalid = (detail: string) => new BuyerError('INVALID_SELLER_RESPONSE', detail, true);
+
+/** Which extension the seller's live card must declare beyond negotiation. */
+type Needs = 'negotiation' | 'order' | 'payment';
 
 export function createBuyer(deps: BuyerDeps) {
   /** D-058: immediately before every outgoing message. Any failure sends nothing. */
-  async function bootstrap(sellerAgentId: string, order: boolean): Promise<string> {
+  async function bootstrap(sellerAgentId: string, needs: Needs): Promise<string> {
     const own = await deps.registry.getSigningKey(deps.agentId);
     if (!own.ok || own.value.keyId !== deps.keyId)
       throw new BuyerError(
@@ -107,21 +140,27 @@ export function createBuyer(deps: BuyerDeps) {
       );
     const endpoint = selectEndpoint(seller.value, deps);
     if (endpoint === null) throw new BuyerError('SELLER_NOT_AVAILABLE', 'NO_QUALIFYING_INTERFACE');
-    const failure = await checkLiveCard(deps.egress, new URL(endpoint).origin, endpoint, order);
+    const failure = await checkLiveCard(
+      deps.egress,
+      new URL(endpoint).origin,
+      endpoint,
+      needs === 'order',
+      needs === 'payment',
+    );
     if (failure !== null) throw new BuyerError('SELLER_NOT_AVAILABLE', failure);
     return endpoint;
   }
 
   /** Signs and sends one JSON-RPC body; `apply` checks the result. */
   async function exchange<T>(
-    session: Session,
+    session: Pick<Session, 'sellerAgentId'>,
     body: string,
     extensions: string,
-    order: boolean,
+    needs: Needs,
     apply: (result: unknown) => T,
   ): Promise<T> {
-    const endpoint = await bootstrap(session.sellerAgentId, order);
-    const again = () => exchange(session, body, extensions, order, apply);
+    const endpoint = await bootstrap(session.sellerAgentId, needs);
+    const again = () => exchange(session, body, extensions, needs, apply);
     let response;
     for (let attempt = 1; ; attempt++) {
       let headers;
@@ -228,7 +267,7 @@ export function createBuyer(deps: BuyerDeps) {
       method: 'SendMessage',
       params: sendMessageParams(message),
     });
-    return exchange(session, body, NEGOTIATION_EXTENSION_URI, false, (result) => {
+    return exchange(session, body, NEGOTIATION_EXTENSION_URI, 'negotiation', (result) => {
       if (validateA2A('Send Message Response', result).ok !== true) throw invalid('A2A response');
       return applyNegotiation(next, (result as { task: SellerTask }).task);
     });
@@ -242,7 +281,7 @@ export function createBuyer(deps: BuyerDeps) {
       method,
       params: { id: session.taskId },
     });
-    return exchange(session, body, NEGOTIATION_EXTENSION_URI, false, (result) => {
+    return exchange(session, body, NEGOTIATION_EXTENSION_URI, 'negotiation', (result) => {
       if (validateA2A('Task', result).ok !== true) throw invalid('A2A task');
       return applyNegotiation(session, result as SellerTask);
     });
@@ -287,7 +326,7 @@ export function createBuyer(deps: BuyerDeps) {
       method: 'SendMessage',
       params: sendMessageParams(message),
     });
-    return exchange(session, body, ORDER_A2A_EXTENSIONS_HEADER, true, (result) => {
+    return exchange(session, body, ORDER_A2A_EXTENSIONS_HEADER, 'order', (result) => {
       if (validateA2A('Send Message Response', result).ok !== true) throw invalid('A2A response');
       const task = (result as { task: SellerTask }).task;
       const extensions = (task.status.message as { extensions?: unknown } | undefined)?.extensions;
@@ -316,7 +355,61 @@ export function createBuyer(deps: BuyerDeps) {
     });
   }
 
+  /** A new A2A message every time: a repeated messageId would only replay the seller's stored answer. */
+  function payment(ref: PaymentRef, request: PaymentRequest): Promise<PaymentResponsePayload> {
+    const message = buildPaymentUserMessage(
+      {
+        contract: 'aen.payment',
+        version: '1.0',
+        negotiationId: ref.negotiationId,
+        truthLabel: ref.truthLabel,
+        ...request,
+      },
+      { messageId: randomUUID(), contextId: ref.contextId, referenceTaskIds: [ref.taskId] },
+    );
+    const body = JSON.stringify({
+      jsonrpc: '2.0',
+      id: randomUUID(),
+      method: 'SendMessage',
+      params: sendMessageParams(message),
+    });
+    return exchange(ref, body, PAYMENT_A2A_EXTENSIONS_HEADER, 'payment', (result) => {
+      if (validateA2A('Send Message Response', result).ok !== true) throw invalid('A2A response');
+      const task = (result as { task: SellerTask }).task;
+      const extensions = (task.status.message as { extensions?: unknown } | undefined)?.extensions;
+      if (!Array.isArray(extensions) || extensions[0] !== PAYMENT_EXTENSION_URI)
+        throw invalid('payment extension');
+      const validation = validatePaymentPayload(taskData(task));
+      if (!validation.ok || validation.payload.type !== 'PAYMENT_RESPONSE')
+        throw invalid('payment payload');
+      const response = validation.payload;
+      if (
+        response.negotiationId !== ref.negotiationId ||
+        response.orderId !== request.orderId ||
+        response.inResponseTo !== request.type ||
+        response.truthLabel !== ref.truthLabel ||
+        task.contextId !== ref.contextId
+      )
+        throw invalid('payment answer does not match the request');
+      return response;
+    });
+  }
+
   return {
+    payment,
+
+    /** Whether the seller's live card offers payment. Sends nothing to its endpoint. */
+    async takesPayment(sellerAgentId: string): Promise<boolean> {
+      try {
+        await bootstrap(sellerAgentId, 'payment');
+        return true;
+      } catch (error) {
+        if (error instanceof BuyerError && error.detail === 'PAYMENT_EXTENSION_NOT_ADVERTISED')
+          return false;
+        throw error;
+      }
+    },
+
     /** Asks a seller for a price. */
     quote(input: { sellerAgentId: string; productId: string; quantity: number }): Promise<Session> {
       const session: Session = { ...input, negotiationId: randomUUID(), round: 0 };

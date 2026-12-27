@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@aen/agent-sdk": "0.0.0",
+    "@aen/payments": "0.0.0",
     "@aen/registry": "0.0.0",
     "tsx": "4.23.15",
     "@eslint/js": "10.0.1",

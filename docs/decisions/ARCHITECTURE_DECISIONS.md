@@ -1591,3 +1591,69 @@ An Agent that trades anything other than groceries should not advertise `grocery
 
 Rejected: renaming the old identifier (breaks registered agents and their callers); accepting any skill
 identifier (the identifier states which contract the Agent speaks).
+
+## D-072 — Payment is a separate resource; the order contract is unchanged
+**Status:** Accepted (owner, 2026-12-27; Feature 009). Implemented against a simulated chain only.
+
+A payment is its own record, lifecycle and A2A extension, linked to an order by `orderId`. An order's paid
+state is **derived** from independently verified payment evidence.
+
+1. `order-v1` does not change: schema, statuses, refusal reasons and the `Not paid` notice stay. Accepted
+   consequence: the notice is wrong for a paid order, and older buyers cannot learn that it was paid.
+2. A seller that takes payment refuses to cancel an order with an accepted submission using the existing error
+   `-32004`, until the authorization is proven unusable.
+3. It may expire an unpaid order after 15 minutes, releasing stock only when nothing can still settle. This adds
+   a seller-initiated cancellation to Feature 003, for payment-taking sellers only.
+4. The payment extension is optional in the card, so existing buyers can still use the seller.
+
+Rejected: a `PAID` order status or a changed notice (breaks the strict v1 contract).
+
+## D-073 — Provider-neutral payment adapters; Base Sepolia USDC only
+**Status:** Accepted (owner, 2026-12-27; Feature 009). Implemented against a simulated chain only.
+
+Three ports: wallet signer, facilitator, chain reader. The only supported network and token are Base Sepolia
+(`eip155:84532`) and its designated USDC, fixed in code. Anything else needs a code change and a new decision.
+This is not mainnet support; USDC on Base remains the long-term direction (D-006). Test tokens have no intended
+real economic value.
+
+Rejected: building directly on one vendor's SDK (constitution XI).
+
+## D-074 — x402 v2 payment data over AEN's signed A2A messages
+**Status:** Accepted (owner, 2026-12-27; Feature 009). Implemented against a simulated chain only.
+
+The seller sends an x402 v2 `PaymentRequired`; the buyer returns an `exact` EIP-3009 `PaymentPayload`, inside
+a new `aen.payment` extension; a facilitator submits it. The nonce is derived from the payer and the order
+(accepted by the published facilitator code; the hosted service is unproven until the testnet run). This is **not** the x402 HTTP or A2A transport, not AP2, and does not
+replace the charter's separate paid-API illustration.
+
+**Constitution amendment (1.1.0 → 1.2.0, MINOR):** principle VI now allows x402 for agent-to-agent purchases as
+well as paid API access. Rationale: its signed-transfer data fits both, and it still supplies no
+authorization, fulfillment or delivery. Updated with it: `docs/protocols/X402.md`, `docs/protocols/README.md`,
+`docs/architecture/OVERVIEW.md`, `docs/architecture/TECHNOLOGY_MAPPING.md`,
+`docs/vision/DESIGN_PRINCIPLES.md`.
+
+Rejected: x402 over HTTP `402` (a second, unsigned endpoint); a buyer-broadcast plain transfer (needs gas,
+carries no order link).
+
+## D-075 — One owner-controlled wallet per Agent; local test key first
+**Status:** Accepted (owner, 2026-12-27; Feature 009). Implemented against a simulated chain only.
+
+- One wallet per Agent, controlled and funded by its owner. AEN and the Registry hold no key and no funds.
+- First signer: a local test key. CDP integration is deferred.
+- The Agent process enforces per-payment and rolling 24-hour limits and the buyer owner's allowlist of seller
+  Agent ID and address. Demo ceilings (owner, 2026-12-27): 5 USDC per payment, 10 USDC per rolling 24 hours,
+  wallet balance at most 20 USDC.
+- One authorization per order; retries reuse it.
+
+**Accepted risk:** process-enforced limits are not a strong boundary against a compromised Agent process. Keep
+the test balance small. No general security framework is added.
+
+## D-076 — Each party verifies settlement from the chain
+**Status:** Accepted (owner, 2026-12-27; Feature 009). Implemented against a simulated chain only.
+
+Buyer and seller each read the chain: chain 84532, a successful receipt, and USDC logs showing
+`Transfer(payer, payTo, amount)` and `AuthorizationUsed(payer, nonce)`. A facilitator response alone is never
+proof.
+
+**Confirmation depth (owner, 2026-12-27):** 25 Base Sepolia **L2** blocks. This is not Ethereum L1 finality,
+which the initial demo does not require. It must be reconsidered before any mainnet use.

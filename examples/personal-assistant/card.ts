@@ -20,18 +20,26 @@ const capability = (id: string, name: string, description: string, tags: string[
   outputModes: ['application/json'],
 });
 
-export function buildAssistantCard(identity: CardIdentity, items: Items): Record<string, unknown> {
+export function buildAssistantCard(
+  identity: CardIdentity,
+  items: Items,
+  options: { readonly payment?: boolean } = {},
+): Record<string, unknown> {
   const selling = tagsOf(items.forSale);
   const buying = tagsOf(items.wanted);
   const card =
     selling.length === 0
       ? buildBuyerCard(identity)
-      : buildSellerCard(identity, {
-          id: COMMERCE_NEGOTIATION_SKILL_ID,
-          name: 'Price negotiation',
-          description: 'Quotes and negotiates USD prices for listed items.',
-          tags: selling,
-        });
+      : buildSellerCard(
+          identity,
+          {
+            id: COMMERCE_NEGOTIATION_SKILL_ID,
+            name: 'Price negotiation',
+            description: 'Quotes and negotiates USD prices for listed items.',
+            tags: selling,
+          },
+          options,
+        );
   const skills = [...(card['skills'] as unknown[])];
   if (buying.length > 0)
     skills.push(capability('buy', 'Buy', 'Buys items for its owner, within limits.', buying));

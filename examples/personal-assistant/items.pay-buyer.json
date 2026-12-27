@@ -1,0 +1,12 @@
+{
+  "forSale": [],
+  "wanted": [
+    {
+      "productId": "sticker-pack",
+      "tag": "pay-demo",
+      "quantity": 1,
+      "targetCents": 220,
+      "maxCents": 300
+    }
+  ]
+}

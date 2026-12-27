@@ -2,6 +2,7 @@
 // A2A v1.0.1 Message and Task builders (Feature 002 T024; contracts/a2a-mapping.md §3–§4).
 import { NEGOTIATION_EXTENSION_URI } from '../negotiation/contract.js';
 import { ORDER_EXTENSION_URI } from '../order/contract.js';
+import { PAYMENT_EXTENSION_URI } from '../payment/contract.js';
 
 export type TaskState =
   | 'TASK_STATE_INPUT_REQUIRED'
@@ -94,6 +95,22 @@ export const buildOrderAgentMessage = (
   data: unknown,
   ids: OrderMessageIds & { readonly taskId: string },
 ): A2AMessage => orderMessage('ROLE_AGENT', data, ids);
+
+function paymentMessage(role: A2AMessage['role'], data: unknown, ids: OrderMessageIds): A2AMessage {
+  return { ...orderMessage(role, data, ids), extensions: [PAYMENT_EXTENSION_URI] };
+}
+
+/** Feature 009: a client payment message, correlated like an order message. */
+export const buildPaymentUserMessage = (
+  data: unknown,
+  ids: Omit<OrderMessageIds, 'taskId'>,
+): A2AMessage => paymentMessage('ROLE_USER', data, ids);
+
+/** Feature 009: the seller's status message for a payment request. */
+export const buildPaymentAgentMessage = (
+  data: unknown,
+  ids: OrderMessageIds & { readonly taskId: string },
+): A2AMessage => paymentMessage('ROLE_AGENT', data, ids);
 
 export function buildTask(input: {
   id: string;

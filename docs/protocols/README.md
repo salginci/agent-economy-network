@@ -7,7 +7,7 @@ AEN composes existing protocols rather than replacing them.
 | A2A | Agent-to-agent communication and task interaction |
 | MCP | Agent-to-tool interaction |
 | AP2 | Verifiable payment authorization / mandate concepts |
-| x402 | Paid HTTP/API access |
+| x402 | Paid HTTP/API access; payment data of agent-to-agent purchases |
 | Google Agent Registry | External technical discovery integration |
 | Google Agent Gateway | Optional traffic governance |
 | Base + USDC | On-chain settlement |

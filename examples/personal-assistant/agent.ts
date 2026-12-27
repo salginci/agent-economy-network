@@ -3,6 +3,7 @@
 // They run side by side with the same settings, key and data directory.
 // Usage: npm run register|serve|verify|buy|status|deactivate
 //   npm run buy -- --product <id> [--cancel]
+//   npm run payments -- status|resume|preflight|create-wallet      npm run fake-chain
 import {
   agentCredentials,
   COMMERCE_NEGOTIATION_SKILL_ID,
@@ -15,13 +16,24 @@ import {
   selectSeller,
   serveAgent,
 } from '@aen/agent-sdk';
-import { readFileSync } from 'node:fs';
+import { createKeyFile } from '@aen/payments';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs, parseEnv } from 'node:util';
 import { purchase } from './buy.js';
 import { buildAssistantCard } from './card.js';
 import { loadItems } from './items.js';
 import { memoryMessageStore } from './messages.js';
+import {
+  buyerPayments,
+  checkDemoPrices,
+  paymentSettings,
+  paymentStore,
+  preflight,
+  sellerPayments,
+  walletKeyFile,
+  type PaymentSettings,
+} from './payments.js';
 import { createShop } from './shop.js';
 
 const settings = process.env['AEN_AGENT_SETTINGS'] ?? path.join(import.meta.dirname, '.env');
@@ -31,11 +43,16 @@ const fail = (error: unknown) => {
   process.exitCode = 1;
 };
 
+/** One setting, from the environment or the settings file. */
+const setting = (name: string): string | undefined =>
+  process.env[name] ?? parseEnv(readFileSync(settings, 'utf8'))[name];
+
+const payments = (): PaymentSettings | undefined =>
+  paymentSettings(setting, path.dirname(settings));
+
 /** AEN_ASSISTANT_ITEMS, from the environment or the settings file, relative to that file. */
 function itemsFile(): string {
-  const named =
-    process.env['AEN_ASSISTANT_ITEMS'] ??
-    parseEnv(readFileSync(settings, 'utf8'))['AEN_ASSISTANT_ITEMS'];
+  const named = setting('AEN_ASSISTANT_ITEMS');
   return named === undefined || named === ''
     ? path.join(import.meta.dirname, 'items.json')
     : path.resolve(path.dirname(settings), named);
@@ -47,6 +64,13 @@ type Home = ReturnType<typeof load>;
 async function serve(home: Home): Promise<void> {
   const { agentId, keyId } = await agentCredentials(home);
   const items = loadItems(itemsFile());
+  const config = payments();
+  // Payment is offered only by an agent that sells and has a receiving address.
+  const paid =
+    config?.seller !== undefined && items.forSale.length > 0
+      ? { ...config, seller: config.seller }
+      : undefined;
+  if (paid !== undefined) checkDemoPrices(items.forSale);
   const card = buildAssistantCard(
     {
       agentName: home.name,
@@ -55,7 +79,18 @@ async function serve(home: Home): Promise<void> {
       agentOrigin: home.origin,
     },
     items,
+    { payment: paid !== undefined },
   );
+  const sales =
+    paid === undefined
+      ? undefined
+      : sellerPayments(paid, paymentStore(home.dataDir, paid), agentId);
+  const shop = createShop({
+    sellerAgentId: agentId,
+    forSale: items.forSale,
+    say,
+    ...(sales === undefined ? {} : { payments: sales }),
+  });
   // Only `serve` receives, so only it opens the replay store: one receiver for this Agent ID (D-064).
   const seller =
     items.forSale.length === 0
@@ -67,7 +102,7 @@ async function serve(home: Home): Promise<void> {
           receiverLimits: home.receiverLimits,
           trustedProxies: home.trustedProxies,
           nonces: openNonceStore(home.noncePath),
-          handlers: createShop({ sellerAgentId: agentId, forSale: items.forSale, say }),
+          handlers: shop,
           messages: memoryMessageStore(),
           events: { rejected: (reason) => say(`refused a request: ${reason}`) },
           onError: (error) => process.stderr.write(`handler error: ${String(error)}\n`),
@@ -79,12 +114,24 @@ async function serve(home: Home): Promise<void> {
     ...(seller === undefined ? {} : { seller }),
   });
   say(
-    'SIMULATED goods, payment and delivery. "LIVE" in protocol messages describes the exchange only.',
+    paid === undefined
+      ? 'SIMULATED goods, payment and delivery. "LIVE" in protocol messages describes the exchange only.'
+      : `SIMULATED goods and delivery. Payment: ${paid.truthLabel === 'LIVE' ? 'Base Sepolia TESTNET USDC, no real value' : 'SIMULATED local chain'}. Not mainnet.`,
   );
+  // Payments left unfinished by an earlier run, then due orders, every few seconds.
+  const tick = async () => {
+    await sales?.reconcileAll();
+    await shop.releaseDue();
+  };
+  const timer = sales === undefined ? undefined : setInterval(() => void tick(), 5000);
+  if (sales !== undefined) void tick();
   say('EXAMPLE ONLY: negotiations, orders and stock are kept in memory and lost on restart.');
   say(`Agent ${agentId} key ${keyId} serving at ${home.origin}. Ctrl+C stops it.`);
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
-    process.on(signal, () => void server.close());
+    process.on(signal, () => {
+      clearInterval(timer);
+      void server.close();
+    });
 }
 
 async function buy(home: Home, args: string[]): Promise<void> {
@@ -110,23 +157,101 @@ async function buy(home: Home, args: string[]): Promise<void> {
   if (!selected.ok) throw new Error(`no seller for tag ${item.tag}: ${selected.reason}`);
   say(`as buyer: seller ${selected.seller.agentId} selected`);
 
+  const buyer = createBuyer(deps);
+  const config = payments();
+  const paying =
+    config?.buyer !== undefined && (await buyer.takesPayment(selected.seller.agentId))
+      ? buyerPayments(
+          { ...config, buyer: config.buyer },
+          paymentStore(home.dataDir, config),
+          identity.agentId,
+          home.dataDir,
+          buyer.payment,
+        )
+      : undefined;
   await purchase({
-    buyer: createBuyer(deps),
+    buyer,
     sellerAgentId: selected.seller.agentId,
     item,
     cancel: values.cancel,
     say,
+    ...(paying === undefined ? {} : { payments: paying }),
   });
+}
+
+/**
+ * `payments status|resume`: what this agent paid and was paid, and finishing what is unfinished.
+ * `payments preflight|create-wallet`: preparing a testnet run.
+ */
+async function paymentsCommand(home: Home, args: string[]): Promise<void> {
+  const [action] = args;
+  const config = payments();
+  if (config === undefined) throw new Error('payments are off: AEN_PAYMENT_MODE is not set');
+  if (action === 'preflight') {
+    if (!(await preflight(config, home.dataDir, say))) process.exitCode = 1;
+    return;
+  }
+  if (action === 'create-wallet') {
+    // Only here, on the owner's command: no other code path creates a key (FR-004).
+    if (config.truthLabel !== 'LIVE') throw new Error('a simulated run needs no wallet');
+    say('This CREATES A WALLET: a new private key, unencrypted, readable only by you.');
+    mkdirSync(home.dataDir, { recursive: true });
+    say(`Address: ${createKeyFile(walletKeyFile(home.dataDir))}`);
+    say('Fund it yourself with Base Sepolia test USDC only, at most 20. Never send it real funds.');
+    return;
+  }
+  if (action !== 'status' && action !== 'resume')
+    throw new Error('use payments -- status | resume | preflight | create-wallet');
+  const identity = await agentCredentials(home);
+  const store = paymentStore(home.dataDir, config);
+  if (config.buyer !== undefined) {
+    const buyer = createBuyer({ ...home, ...identity });
+    const mine = buyerPayments(
+      { ...config, buyer: config.buyer },
+      store,
+      identity.agentId,
+      home.dataDir,
+      buyer.payment,
+    );
+    const results = action === 'resume' ? await mine.resume() : mine.status();
+    for (const r of results) say(`as buyer: order ${r.record?.orderId}: ${r.message}`);
+  }
+  if (config.seller !== undefined) {
+    const sales = sellerPayments({ ...config, seller: config.seller }, store, identity.agentId);
+    // Reads the chain only; it never submits anything.
+    if (action === 'resume') await sales.reconcileAll();
+    for (const r of sales.status())
+      say(`as seller: order ${r.orderId}: ${r.state} (${r.truthLabel})`);
+  }
+}
+
+/** The local SIMULATED chain and facilitator, on the port of AEN_PAYMENT_RPC_URL. */
+async function fakeChain(): Promise<void> {
+  const config = payments();
+  if (config?.truthLabel !== 'SIMULATED') throw new Error('set AEN_PAYMENT_MODE=simulated');
+  const { startFakeChain } = await import('@aen/payments/fake/chainServer');
+  const chain = await startFakeChain({ port: Number(new URL(config.rpcUrl).port) });
+  say(
+    `SIMULATED chain and facilitator at ${chain.url}. No real network or funds. Ctrl+C stops it.`,
+  );
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void chain.close());
 }
 
 // A mistake in the settings or items is reported as one line, not as a stack trace.
 try {
-  const home = load();
   const [command, ...args] = process.argv.slice(2);
-  if (command === 'serve') await serve(home);
-  else if (command === 'buy') await buy(home, args);
-  else if (!(await runLifecycleCommand(home, process.argv.slice(2), say)))
-    throw new Error('use register, serve, verify, buy, status or deactivate');
+  // Needs no agent identity or Registry.
+  if (command === 'fake-chain') await fakeChain();
+  else await run(command, args);
 } catch (error) {
   fail(error);
+}
+
+async function run(command: string | undefined, args: string[]): Promise<void> {
+  const home = load();
+  if (command === 'serve') await serve(home);
+  else if (command === 'buy') await buy(home, args);
+  else if (command === 'payments') await paymentsCommand(home, args);
+  else if (!(await runLifecycleCommand(home, process.argv.slice(2), say)))
+    throw new Error('use register, serve, verify, buy, payments, status or deactivate');
 }

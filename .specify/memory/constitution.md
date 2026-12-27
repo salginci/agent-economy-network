@@ -58,7 +58,8 @@ Standards MUST be used according to their distinct roles:
 - A2A for agent-to-agent discovery, tasks, interaction, and negotiation.
 - MCP for agent-to-tool interaction.
 - AP2 for verifiable payment authorization and mandate concepts.
-- x402 for payment-required HTTP/API access.
+- x402 for payment-required interactions: paid HTTP/API access, and the payment data of agent-to-agent
+  purchases. It provides no spending authorization, fulfillment or delivery.
 - Base and USDC for the selected on-chain settlement demonstration.
 
 Protocols MUST NOT be treated as interchangeable, and no artifact may claim that one protocol
@@ -186,4 +187,4 @@ questions. Claims that tests passed, integrations work, or transactions settled 
   Any deviation MUST be justified in the plan's complexity tracking or a decision record, and
   explicitly approved.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-09
+**Version**: 1.2.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-27
