@@ -4,8 +4,9 @@
 
 **Status**: Direction approved by the owner on 2026-12-27 (D-072 to D-076, with clarifications); this revision
 is reviewed. Analyze run 2026-12-27 ([findings](checklists/analysis.md)); corrections applied.
-**Implemented against a SIMULATED chain** (T001 to T020, [evidence](checklists/acceptance.md)). No testnet
-payment has been made (T021 needs its own approval).
+**Implemented against a SIMULATED chain** (T001 to T020, T022 and T023, [evidence](checklists/acceptance.md))
+and merged into `main` (`25e8149`). No testnet payment has been made: T021 is not started and needs its own
+approval.
 
 **Input**: Owner brief "Feature 009: Agent-to-Agent Payments, specification phase" and the owner's review
 (2026-12-27).
