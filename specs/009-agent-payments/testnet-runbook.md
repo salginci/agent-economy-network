@@ -267,9 +267,63 @@ AEN_PAYMENT_FACILITATOR_URL=https://x402.org/facilitator \
 npx tsx examples/personal-assistant/facilitatorProbe.ts --pay-to <SELLER_ADDRESS> --approve-signing
 ```
 
-It signs 0.01 USDC to an allowlisted address, calls `/verify`, never `/settle`, and prints only `verdict`,
-`reason` (a short code, or the HTTP status) and `payer`. The signature is live for 15 minutes and the facilitator holds it: the worst case is 0.01 test
-USDC moving to the seller, outside the 24-hour count.
+It signs 0.01 USDC to an allowlisted address and calls `/verify`, never `/settle`. The signature is live for 15
+minutes and the facilitator holds it: the worst case is 0.01 test USDC moving to the seller, outside the 24-hour
+count.
+
+**Balance (FR-024).** Before signing, the probe reads the wallet's test USDC from the chain. It signs nothing if
+the balance is over 20 USDC or cannot be read.
+
+**Output.** As soon as it has signed, and before it sends anything, the probe prints `payer`, `recipient`,
+`amount`, `nonce`, `validAfter` and `validBefore`; then `verdict` and `reason` (a short code, or the HTTP status).
+No key, signature or signed payload is printed or saved. The probe writes nothing to disk, so **copy this
+output** into the T021 record, also when the run was interrupted. Once the values are printed, treat the
+authorization as usable until `validBefore`, whatever follows.
+
+| `verdict` | When | Meaning |
+|---|---|---|
+| `ACCEPTED` | A successful reply with `isValid: true` | `/verify` accepted it |
+| `NOT_ACCEPTED` | A readable `isValid: false` below status 500 | An explicit refusal by `/verify`. It does not revoke the signature |
+| `UNCERTAIN` | A 5xx, an unreadable reply, a reply with no verdict (for example a rate limit), a timeout or network failure (`NO_ANSWER`) | Neither accepted nor refused. The signature may have reached the facilitator |
+
+Continue only on `ACCEPTED`. On either of the others, stop.
+
+**What `ACCEPTED` proves:** at that moment the facilitator's `/verify` accepted this one authorization: AEN's
+signature format, an order-derived nonce, a 900-second lifetime, Base Sepolia and the USDC contract.
+
+**What it does not prove:** that `/settle` accepts it, that the facilitator has gas or will broadcast, that a
+transaction is mined, or that AEN's own check of the chain passes. Only step 8 shows those.
+
+**What a rejection cannot tell you.** The published facilitator's verification code checks neither the nonce's
+format nor a maximum lifetime, so it has no reason code for either. If the hosted service refuses for one of
+them, it may give a general code, or fail in a way that shows here as `UNCERTAIN`. `…valid_before` means expired
+or about to expire (under 6 s), not "too long". `…nonce_already_used` means spent, not badly formed. Do not
+conclude that the nonce or the lifetime is incompatible from an outcome that does not say so.
+
+**Repeating the probe** needs a new, explicit approval: each run signs a fresh authorization with a new nonce and
+expiry, and the earlier one stays usable until its own `validBefore`.
+
+**Checking an authorization afterwards** (read-only, no key). The explorer's page and tab names below have not
+been checked.
+
+1. Wait until a minute after `validBefore`.
+2. On the [token contract](https://sepolia.basescan.org/address/0x036CbD53842c5426634e7929541eC2318f3dCF7e), read
+   through the proxy: `authorizationState(authorizer, nonce)` with the printed `payer` and `nonce`.
+3. `false`: it was not used, and after `validBefore` it no longer can be. Done.
+4. `true`: it was **used or canceled**, and this call does not say which. A canceled authorization moves no
+   tokens, so it **never appears in the payer's transfer history**; an empty history settles nothing.
+5. Find the event, in the token contract's event logs, filtered by these topics:
+   - topic0, `AuthorizationUsed`: `0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5`
+   - topic0, `AuthorizationCanceled`: `0x1cdd46ff242716cdaa72d159d339a485b3438398348d68f09d7c8c0a59353d81`
+   - topic1: the payer address, left-padded to 32 bytes; topic2: the nonce
+
+   `AuthorizationCanceled` means canceled: nothing moved under this authorization. `AuthorizationUsed` means used:
+   the same transaction has the `Transfer`.
+6. For a used one, `testnetCheck.ts tx <HASH>` prints `from`, `to`, `value`, `validBefore` and `nonce` **only for
+   a direct USDC `transferWithAuthorization` call**. For any other transaction it stops before them and says to
+   check the logs: then compare the `AuthorizationUsed` topics and the `Transfer` log in the explorer.
+7. If neither event can be found, record "used or canceled, not determined". Do not infer either from balances or
+   transfer history.
 
 - **Nonce and expiry preserved:** both are inside the signed data, so a changed one makes the token refuse the
   transfer. Stage C confirms it: `tx <HASH>` shows the same `nonce` and `validBefore`.
