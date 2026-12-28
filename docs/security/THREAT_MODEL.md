@@ -53,6 +53,11 @@ Evidence names test files; `SDK` is `packages/agent-sdk/test`, `AG` is `services
 | T21 | **Idle or slow connections** fill a receiver's connection limit | 256 connections for SDK servers, 1024 for the Market and Personal Agents and the Registry; header and request timeouts | [Load test](SEC2_LOAD_TEST.md), scenario D | **Open.** One host with no credentials, holding 300 connections, cut legitimate success at an SDK seller to about 61%. There is no per-client connection limit: use a reverse proxy that has one |
 
 
+**Payments (Feature 009).** Off unless configured, and testnet or simulated only. Their threats are listed in
+the [payment threat analysis](../../specs/009-agent-payments/threat-analysis.md). The main accepted risks: the
+spending limits run inside the process that holds the key; cancelling an order does not revoke a signed
+authorization; the key file is unencrypted. Not independently reviewed.
+
 ## 4. SDK consumer responsibilities
 
 The SDK does **not** do these. An application that skips them is exposed even though the SDK behaves:

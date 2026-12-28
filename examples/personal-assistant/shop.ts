@@ -15,6 +15,7 @@ import {
   type SellerHandlers,
   type SellerPayload,
 } from '@aen/agent-sdk';
+import type { SellerOrder, SellerPayments } from '@aen/payments';
 import { randomUUID } from 'node:crypto';
 import type { ForSaleItem } from './items.js';
 import { sellerMayAccept, sellerStep, usdText } from './limits.js';
@@ -40,9 +41,20 @@ export interface ShopOptions {
   readonly sellerAgentId: string;
   readonly forSale: readonly ForSaleItem[];
   readonly say: (line: string) => void;
+  /** Present when this agent takes payment (Feature 009). Without it nothing here changes. */
+  readonly payments?: SellerPayments;
 }
 
-export function createShop(options: ShopOptions): SellerHandlers {
+/** How long one request waits for due orders to be released. */
+const RELEASE_WAIT_MS = 1000;
+
+export type Shop = SellerHandlers & {
+  /** Releases the stock of unpaid orders when nothing can still settle them. */
+  releaseDue(): Promise<void>;
+};
+
+export function createShop(options: ShopOptions): Shop {
+  const { payments } = options;
   const items = new Map(options.forSale.map((item) => [item.productId, item]));
   const stock = new Map(options.forSale.map((item) => [item.productId, item.stock]));
   const byTask = new Map<string, Negotiation>();
@@ -54,7 +66,10 @@ export function createShop(options: ShopOptions): SellerHandlers {
     const own = [...byTask.values()].filter((n) => n.buyer === buyer);
     const full = own.length >= MAX_NEGOTIATIONS_PER_BUYER;
     if (!full && byTask.size < MAX_NEGOTIATIONS) return;
-    const victim = (full ? own : [...byTask.values()]).find((n) => n.order === undefined);
+    // With payments on, an order canceled unpaid keeps nothing that still matters.
+    const victim = (full ? own : [...byTask.values()]).find(
+      (n) => n.order === undefined || (payments !== undefined && n.order.status === 'CANCELED'),
+    );
     if (victim === undefined) throw rpcErrors.internal();
     byTask.delete(victim.taskId);
     byId.delete(victim.negotiationId);
@@ -153,7 +168,36 @@ export function createShop(options: ShopOptions): SellerHandlers {
     return n;
   }
 
-  return {
+  /** Marks a placed order canceled and returns its stock, once. */
+  function close(n: Negotiation): OrderView {
+    const order = n.order as OrderView;
+    if (order.status === 'CANCELED') return order;
+    n.order = { ...order, status: 'CANCELED', canceledAt: new Date().toISOString() };
+    stock.set(n.productId, (stock.get(n.productId) ?? 0) + n.quantity);
+    return n.order;
+  }
+
+  let releasing: Promise<void> | undefined;
+  function releaseDue(): Promise<void> {
+    if (payments === undefined) return Promise.resolve();
+    releasing ??= (async () => {
+      for (const n of [...byTask.values()]) {
+        if (n.order?.status !== 'PLACED' || !(await payments.release(n.order.orderId))) continue;
+        say(`order CANCELED ${close(n).orderId}: not paid in time`);
+      }
+    })().finally(() => (releasing = undefined));
+    return releasing;
+  }
+  /** A slow or unreachable chain must not hold up a request; the stock stays held meanwhile. */
+  const releaseBriefly = () =>
+    Promise.race([
+      releaseDue(),
+      new Promise<void>((resolve) => setTimeout(resolve, RELEASE_WAIT_MS).unref()),
+    ]);
+
+  const shop: Shop = {
+    releaseDue,
+
     negotiate({ callerAgentId }, { payload, taskId }) {
       if (payload.type === 'QUOTE_REQUEST') {
         if (byId.has(payload.negotiationId)) throw rpcErrors.contractInvalid();
@@ -265,14 +309,16 @@ export function createShop(options: ShopOptions): SellerHandlers {
         if (n.order === undefined || n.order.orderId !== payload.orderId)
           throw rpcErrors.orderNotFound('ORDER_NOT_FOUND');
         if (n.order.status === 'CANCELED') return respond('ALREADY_CANCELED', { order: n.order });
-        n.order = {
-          ...n.order,
-          status: 'CANCELED',
-          canceledAt: new Date().toISOString(),
-        };
-        stock.set(n.productId, (stock.get(n.productId) ?? 0) + n.quantity);
-        say(`order CANCELED ${n.order.orderId}`);
-        return respond('CANCELED', { order: n.order });
+        // A held payment may still settle, so the order stays (FR-016).
+        if (payments !== undefined && !payments.cancelOrder(n.order.orderId)) {
+          options.say(
+            `${payments.mode} as seller: cancel refused for ${n.order.orderId}: a payment is held`,
+          );
+          throw rpcErrors.unsupported();
+        }
+        const canceled = close(n);
+        say(`order CANCELED ${canceled.orderId}`);
+        return respond('CANCELED', { order: canceled });
       }
       if (n.order !== undefined) return respond('ALREADY_ORDERED', { order: n.order });
       const item = items.get(n.productId);
@@ -304,10 +350,47 @@ export function createShop(options: ShopOptions): SellerHandlers {
         agreedAt: n.agreedAt,
         placedAt: new Date().toISOString(),
       };
+      payments?.orderPlaced(n.order.orderId, n.order.placedAt);
       say(
         `order PLACED ${n.order.orderId}: ${n.productId} at ${usdText(agreed.unitPrice.amountCents)} to ${n.buyer}`,
       );
       return respond('PLACED', { order: n.order });
+    },
+  };
+
+  if (payments === undefined) return shop;
+  return {
+    ...shop,
+    async negotiate(context, request) {
+      await releaseBriefly();
+      return shop.negotiate(context, request);
+    },
+    async order(context, request) {
+      await releaseBriefly();
+      return shop.order(context, request);
+    },
+    async payment({ callerAgentId }, { payload, contextId, negotiationTaskId }) {
+      await releaseBriefly();
+      const n = byId.get(payload.negotiationId);
+      const order: SellerOrder | undefined =
+        n?.order !== undefined &&
+        n.buyer === callerAgentId &&
+        n.order.orderId === payload.orderId &&
+        n.contextId === contextId &&
+        n.taskId === negotiationTaskId
+          ? {
+              orderId: n.order.orderId,
+              negotiationId: n.negotiationId,
+              contextId: n.contextId,
+              negotiationTaskId: n.taskId,
+              productId: n.productId,
+              buyerAgentId: n.buyer,
+              placedAt: n.order.placedAt,
+              amountCents: n.order.totalPrice.amountCents,
+              canceled: n.order.status === 'CANCELED',
+            }
+          : undefined;
+      return payments.handle(callerAgentId, payload, order);
     },
   };
 }

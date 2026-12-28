@@ -11,6 +11,7 @@ export * from './keys.js';
 export * from './keyStore.js';
 export * from './negotiation/contract.js';
 export * from './order/contract.js';
+export * from './payment/contract.js';
 export * from './receiver/authenticator.js';
 export * from './receiver/nonces.js';
 export * from './registryClient.js';

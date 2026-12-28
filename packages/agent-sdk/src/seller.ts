@@ -8,7 +8,9 @@ import {
   checkOrderActivation,
   extractNegotiationData,
   extractOrderData,
+  extractPaymentData,
   isOrderRequest,
+  isPaymentRequest,
   parseJsonRpc,
   requestIdOf,
 } from './a2a/envelope.js';
@@ -16,6 +18,7 @@ import { RpcError, errorResponse, rpcErrors, successResponse } from './a2a/error
 import {
   buildAgentMessage,
   buildOrderAgentMessage,
+  buildPaymentAgentMessage,
   buildTask,
   type A2ATask,
   type TaskState,
@@ -31,6 +34,12 @@ import {
   type OrderBuyerPayload,
   type OrderResponsePayload,
 } from './order/contract.js';
+import {
+  isPaymentBuyerPayload,
+  validatePaymentPayload,
+  type PaymentBuyerPayload,
+  type PaymentResponsePayload,
+} from './payment/contract.js';
 import {
   authFailureResponse,
   createAuthenticator,
@@ -68,6 +77,15 @@ export interface SellerHandlers {
     context: SellerContext,
     request: { payload: OrderBuyerPayload; contextId: string; negotiationTaskId: string },
   ): OrderResponsePayload | Promise<OrderResponsePayload>;
+  /**
+   * Feature 009, optional: a payment request for the caller's own order. Without it, payment requests are
+   * answered "unsupported operation". Answer at once: callers time out within seconds, so settlement must not
+   * be awaited here.
+   */
+  payment?(
+    context: SellerContext,
+    request: { payload: PaymentBuyerPayload; contextId: string; negotiationTaskId: string },
+  ): PaymentResponsePayload | Promise<PaymentResponsePayload>;
 }
 
 /** The duplicate-message rule (FR-021): an identical retry gets the stored answer. */
@@ -162,6 +180,40 @@ export function createSeller(deps: SellerDependencies) {
     params: Record<string, unknown>,
     headers: Readonly<Record<string, string>>,
   ): Promise<unknown> {
+    if (isPaymentRequest(params)) {
+      const handle = deps.handlers.payment?.bind(deps.handlers);
+      if (handle === undefined) throw rpcErrors.unsupported();
+      const { message, data } = extractPaymentData(headers, params);
+      const validation = validatePaymentPayload(data);
+      if (!validation.ok || !isPaymentBuyerPayload(validation.payload))
+        throw rpcErrors.invalidParams();
+      const payload = validation.payload;
+      return once(context.callerAgentId, message.messageId, params, async () => {
+        context.assertFresh();
+        const reply = await handle(context, {
+          payload,
+          contextId: message.contextId,
+          negotiationTaskId: message.referenceTaskIds[0],
+        });
+        if (!validatePaymentPayload(reply).ok)
+          throw new Error('the handler returned an invalid payment payload');
+        const taskId = randomUUID();
+        return {
+          task: buildTask({
+            id: taskId,
+            contextId: message.contextId,
+            state: reply.result === 'REFUSED' ? 'TASK_STATE_REJECTED' : 'TASK_STATE_COMPLETED',
+            timestamp: new Date().toISOString(),
+            statusMessage: buildPaymentAgentMessage(reply, {
+              messageId: randomUUID(),
+              taskId,
+              contextId: message.contextId,
+              referenceTaskIds: message.referenceTaskIds,
+            }),
+          }),
+        };
+      });
+    }
     if (isOrderRequest(params)) {
       checkOrderActivation(headers, params);
       const { message, data } = extractOrderData(params);

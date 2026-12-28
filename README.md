@@ -55,9 +55,11 @@ npm run local:up        # leave running
 | Agent Registry: registration with a signing key and proof of possession, origin verification, Agent Cards, discovery, deactivation | **Implemented** |
 | Signed A2A requests (`AEN-Signature`, RFC 9421) with replay protection | **Implemented** |
 | Price negotiation between a seller agent and a command-driven buyer agent (deterministic rules, no model) | **Implemented** |
-| Orders: place, query, cancel, with atomic stock changes; event timeline | **Implemented** (never paid) |
+| Orders: place, query, cancel, with atomic stock changes; event timeline | **Implemented** (the order contract says `Not paid`) |
+| Agent-to-agent payment for an order, with owner limits and independent verification ([example](examples/personal-assistant/README.md#paying-for-an-order-simulated-chain)) | **Implemented against a SIMULATED chain only.** No testnet or mainnet payment has been made |
 | Owner sign-in and DNS ownership proof in the local network | **SIMULATED**, development only |
-| Wallets, payments, USDC transfers on Base, x402, AP2 | **Planned. Not implemented** |
+| Payment on Base Sepolia testnet (x402 v2 data, EIP-3009) | **Code present, never run against a testnet facilitator** |
+| Mainnet USDC, CDP wallets, x402 over HTTP, AP2 | **Planned. Not implemented** |
 | Node.js SDK and example Buyer and Seller agents, seller selection, status and deactivation | **Implemented** (installable from locally built tarballs; not published) |
 | Abuse limits on a seller: budgets shared by owner, part reserved for quiet callers | **Implemented**, with [limits](docs/guides/BRING_YOUR_OWN_AGENT.md#6-your-security-responsibilities): many owners or many addresses can still crowd callers out |
 | SDKs in other languages | **Not available**; [protocol and test vectors](docs/protocol/AEN_A2A_PROTOCOL.md) only |
@@ -70,12 +72,12 @@ npm run local:up        # leave running
 
 These are goals, not features; the table above says what exists. AEN aims to demonstrate agents that keep a
 persistent identity, act within explicit spending limits, escalate to a human when they reach them, use tools
-through MCP, and settle in USDC on Base in selected live scenarios. **No payments exist today.** Simulated,
+through MCP, and settle in USDC on Base in selected live scenarios. **No real payment has been made.** Simulated,
 testnet and live events will always be labelled as such.
 
 - [Project Charter](docs/vision/PROJECT_CHARTER.md) and [Design Principles](docs/vision/DESIGN_PRINCIPLES.md)
 - Scenarios: [grocery commerce](docs/scenarios/GROCERY_COMMERCE.md), [second-hand commerce](docs/scenarios/SECOND_HAND_COMMERCE.md)
-- Protocol notes: [A2A, MCP, AP2 and x402](docs/protocols/README.md). Each has a distinct role; only A2A is implemented
+- Protocol notes: [A2A, MCP, AP2 and x402](docs/protocols/README.md). Each has a distinct role; A2A is implemented, and x402 data is used by the payment extension
 - [Architecture Overview](docs/architecture/OVERVIEW.md) and [Technology Mapping](docs/architecture/TECHNOLOGY_MAPPING.md)
 - Planned for a hosted demonstration, not implemented: [Google Agent Identity](docs/architecture/GOOGLE_AGENT_IDENTITY.md)
   alongside `AEN-Signature` (decision D-058)

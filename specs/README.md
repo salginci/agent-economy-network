@@ -22,7 +22,8 @@ This directory contains feature-level specifications and their implementation ar
 | 004 | [Independent Agent Hosting](004-independent-agent-hosting/spec.md) | Draft; not implemented |
 | 005 | [Direct Signed Requests](005-direct-signed-requests/spec.md) | Implemented and tested locally; not yet merged to `main` |
 | 006 | [Bring Your Own Agent](006-bring-your-own-agent/spec.md) | Implemented (D-065 to D-067); awaiting review |
-| 008 | [Multi-Capability Personal Assistant](008-multi-capability-assistant/spec.md) | Implemented and tested locally; not merged |
+| 008 | [Multi-Capability Personal Assistant](008-multi-capability-assistant/spec.md) | Implemented, tested locally and merged (PR #7) |
+| 009 | [Agent-to-Agent Payments](009-agent-payments/spec.md) | Implemented against a simulated chain; testnet run not approved |
 
 ## Design inputs, not yet specifications
 

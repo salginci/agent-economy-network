@@ -3,6 +3,7 @@
 // contracts/a2a-mapping.md §2–§3, contracts/negotiation-extension.md §3–§4).
 import { NEGOTIATION_EXTENSION_URI } from '../negotiation/contract.js';
 import { ORDER_CONTRACT, ORDER_EXTENSION_URI } from '../order/contract.js';
+import { PAYMENT_CONTRACT, PAYMENT_EXTENSION_URI } from '../payment/contract.js';
 import { rpcErrors, type RpcId } from './errors.js';
 import type { A2AMessage } from './messages.js';
 import { validateA2A } from './schema.js';
@@ -206,4 +207,35 @@ export function extractOrderData(params: unknown): {
     },
     data: part['data'],
   };
+}
+
+/** Feature 009: the required negotiation URI, then the payment URI, without spaces. */
+export const PAYMENT_A2A_EXTENSIONS_HEADER = `${NEGOTIATION_EXTENSION_URI},${PAYMENT_EXTENSION_URI}`;
+
+/** As isOrderRequest: decided by Message.extensions or the data Part, never by the header. */
+export function isPaymentRequest(params: unknown): boolean {
+  const ext = messageExtensions(params);
+  if (Array.isArray(ext) && ext.includes(PAYMENT_EXTENSION_URI)) return true;
+  const data = peekData(params);
+  return isObject(data) && data['contract'] === PAYMENT_CONTRACT;
+}
+
+/**
+ * Feature 009: activation through both mechanisms, then the same message and correlation rules as an order
+ * message. No new error reason: refusals are plain -32602 (contracts/payment-extension.md).
+ */
+export function extractPaymentData(headers: HeaderBag, params: unknown) {
+  const ext = messageExtensions(params);
+  if (
+    !activatedExtensions(headers).includes(PAYMENT_EXTENSION_URI) ||
+    !Array.isArray(ext) ||
+    ext.length !== 1 ||
+    ext[0] !== PAYMENT_EXTENSION_URI
+  )
+    throw rpcErrors.invalidParams();
+  try {
+    return extractOrderData(params);
+  } catch {
+    throw rpcErrors.invalidParams();
+  }
 }

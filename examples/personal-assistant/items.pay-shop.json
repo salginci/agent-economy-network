@@ -1,0 +1,14 @@
+{
+  "forSale": [
+    {
+      "productId": "sticker-pack",
+      "name": "Sticker pack",
+      "unit": "item",
+      "tag": "pay-demo",
+      "listCents": 300,
+      "floorCents": 200,
+      "stock": 5
+    }
+  ],
+  "wanted": []
+}

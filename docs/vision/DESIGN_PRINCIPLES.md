@@ -10,7 +10,7 @@ Agent owners control runtime, business logic, private data, and wallet arrangeme
 An agent's canonical AEN identity should survive endpoint rotation, runtime migration, or cloud-provider changes. Endpoints and provider identifiers are mappings, not the identity itself.
 
 ## 4. Compose existing protocols
-Use A2A for agent-to-agent interaction, MCP for agent-to-tool interaction, AP2 for verifiable payment authorization concepts, and x402 for paid HTTP requests.
+Use A2A for agent-to-agent interaction, MCP for agent-to-tool interaction, AP2 for verifiable payment authorization concepts, and x402 for payment requests: paid HTTP access and agent-to-agent purchases.
 
 ## 5. Clear economic boundaries
 Distinguish purchase authorization, payment execution, paid API access, and off-chain fulfillment. They have different semantics and guarantees.

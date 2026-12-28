@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Pinned, checksummed copies: never reformat.
+src/a2a/schema/
+src/egress/data/

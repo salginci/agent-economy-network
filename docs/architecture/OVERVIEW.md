@@ -45,7 +45,7 @@ Each agent owns its runtime and decision logic. It may run on GCP, AWS, Azure, o
 - A2A: agent-to-agent messages, tasks, and collaboration.
 - MCP: agent-to-tool access.
 - AP2: payment authorization and mandate concepts.
-- x402: payment-required HTTP/API access.
+- x402: payment-required interactions (paid API access; payment data of agent purchases).
 
 ### Payment and settlement
 The demonstration uses wallet-provider adapters and Base/USDC as the initial settlement direction. Wallet ownership, signing authority, and spending policy remain explicit.
