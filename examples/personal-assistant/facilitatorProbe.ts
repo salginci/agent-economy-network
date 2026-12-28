@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Asks the facilitator whether it would accept an authorization built exactly as AEN builds it (Feature 009
-// T021). It calls /verify ONLY, never /settle, and prints only
-// a verdict, a safe reason code and the payer address.
+// T021). It calls /verify ONLY, never /settle. It prints the authorization's public values (payer, recipient,
+// amount, nonce, window) before it sends anything, then a verdict and a safe reason code; never the signature
+// or payload.
+// It signs nothing unless the wallet's balance can be read and is at most 20 test USDC (FR-024).
 //
 // IT SIGNS with the buyer's wallet key: run it only with the owner's approval (--approve-signing). The signed
 // authorization is real and usable for up to 15 minutes by whoever holds it, including the facilitator. That is
@@ -10,6 +12,7 @@
 //   AEN_AGENT_SETTINGS=<buyer .env> tsx facilitatorProbe.ts --pay-to <seller address> --approve-signing
 import type { PaymentPayload, PaymentRequirements, TransferAuthorization } from '@aen/agent-sdk';
 import {
+  MAX_WALLET_ATOMIC,
   NETWORK,
   PaymentError,
   USDC_ADDRESS,
@@ -38,6 +41,8 @@ export async function probe(input: {
   readonly signer: PaymentSigner;
   readonly payTo: string;
   readonly say: (line: string) => void;
+  /** The signer's test USDC in atomic units. If it throws, nothing is signed (FR-024). */
+  readonly readBalance: () => Promise<bigint>;
   /** Throws if the token is not the reviewed one. Called immediately before signing (FR-029). */
   readonly checkToken: () => Promise<void>;
   readonly now?: () => number;
@@ -68,6 +73,21 @@ export async function probe(input: {
     maxTimeoutSeconds: 900,
     extra: { name: USDC_DOMAIN.name, version: USDC_DOMAIN.version },
   };
+  let balance: bigint;
+  try {
+    balance = await input.readBalance();
+  } catch {
+    // The cause could quote the RPC URL, which may hold a key.
+    throw new PaymentError(
+      'BALANCE_UNREADABLE',
+      'nothing signed: the wallet balance cannot be read',
+    );
+  }
+  if (balance > MAX_WALLET_ATOMIC)
+    throw new PaymentError(
+      'WALLET_OVER_CAP',
+      'nothing signed: the wallet holds more than 20 USDC; move the excess out',
+    );
   await input.checkToken();
   let signature: string;
   try {
@@ -83,10 +103,25 @@ export async function probe(input: {
     payload: { signature, authorization },
   };
 
+  // Printed before the request: an interrupted or unanswered run must still leave what is needed to check later.
+  say(`payer: ${authorization.from}`);
+  say(`recipient: ${authorization.to}`);
+  say(`amount: ${authorization.value} (atomic units, 6 decimals)`);
+  say(`nonce: ${authorization.nonce}`);
+  say(`validAfter: ${authorization.validAfter}`);
+  say(
+    `validBefore: ${authorization.validBefore} (${new Date(Number(authorization.validBefore) * 1000).toISOString()})`,
+  );
+  say(
+    'Signed. It may be usable until validBefore, whatever the facilitator answers or if it does not. Sending to /verify.',
+  );
+
   // Nothing the facilitator sends is printed except a reason that passes `reasonCode`: its text could quote
   // the signature, whole or in parts.
-  let verdict: 'ACCEPTED' | 'NOT_ACCEPTED' | 'NO_ANSWER' = 'NO_ANSWER';
-  let reason = 'NONE';
+  // NOT_ACCEPTED only for a readable refusal. A server error, an unreadable answer or none at all says
+  // nothing either way.
+  let verdict: 'ACCEPTED' | 'NOT_ACCEPTED' | 'UNCERTAIN' = 'UNCERTAIN';
+  let reason = 'NO_ANSWER';
   try {
     const response = await fetch(`${input.facilitatorUrl}/verify`, {
       method: 'POST',
@@ -95,19 +130,24 @@ export async function probe(input: {
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     });
-    verdict = 'NOT_ACCEPTED';
     reason = `HTTP_${response.status}`;
     const body = (await response.json()) as { isValid?: unknown; invalidReason?: unknown } | null;
     if (response.ok && body?.isValid === true) {
       verdict = 'ACCEPTED';
       reason = 'NONE';
-    } else reason = reasonCode(body?.invalidReason) ?? reason;
+    } else {
+      if (response.status < 500 && body?.isValid === false) verdict = 'NOT_ACCEPTED';
+      reason = reasonCode(body?.invalidReason) ?? reason;
+    }
   } catch {
-    if (reason === 'NONE') reason = 'NO_ANSWER';
+    // The verdict stays UNCERTAIN, with the status if one arrived.
   }
   say(`verdict: ${verdict}`);
   say(`reason: ${reason}`);
-  say(`payer: ${signer.address}`);
+  if (verdict === 'UNCERTAIN')
+    say(
+      'Inconclusive: neither accepted nor rejected. The signature may have reached the facilitator.',
+    );
   return verdict === 'ACCEPTED';
 }
 
@@ -139,7 +179,16 @@ if (process.argv[1] === import.meta.filename) {
     const signer = loadKeySigner(walletKeyFile(dataDir));
     const chain = rpcChain(settings.rpcUrl, 10_000);
     const checkToken = () => assertVerifiedToken(chain, 'LIVE');
-    if (!(await probe({ facilitatorUrl, signer, payTo, say, checkToken }))) process.exitCode = 1;
+    const readBalance = () => chain.balanceOf(signer.address);
+    const accepted = await probe({
+      facilitatorUrl,
+      signer,
+      payTo,
+      say,
+      readBalance,
+      checkToken,
+    });
+    if (!accepted) process.exitCode = 1;
   } catch (error) {
     process.stderr.write(
       `${error instanceof PaymentError ? error.message : String((error as Error).message)}\n`,

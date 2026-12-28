@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The testnet preparation tools (T021). No key is generated and nothing is signed: the probe gets a stub
 // signer, and the records are written by hand. Loopback only.
-import { openPaymentStore } from '@aen/payments';
+import { openPaymentStore, rpcChain, type PaymentSigner } from '@aen/payments';
 import { startFakeChain, type FakeChain } from '@aen/payments/fake/chainServer';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -23,8 +23,11 @@ const R = '1f8a3c6e9b2d4075'.repeat(4);
 const S = 'c4e07a19d3b8526f'.repeat(4);
 const SIGNATURE = `0x${R}${S}1b`;
 const stub = { address: PAYER, sign: async () => SIGNATURE };
+const NOW = 1_800_000_000_000;
 const paths: string[] = [];
 let answer: unknown;
+/** Called when a request arrives, before it is answered. */
+let onRequest: () => void = () => undefined;
 let server: Server;
 let url: string;
 let fake: FakeChain;
@@ -34,6 +37,9 @@ beforeAll(async () => {
     request.resume();
     request.on('end', () => {
       paths.push(request.url ?? '');
+      onRequest();
+      // A connection dropped without an answer.
+      if (answer === 'drop') return void request.socket.destroy();
       const { status, body } = answer as { status: number; body: string };
       response.writeHead(status).end(body);
     });
@@ -57,15 +63,166 @@ describe('facilitator probe', () => {
       signer: stub,
       payTo: PAYEE,
       say,
+      now: () => NOW,
+      readBalance: async () => 10_000_000n,
       checkToken: async () => {},
     });
     return { accepted, lines };
   };
+  /** Every line the probe may print. Only the nonce differs from run to run. */
+  const evidence = [
+    `payer: ${PAYER}`,
+    `recipient: ${PAYEE}`,
+    'amount: 10000 (atomic units, 6 decimals)',
+    expect.stringMatching(/^nonce: 0x[0-9a-f]{64}$/),
+    'validAfter: 0',
+    'validBefore: 1800000900 (2027-01-15T08:15:00.000Z)',
+    expect.stringMatching(/^Signed\. .*usable until validBefore, whatever the facilitator answers/),
+  ];
   const shown = (verdict: string, reason: string) => [
+    ...evidence,
     `verdict: ${verdict}`,
     `reason: ${reason}`,
-    `payer: ${PAYER}`,
+    ...(verdict === 'UNCERTAIN'
+      ? [expect.stringMatching(/^Inconclusive: neither accepted nor rejected.*may have reached/)]
+      : []),
   ];
+
+  /** Runs the probe against a balance read and records, in order, what happened. */
+  const attempt = async (readBalance: () => Promise<bigint>) => {
+    const happened: string[] = [];
+    const sign = vi.fn(async () => {
+      happened.push('sign');
+      return SIGNATURE;
+    });
+    answer = { status: 200, body: JSON.stringify({ isValid: true }) };
+    paths.length = 0;
+    const result = probe({
+      facilitatorUrl: url,
+      signer: { address: PAYER, sign },
+      payTo: PAYEE,
+      say: () => undefined,
+      readBalance: async () => {
+        happened.push('balance');
+        return readBalance();
+      },
+      checkToken: async () => {
+        happened.push('token');
+      },
+    });
+    return { result, sign, happened };
+  };
+
+  it.each([
+    ['below the cap', 19_999_999n],
+    ['exactly at the cap', 20_000_000n],
+  ])('signs with a balance %s, and only after reading it', async (_, balance) => {
+    const { result, happened } = await attempt(async () => balance);
+    await expect(result).resolves.toBe(true);
+    expect(happened).toEqual(['balance', 'token', 'sign']);
+    expect(paths).toEqual(['/verify']);
+  });
+
+  it.each([
+    ['is above the cap', async () => 20_000_001n, 'more than 20 USDC'],
+    [
+      'cannot be read',
+      // A real failed read, from the local stand-in's RPC.
+      async () => {
+        fake.control.rpcDown = true;
+        try {
+          return await rpcChain(fake.url, 1_000).balanceOf(PAYER);
+        } finally {
+          fake.control.rpcDown = false;
+        }
+      },
+      'the wallet balance cannot be read',
+    ],
+  ])('signs and sends nothing when the balance %s', async (_, readBalance, said) => {
+    const { result, sign } = await attempt(readBalance);
+    await expect(result).rejects.toThrow(said);
+    await expect(result).rejects.not.toThrow('127.0.0.1');
+    expect(sign).not.toHaveBeenCalled();
+    expect(paths).toEqual([]);
+  });
+
+  it('prints exactly what was signed, before anything is sent', async () => {
+    let signed: Parameters<PaymentSigner['sign']>[0] | undefined;
+    const lines: string[] = [];
+    let printedAtRequest: string[] = [];
+    answer = { status: 200, body: JSON.stringify({ isValid: true }) };
+    onRequest = () => (printedAtRequest = [...lines]);
+    try {
+      await probe({
+        facilitatorUrl: url,
+        signer: {
+          address: PAYER,
+          sign: async (authorization) => {
+            signed = { ...authorization };
+            return SIGNATURE;
+          },
+        },
+        payTo: PAYEE,
+        say: (line) => lines.push(line),
+        now: () => NOW,
+        readBalance: async () => 0n,
+        checkToken: async () => {},
+      });
+    } finally {
+      onRequest = () => undefined;
+    }
+    expect(printedAtRequest).toEqual(evidence);
+    expect(printedAtRequest.slice(0, 6)).toEqual([
+      `payer: ${signed?.from}`,
+      `recipient: ${signed?.to}`,
+      `amount: ${signed?.value} (atomic units, 6 decimals)`,
+      `nonce: ${signed?.nonce}`,
+      `validAfter: ${signed?.validAfter}`,
+      expect.stringContaining(`validBefore: ${signed?.validBefore} (`),
+    ]);
+  });
+
+  it('reports a dropped connection as uncertain, with the evidence already printed', async () => {
+    const lines: string[] = [];
+    answer = 'drop';
+    await expect(
+      probe({
+        facilitatorUrl: url,
+        signer: stub,
+        payTo: PAYEE,
+        say: (line) => lines.push(line),
+        now: () => NOW,
+        readBalance: async () => 0n,
+        checkToken: async () => {},
+      }),
+    ).resolves.toBe(false);
+    expect(lines).toEqual(shown('UNCERTAIN', 'NO_ANSWER'));
+    expect(lines.join('\n')).not.toContain(R.slice(0, 8));
+  });
+
+  it.each([
+    ['a readable refusal', 200, { isValid: false }, 'NOT_ACCEPTED', 'HTTP_200'],
+    ['a refusal sent as a client error', 400, { isValid: false }, 'NOT_ACCEPTED', 'HTTP_400'],
+    ['a server error', 503, { isValid: false }, 'UNCERTAIN', 'HTTP_503'],
+    [
+      'a server error with a code',
+      500,
+      { isValid: false, invalidReason: 'invalid_exact_evm_signature' },
+      'UNCERTAIN',
+      'invalid_exact_evm_signature',
+    ],
+    ['a client error with no verdict', 429, { error: 'slow down' }, 'UNCERTAIN', 'HTTP_429'],
+    ['an answer with no verdict', 200, {}, 'UNCERTAIN', 'HTTP_200'],
+    ['an unreadable answer', 200, '<html>', 'UNCERTAIN', 'HTTP_200'],
+  ])(
+    'tells a refusal from an inconclusive answer: %s',
+    async (_, status, body, verdict, reason) => {
+      await expect(run(status, body)).resolves.toEqual({
+        accepted: false,
+        lines: shown(verdict, reason),
+      });
+    },
+  );
 
   it('signs and sends nothing when the token check fails', async () => {
     const sign = vi.fn(async () => '0x');
@@ -78,13 +235,15 @@ describe('facilitator probe', () => {
         signer: { address: PAYEE, sign },
         payTo: PAYEE,
         say: () => undefined,
+        readBalance: async () => 0n,
         checkToken,
       }),
     ).rejects.toThrow('not the reviewed one');
     expect(sign).not.toHaveBeenCalled();
   });
 
-  it('calls verify only and prints a verdict, a reason code and the payer', async () => {
+  it('calls verify only and prints a verdict, a reason code and public values', async () => {
+    paths.length = 0;
     await expect(run(200, { isValid: true })).resolves.toEqual({
       accepted: true,
       lines: shown('ACCEPTED', 'NONE'),
@@ -120,7 +279,10 @@ describe('facilitator probe', () => {
       for (const status of [200, 500]) {
         const { accepted, lines } = await run(status, body);
         expect(accepted).toBe(false);
-        expect(lines).toEqual(shown('NOT_ACCEPTED', `HTTP_${status}`));
+        const refusal = status === 200 && typeof body !== 'string';
+        expect(lines).toEqual(shown(refusal ? 'NOT_ACCEPTED' : 'UNCERTAIN', `HTTP_${status}`));
+        for (const secret of [R.slice(0, 8), S.slice(0, 8), 'sk-test'])
+          expect(lines.join('\n')).not.toContain(secret);
       }
   });
 
@@ -128,7 +290,7 @@ describe('facilitator probe', () => {
     await expect(run(500, { isValid: true })).resolves.toMatchObject({ accepted: false });
   });
 
-  it('refuses to sign without the approval flag', () => {
+  it('stops without the approval flag, before it reads any setting', () => {
     const run = spawnSync(
       process.execPath,
       [
@@ -138,7 +300,8 @@ describe('facilitator probe', () => {
         '--pay-to',
         PAYEE,
       ],
-      { encoding: 'utf8' },
+      // A settings file that does not exist: reading it would give another error.
+      { encoding: 'utf8', env: { ...process.env, AEN_AGENT_SETTINGS: '/nonexistent/.env' } },
     );
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('get approval');
